@@ -92,8 +92,11 @@ static void grid64_paint(int32_t oy, int32_t H)
         uint16_t col;
         x = 10 + (int32_t)(i % 16u) * 14 + (int32_t)(i % 16u / 4u) * 0;
         y = gy0 + (int32_t)(i / 16u) * pitch + (pitch - sq) / 2;
-        if (i >= len)
+        if (i >= len) {                               /* past LEN: a faint square (the 64 always there) */
+            cv_rrect(x, y, 12, sq, 2, T_RAISE, T_SURF);
+            cv_rrect(x + 1, y + 1, 10, sq - 2, 2, T_SURF, T_RAISE);
             continue;
+        }
         if (step_on(st)) {
             tie_of = 1;
             col = (st->flags & SF_ACCENT) ? T_ACCENT : T_THEME;
