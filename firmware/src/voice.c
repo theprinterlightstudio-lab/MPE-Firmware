@@ -678,7 +678,8 @@ static int32_t mpe_voice_bend_q8(const voice_t *v)
     const midi_channel_t *c = &midi_ch[v->mch];
     /* the channel's own RPN 0 range, else MENU > MIDI > BEND RNG (mpe_bend, default 48: the MPE spec's, a Seaboard's) */
     int32_t range = c->rpn ? ((int32_t)c->semis * 100 + c->cents) * 256 / 100 : (int32_t)mpe_bend * 256;
-    int32_t b = (int32_t)c->bend * range / (c->bend < 0 ? 8192 : 8191);
+    int32_t cb = gest_curve_bi(0, GEST_GLIDE, (int32_t)c->bend * 4) / 4;   /* (MPE fork: GLIDE through its curve) */
+    int32_t b = cb * range / (cb < 0 ? 8192 : 8191);
     if (mpe_base_get() && v->mch >= mpe_base_get()) {   /* + the zone's master channel's bend (its RPN 0, else 2 st) */
         const midi_channel_t *m = &midi_ch[mpe_base_get() - 1u];
         int32_t r0 = m->rpn ? ((int32_t)m->semis * 100 + m->cents) * 256 / 100 : 2 * 256;
@@ -701,20 +702,20 @@ static int32_t mpe_voice_bend_q8(const voice_t *v)
 #define MPE_PRES_CUT 30
 #define MPE_SLIDE_CUT 40
 #define MPE_LIFT_CUT (-30)
-static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own)
+static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own, uint32_t ti)   /* (MPE fork: the gestures through their curves) */
 {
     const midi_channel_t *c = &midi_ch[v->mch];
     m->cutoff += (v->mvel * 258 * MPE_STRIKE_CUT) >> 7;
     if (!(own & MPE_OWN_PRES)) {
-        int32_t x = c->at * 258;
+        int32_t x = gest_curve(ti, GEST_PRESS, c->at * 258);
         m->cutoff += (x * MPE_PRES_CUT) >> 7;
         m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, MPE_PRES_AMP));
         v->env_out = m->amp1;
     }
     if (!(own & MPE_OWN_SLIDE))
-        m->cutoff += ((((int32_t)c->cc74 - 64) * 512) * MPE_SLIDE_CUT) >> 7;
+        m->cutoff += (gest_curve_bi(ti, GEST_SLIDE, ((int32_t)c->cc74 - 64) * 512) * MPE_SLIDE_CUT) >> 7;
     if (!(own & MPE_OWN_LIFT))
-        m->cutoff += (c->lift * 258 * MPE_LIFT_CUT) >> 7;
+        m->cutoff += (gest_curve(ti, GEST_LIFT, c->lift * 258) * MPE_LIFT_CUT) >> 7;
 }
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
@@ -809,7 +810,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         }
         m.cutoff = ((lfo * p[P_LD_FLT]) >> 7) + ((m.envq15 * p[P_ED_FLT]) >> 7);
         if (v->mch != VOICE_MCH_NONE)                   /* MPE: the gestures' default expression (mpe_expr) */
-            mpe_expr(v, &m, mpe_own[ti]);
+            mpe_expr(v, &m, mpe_own[ti], ti);
         if (v->vel > 110)                               /* accent opens the filter with the env */
             m.cutoff += (m.envq15 * 24) >> 7;
         m.shape = (64 << 8) + ((lfo * p[P_LD_SHP]) >> 7) + ((m.envq15 * p[P_ED_SHP]) >> 7);

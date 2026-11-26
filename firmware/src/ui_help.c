@@ -13,6 +13,7 @@
 static const char H_EDIT[] = "[K1-4]SOUND[EDIT]HOLD: ENGINES";
 static const char H_LANES[] = "[K1-4]LANE LEVELS[EDIT]HOLD: MUTES";
 static const char H_FMOP[] = "[K1]OPERATOR[SAVE]HOLD: UNDO";
+static const char H_GEST[] = "[K1-4]CURVE, SHAPE[K4]GLOBAL";   /* (MPE fork: ui_gest.c) */
 static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"ENV", "[K1-4]A D S R[ENV]ENV DEST"},
     {"ENV DEST", "[K1-4]ENV AMOUNTS[ENV]ENV"},
@@ -44,7 +45,12 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"SONG", "[K1]SECTION[KEYS]A-D[PLAY]SONG"},
     {"USER", "[K1]SLOT[OCT+]SAVE[SAVE]PRESETS"},
     {"PRESETS", "[K2]ENGINE[K3]FAV[K4]LIST"},
-    {"PHRASES", "[K1]PHRASE[OCT+]LOAD[SAVE]PROJECT"},
+    {"STRIKE", H_GEST},                                /* MPE fork: the gesture curves (ui_gest.c) */
+    {"GLIDE", H_GEST},
+    {"SLIDE", H_GEST},
+    {"PRESS", H_GEST},
+    {"LIFT", H_GEST},
+    {"PHRASES", "[K1]PICK[OCT+]LOAD[SAVE]PROJECT"},   /* (MPE fork, bold: "PHRASE" left 2 px too few) */
     {"PROJECT", "[K2]ERASE[K4]SAVE[EDIT]NAME"},   /* (1.5.5, #199: ERASE) */
     {"TOOLS", "[K1]CLEAR[K2]INIT, CLEAN[OCT+]DO"},   /* (1.5.5, #190: KNOB 2 on, CLEAN INIT) */
     {"ARP", "[K1]MODE[KEYS]CHORD[ARP]ARP 2"},

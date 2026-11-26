@@ -434,6 +434,8 @@ static int page_visible(uint32_t i)
         return ENGINES[TSEL->eng_req % NENGINES] == &ENG_ANALOG;
     if (PAGES[i].graph >= GR_FMOP && PAGES[i].graph <= GR_FMENV)
         return TSEL->eng_req % NENGINES == ENGI_FM6;
+    if (PAGES[i].graph == GR_GEST)                    /* MPE fork: the gesture curves, in MPE mode (ui_gest.c) */
+        return song.g[G_ROUTE] == ROUTE_MPE;
 #if FELUCCA_SLICE
     if (PAGES[i].graph == GR_SLICES)
         return ENGINES[TSEL->eng_req % NENGINES] == &ENG_SLICE;
@@ -1354,6 +1356,7 @@ static void apply_preset_to(track_t *t, uint32_t pi)
     load_begin(t, UNDO_SOUND);
     panic_req |= (uint8_t)(1u << trk_index(t));       /* MONO/POLY may change: release what sounds */
     t->user = 0;
+    memset(mpe_gest[trk_index(t)], 0, GEST_BYTES);    /* MPE fork: a factory sound has no gesture curves: GLOBAL's */
     if (t == TSEL)
         sync_reload = 1;
     if (!e->npresets) {

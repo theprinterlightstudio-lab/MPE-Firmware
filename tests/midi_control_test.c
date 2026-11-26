@@ -1035,34 +1035,34 @@ static int mpe_expr_test(void)
         memset(&m0, 0, sizeof m0);
         m0.amp1 = 32767;
         k.mvel = 0;
-        m1 = m0; mpe_expr(&k, &m1, 0);                 /* nothing struck, pressed, slid or lifted: quieter */
+        m1 = m0; mpe_expr(&k, &m1, 0, 0);                 /* nothing struck, pressed, slid or lifted: quieter */
         ok = m1.cutoff == 0 && m1.amp1 > 12000 && m1.amp1 < 12600 && k.env_out == m1.amp1;
         queued(0xD1, 127, 0, 1);
-        m1 = m0; mpe_expr(&k, &m1, 0);                 /* PRES full: the whole level, brighter */
+        m1 = m0; mpe_expr(&k, &m1, 0, 0);                 /* PRES full: the whole level, brighter */
         ok &= m1.amp1 > 32600 && m1.cutoff == (127 * 258 * MPE_PRES_CUT) >> 7;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);      /* a PRES slot: none of it here */
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);      /* a PRES slot: none of it here */
         ok &= m1.amp1 == 32767 && m1.cutoff == 0;
         queued(0xD1, 0, 0, 1);
         bad += check("MPE default: PRES -> AMP +40 and CUT +30 (unpressed 0.375 of the level, pressed whole and brighter); a PRES slot takes it", ok);
         k.mvel = 127;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
         ok = m1.cutoff == (127 * 258 * MPE_STRIKE_CUT) >> 7;
         k.mvel = 0;
         bad += check("MPE default: STRIKE -> CUT +20 (a harder strike is brighter)", ok);
         queued(0xB1, 74, 127, 1);
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
         ok = m1.cutoff == (63 * 512 * MPE_SLIDE_CUT) >> 7;
         queued(0xB1, 74, 0, 1);
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
         ok &= m1.cutoff == (-64 * 512 * MPE_SLIDE_CUT) >> 7;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE, 0);
         ok &= m1.cutoff == 0;
         queued(0xB1, 74, 64, 1);
         bad += check("MPE default: SLIDE -> CUT +40 (up opens, down closes, centre none); a SLIDE slot takes it", ok);
         midi_ch[1].lift = 100;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
         ok = m1.cutoff == (100 * 258 * MPE_LIFT_CUT) >> 7 && m1.cutoff < 0;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_LIFT);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_LIFT, 0);
         ok &= m1.cutoff == 0;
         midi_ch[1].lift = 0;
         bad += check("MPE default: LIFT -> CUT -30 (a fast lift darkens the release); a LIFT slot takes it", ok);
@@ -1272,6 +1272,12 @@ static int mpe_master_test(void)
     ok &= t->p[P_LEVEL] == TP[P_LEVEL].min;
     bad += check("MPE master: the faders (CC107 / 109 / 111) set E1..E3, the XY pad (CC113 / 114) brightness / resonance, the standard map works", ok);
 
+    memset((void *)ui.mpc, 0, sizeof ui.mpc);
+    pc(0, 5);                                          /* the Seaboard's Program Change, on the master channel */
+    ok = ui.mpc[0] == (0x80u | 5u) && !ui.mpc[1] && !ui.mpc[2] && !ui.mpc[3];
+    memset((void *)ui.mpc, 0, sizeof ui.mpc);
+    bad += check("MPE master: its Program Change loads the MPE part's (track 1's) preset", ok);
+
     {                                                  /* another MIDI IN: CH1 is a part's, no fader defaults */
         int16_t e1;
         midi_test_reset();
@@ -1281,6 +1287,61 @@ static int mpe_master_test(void)
         ok = t->p[P_E0] == e1;
         bad += check("MPE master: with MIDI IN CH1-4, CC107 on channel 1 is not a fader default", ok);
     }
+    return bad;
+}
+/* MPE fork, the gesture curves (core.h gest_curve): straight by default (as before); START a dead zone, MIDDLE the bend,
+ * END the amount; a sound's own curve or GLOBAL's; GLIDE / SLIDE both ways from the centre, SLIDE as a V; STRIKE on the
+ * notes' velocity; the curves reach the sound (PRES through mod_mpe) */
+static int gest_test(void)
+{
+    int bad = 0, ok;
+    int32_t y;
+    memset(mpe_gest, 0, sizeof mpe_gest);
+    memset(mpe_gest_glob, 0, sizeof mpe_gest_glob);
+    ok = gest_curve(0, GEST_PRESS, 12345) == 12345 && gest_curve_bi(0, GEST_GLIDE, -20000) == -20000 && gest_vel(0, 77) == 77u;
+    bad += check("gestures: straight by default, as before the curves", ok);
+
+    gest_put(mpe_gest_glob, GEST_PRESS, GK_START, 10);  /* GLOBAL: a 20 % dead zone */
+    ok = gest_curve(0, GEST_PRESS, 32767 / 10) == 0 && gest_curve(0, GEST_PRESS, 32767) >= 32700;
+    y = gest_curve(0, GEST_PRESS, 32767 / 5 + (32767 - 32767 / 5) / 2);   /* half way after START: 50 % */
+    ok &= y > 16000 && y < 16800;
+    mpe_gest[0][GEST_FLAGS] = 1u << GEST_PRESS;           /* the sound's own: straight again (its defaults) */
+    ok &= gest_curve(0, GEST_PRESS, 32767 / 10) == 32767 / 10;
+    gest_put(mpe_gest[0], GEST_PRESS, GK_MID, 35);       /* MIDDLE 70 %: soft */
+    y = gest_curve(0, GEST_PRESS, 16384);
+    ok &= y > 22500 && y < 23400;
+    gest_put(mpe_gest[0], GEST_PRESS, GK_END, 25);       /* END 50 % */
+    ok &= gest_curve(0, GEST_PRESS, 32767) > 16200 && gest_curve(0, GEST_PRESS, 32767) < 16600;
+    bad += check("gestures: START a dead zone, MIDDLE the bend, END the amount; the sound's own or GLOBAL's", ok);
+
+    mpe_gest[0][GEST_FLAGS] |= 1u << GEST_SLIDE;
+    gest_put(mpe_gest[0], GEST_SLIDE, GK_START, 5);      /* a 10 % zone round the centre */
+    ok = gest_curve_bi(0, GEST_SLIDE, 2000) == 0 && gest_curve_bi(0, GEST_SLIDE, -32768) <= -32700;
+    mpe_gest[0][GEST_FLAGS] |= GEST_V;
+    ok &= gest_curve_bi(0, GEST_SLIDE, -32768) >= 32700 && gest_curve_bi(0, GEST_SLIDE, 32767) >= 32700;
+    bad += check("gestures: SLIDE both ways from the centre, a zone round it; as a V up both ways", ok);
+
+    mpe_gest[0][GEST_FLAGS] |= 1u << GEST_STRIKE;
+    gest_put(mpe_gest[0], GEST_STRIKE, GK_END, 25);
+    ok = gest_vel(0, 127) >= 62u && gest_vel(0, 127) <= 65u && gest_vel(0, 1) >= 1u;
+    {   /* a note in MPE mode plays it */
+        voice_t *v;
+        uint8_t keep[GEST_BYTES];
+        memcpy(keep, mpe_gest[0], GEST_BYTES);
+        midi_test_reset();                                 /* (it clears the sound: its curves too) */
+        memcpy(mpe_gest[0], keep, GEST_BYTES);
+        song.g[G_ROUTE] = ROUTE_MPE;
+        trk[0].p[P_VOICE] = V_POLY;
+        events_block(CTL);
+        queued(0x91, 60, 127, 1);
+        v = voice_of(&trk[0], 60);
+        ok &= v && v->vel >= 62u && v->vel <= 65u;
+        queued(0xD1, 127, 0, 1);                           /* PRES full: END 50 % (the sound's) */
+        ok &= v && mod_mpe(&trk[0], v, MS_PRES) > 16000 && mod_mpe(&trk[0], v, MS_PRES) < 16700;
+    }
+    bad += check("gestures: STRIKE shapes the velocity an MPE note plays, PRES what the matrix gets", ok);
+    memset(mpe_gest, 0, sizeof mpe_gest);
+    memset(mpe_gest_glob, 0, sizeof mpe_gest_glob);
     return bad;
 }
 /* MPE mode (steps 2..6): the single lower zone (member channels mpe_base..15) is the MPE part, one voice per
@@ -1360,7 +1421,7 @@ static int mpe_test(void)
     queued(0x81, 60, 0, 1);
     ok = !gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && gate_note(&trk[0], 66) && midi_notes[1][60] == 0 && midi_owners[0] == 2u;
     bad += check("MPE: a note-off releases only that channel's voice; the other channels keep sounding", ok);
-    return bad + mpe_expr_test() + mpe_master_test() + mpe_rec_test();
+    return bad + mpe_expr_test() + mpe_master_test() + mpe_rec_test() + gest_test();
 }
 int main(void)
 {

@@ -17,6 +17,7 @@
  * firmware keeps the bytes as saved and shows the built-in palette in persist_t.palette.
  * [15][14..23]: the FX layer's key map (1.2, ui_layer.c fx_keys: 16 white keys x 5 bits, perform.c perf_map_of; 0 = the
  * key's default, an unknown code too: kept as saved, a later firmware's effect survives a round trip here).
+ * [ENGI_DIGITAL][16..31] (engine 1 is retired, its 8 stars in byte 0): the MPE fork's GLOBAL gesture curves (core.h).
  * MENU's flags (ui.c PREF_*) are append-only bits whose 0 is the default: BPM LOCK (16) is clear in every older setting
  * = unlocked, LARGE (32) = OFF, RESTORE LAST OFF (128, 1.2) = ON, read as saved (nothing to migrate, so importing twice changes nothing). */
 typedef struct {
@@ -85,7 +86,7 @@ static int settings_import(persist_t *p, int n)
         for (k = 0; k < FM4_NPRESETS; k++)
             if ((favorites.factory[ENGI_DIGITAL][0] >> k) & 1u)
                 favorites.factory[ENGI_FM6][FM4_TO_FM6[k] / 8u] |= (uint8_t)(1u << (FM4_TO_FM6[k] % 8u));
-        memset(favorites.factory[ENGI_DIGITAL], 0, sizeof favorites.factory[ENGI_DIGITAL]);
+        memset(favorites.factory[ENGI_DIGITAL], 0, 16u);   /* (its stars; [16..31]: the MPE fork's GLOBAL curves) */
     }
 #endif
 #ifdef SMP_SET_PERC
@@ -95,6 +96,13 @@ static int settings_import(persist_t *p, int n)
     }
 #endif
 #endif
+    {   /* MPE fork: the GLOBAL gesture curves (core.h mpe_gest_glob) in [ENGI_DIGITAL][16..31]: a value out of range = the default */
+        const uint8_t *g = &p->favorites.factory[ENGI_DIGITAL][16];
+        uint32_t i;
+        for (i = 0; i < GEST_FLAGS; i++)
+            mpe_gest_glob[i] = g[i] > (i % 3u == GK_START ? GEST_START_MAX + 1u : GEST_FULL + 1u) ? 0u : g[i];
+        mpe_gest_glob[GEST_FLAGS] = (uint8_t)(g[GEST_FLAGS] & GEST_V);
+    }
     if (p->panel.magic == PANEL_MAGIC) panel = p->panel;
     return current ? 1 : 2;
 }
@@ -111,5 +119,6 @@ static void settings_export(persist_t *p)
     p->bold = hold_to_stored(p->bold, settings_hold);
 #ifdef FELUCCA_FAVORITES
     memcpy(&p->favorites, &favorites, sizeof favorites);
+    memcpy(&p->favorites.factory[ENGI_DIGITAL][16], mpe_gest_glob, GEST_BYTES);   /* (MPE fork: the GLOBAL curves) */
 #endif
 }

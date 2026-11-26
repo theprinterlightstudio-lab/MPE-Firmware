@@ -121,7 +121,11 @@ static int32_t mod_mpe(const track_t *t, const voice_t *v, uint32_t s)
     if (v->mch >= 16u)
         return s == MS_PRES ? t->at * 258 : 0;
     c = &midi_ch[v->mch];
-    return s == MS_PRES ? c->at * 258 : s == MS_SLIDE ? ((int32_t)c->cc74 - 64) * 512 : c->lift * 258;
+    {   /* (MPE fork: each through its curve, core.h gest_curve) */
+        uint32_t tr = (uint32_t)(t - trk);
+        return s == MS_PRES ? gest_curve(tr, GEST_PRESS, c->at * 258) :
+               s == MS_SLIDE ? gest_curve_bi(tr, GEST_SLIDE, ((int32_t)c->cc74 - 64) * 512) : gest_curve(tr, GEST_LIFT, c->lift * 258);
+    }
 }
 
 /* source s of the track: the per-track ones, the per-voice ones of the latest note-on */

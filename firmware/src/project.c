@@ -128,6 +128,7 @@ typedef struct {
     motion_store_t motion;
     uint8_t fm6[NTRK][FM6_PACKED];             /* each track's FM6 patch, packed (eng_fm6.c) */
     uint8_t mch[NTRK];                         /* 1.5.5: MIDI IN TRACK's channels, as song.mch (PROJ_MIDI_OFF) */
+    uint8_t gest[GEST_BYTES];                  /* MPE fork: track 1's gesture curves, core.h mpe_gest (PROJ_GEST_OFF) */
     char name[PROJ_NAME_LEN];                  /* the project's name: upper-case ASCII 32..126, 0-padded; "" = none */
     uint32_t sum;
 } project_t;
@@ -165,6 +166,31 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
+/* MPE fork: track 1's (the MPE part's) gesture curves (core.h mpe_gest), 12 of the 13 spare bytes before MIDI IN TRACK's:
+ * the 15 values (2 % steps + 1, 0 the default) 6 bits each, LE from bit 0, then the 6 flag bits (bits 90..95). Every project
+ * before holds 0 there: every gesture GLOBAL. Firmware without the curves never reads them */
+#define PROJ_GEST_N 12u
+#define PROJ_GEST_OFF (PROJ_MIDI_OFF - PROJ_GEST_N)
+static void proj_gest_pack(uint8_t *b, const uint8_t *g)
+{
+    uint32_t i, bit;
+    for (i = 0; i < GEST_BYTES; i++) {
+        uint32_t v = i < GEST_FLAGS ? (g[i] > GEST_FULL + 1 ? 0u : g[i]) : g[GEST_FLAGS] & 63u;
+        for (bit = 0; bit < 6u; bit++)
+            if ((v >> bit) & 1u)
+                b[PROJ_GEST_OFF + (6u * i + bit) / 8u] |= (uint8_t)(1u << ((6u * i + bit) % 8u));
+    }
+}
+static void proj_gest_unpack(uint8_t *g, const uint8_t *b)
+{
+    uint32_t i, bit;
+    for (i = 0; i < GEST_BYTES; i++) {
+        uint32_t v = 0;
+        for (bit = 0; bit < 6u; bit++)
+            v |= (uint32_t)((b[PROJ_GEST_OFF + (6u * i + bit) / 8u] >> ((6u * i + bit) % 8u)) & 1u) << bit;
+        g[i] = (uint8_t)(i < GEST_FLAGS ? (v > (i % 3u == GK_START ? GEST_START_MAX + 1u : GEST_FULL + 1u) ? 0u : v) : v);
+    }
+}
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
 _Static_assert(G_COUNT == 27u, "FUN7 globals retain original IDs");
 _Static_assert(sizeof(project_store_t) == 3840u && PROJ_STORE_V7 == sizeof(project_v6_t), "FUN10 / FUN7 sizes");
@@ -647,10 +673,11 @@ static int proj_pack(project_store_t *out, const project_t *q)
             b[pos++] = (uint8_t)(s->probability | (r >> 1) << 7);
         }
     }
-    if (pos + sizeof q->chain + sizeof q->motion > PROJ_MIDI_OFF) return 0;
+    if (pos + sizeof q->chain + sizeof q->motion > PROJ_GEST_OFF) return 0;
     memcpy(b + pos, &q->chain, sizeof q->chain); pos += sizeof q->chain;
     memcpy(b + pos, &q->motion, sizeof q->motion);
     proj_midi_pack(b, q);
+    proj_gest_pack(b, q->gest);
     memcpy(b + PROJ_FM6_OFF, q->fm6, sizeof q->fm6);
     {   /* the name (0-padded; stops at the first 0) */
         char n[PROJ_NAME_LEN + 1u];
@@ -751,7 +778,10 @@ static int proj_unpack(project_t *q, const uint8_t *b, uint32_t st)
         return 0;
     if (!proj_motion_ids(&q->motion, np) || !chain_valid(&q->chain) || !motion_valid(&q->motion)) return 0;
     if (v10)
+    {
         proj_midi_unpack(q, b);                         /* (1.5.5: 0 in every FUN10 before, FUN9..FUN7 have none) */
+        proj_gest_unpack(q->gest, b);                   /* (MPE fork: 0 in every project before: GLOBAL) */
+    }
     for (t = 0; t < NTRK; t++) {
         if (v7)
             memcpy(q->fm6[t], FM6_INIT, FM6_PACKED);
@@ -877,6 +907,7 @@ static void project_capture(project_t *p)
     }
     p->motion = motion;
     memcpy(p->mch, song.mch, sizeof p->mch);
+    memcpy(p->gest, mpe_gest[0], sizeof p->gest);
     motion_unguard(f);
     memcpy(p->name, proj_name, str_len(proj_name));
     p->sum = proj_sum(p);
@@ -1077,6 +1108,8 @@ static int project_restore_runtime(const project_t *input)
             song.g[i] = (int16_t)clamp(p->g[i], GP[i].min, GP[i].max);
     for (k = 0; k < NTRK; k++)                          /* MIDI IN TRACK's channels (1.5.5; 0, channels 1..4, before) */
         song.mch[k] = (uint8_t)(p->mch[k] < MCH_N ? p->mch[k] : 0u);
+    memset(mpe_gest, 0, sizeof mpe_gest);               /* MPE fork: track 1's gesture curves, the others GLOBAL */
+    memcpy(mpe_gest[0], p->gest, GEST_BYTES);
     midi_route = MIDI_ROUTE_AGAIN;                      /* (events_block: what the channels no longer hear let go) */
     for (k = 0; k < NTRK; k++) {
         track_t *t = &trk[k];

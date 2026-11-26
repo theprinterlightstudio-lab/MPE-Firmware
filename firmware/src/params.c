@@ -436,7 +436,7 @@ enum { FAM_HOME, FAM_ENV, FAM_LFO, FAM_FX, FAM_SCL, FAM_EDIT, FAM_GLO, FAM_SAVE,
 enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACKS page (ui_input.c tracks_edit) */
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
-       GR_FMOP, GR_FMOP2, GR_FMENV, GR_INS };   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
+       GR_FMOP, GR_FMOP2, GR_FMENV, GR_INS, GR_GEST };   /* (MPE fork: GR_GEST, the gesture curves, ui_gest.c) */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
 
 typedef struct {
     const char *title;
@@ -480,6 +480,12 @@ static const page_t PAGES[] = {
     {"VOICE 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_SPRD, 0xFF, 0xFF, 0xFF}},   /* #148: SPREAD */
     /* 1.2 (Discussion #153): a family's pages go round in this order, a tap of its button each (ui.c open_family) */
     {"SONG", FAM_GLO, SC_GLOBAL, GR_SONG, {0xFF, 0xFF, 0xFF, 0xFF}},        /* GLO's only page (1.2; up to 1.1.5 SEQ's) */
+    /* MPE fork: GLO's taps after SONG in MPE mode, the gestures' curves (ui_gest.c: START MIDDLE END SHAPE) */
+    {"STRIKE", FAM_GLO, SC_GLOBAL, GR_GEST, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"GLIDE", FAM_GLO, SC_GLOBAL, GR_GEST, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"SLIDE", FAM_GLO, SC_GLOBAL, GR_GEST, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"PRESS", FAM_GLO, SC_GLOBAL, GR_GEST, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"LIFT", FAM_GLO, SC_GLOBAL, GR_GEST, {0xFF, 0xFF, 0xFF, 0xFF}},
     /* SAVE's taps (1.5, #173): USER (SAVE from another page: the quick save, SAVE OCT+ OCT+), PRESETS (the engines and
      * sounds one tap on; up to 1.4.1 the last), PHRASES, PROJECT, TOOLS */
     {"USER", FAM_SAVE, SC_GLOBAL, GR_USER, {0xFF, 0xFF, 0xFF, 0xFF}},       /* user presets: SLOT LOAD ERASE SAVE */

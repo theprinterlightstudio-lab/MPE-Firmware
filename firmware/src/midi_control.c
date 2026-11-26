@@ -103,6 +103,7 @@ static void midi_release(uint32_t ch, uint32_t note)
 static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
 {
     if (song.g[G_ROUTE] == ROUTE_MPE) {
+        vel = gest_vel((uint32_t)(t - trk), vel);   /* MPE fork: STRIKE through its curve (core.h) */
         if (!midi_note_held(t, note) && !midi_local_held(t, note)) {
             last_note = (uint8_t)note;
             if (cin_left)
@@ -413,7 +414,8 @@ static void __attribute__((noinline)) midi_route_block(void)
  * standard map (midi_cc_map), and the Seaboard's faders and XY pad (their factory CCs) have defaults (MPE_MASTER_CC):
  *   CC107 / 109 / 111 (the three faders, left to right) -> E1 / E2 / E3, the engine's first three knobs
  *   CC113 (the XY pad's X) -> the engine's brightness, CC114 (its Y) -> the engine's resonance (as CC74 / CC71 map)
- * A learned CC wins over these. Notes on the master channel are ignored */
+ * A learned CC wins over these. Its Program Change loads the part's sound (midi_event). Notes on the master channel
+ * are ignored */
 static const uint8_t MPE_MASTER_CC[][2] = {{107, 0}, {109, 1}, {111, 2}, {113, 74}, {114, 71}};
 static void __attribute__((noinline)) mpe_master(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
@@ -481,6 +483,11 @@ static volatile uint8_t *const mpc_io;
 static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
     if (song.g[G_ROUTE] == ROUTE_MPE && mpe_base && ch == mpe_base - 1u) {
+        if (st == 0xC0u) {                         /* the Seaboard's Program Change: the MPE part's (trk[0]) sound */
+            if (mpc_io)
+                mpc_io[0] = (uint8_t)(0x80u | d1);
+            return;
+        }
         mpe_master(st, ch, d1, d2);                /* MPE: the zone's master channel (the one below BASE CH) */
         return;
     }

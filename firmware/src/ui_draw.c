@@ -407,7 +407,7 @@ static void draw_head(void)
             lx += HEAD_GAP + ib[2] - ib[0];
         }
         if (msg) {                                     /* right of the BPM, over the right slot */
-            int32_t x = lx + 9 > 142 ? lx + 9 : 142;
+            int32_t x = lx + 7 > 142 ? lx + 7 : 142;   /* (bold: 7 px on, "[GLO] SET" clear of the battery's cell) */
             head_msg(x, 236 - x);
         }
     } else {
@@ -1194,6 +1194,15 @@ static void draw_columns(void)
         }
         return;
     }
+    if (gest_page(cur_page()->graph)) {                  /* MPE fork: START MIDDLE END SHAPE (ui_gest.c) */
+        for (c = 0; c < 4u; c++) {
+            const char *lb, *u;
+            int32_t r;
+            gest_card(c, &lb, val, &u, &r);
+            draw_column(c, lb, val, u, VAL(c), r, ICON_NONE);
+        }
+        return;
+    }
     if (cur_page()->graph == GR_MOD) {                   /* SLOT, then that slot's SRC DST AMT */
         const track_t *t = TSEL;
         uint32_t id = P_M1SRC + 3u * mod_ui_slot;
@@ -1641,6 +1650,7 @@ static void ui_draw_page(uint32_t counting)
         page_entered();
     }
     cursor_fix();
+    gest_poll();                                        /* MPE fork: GLOBAL's curves saved once they rest (ui_gest.c) */
     if (xl_draw()) {                                    /* MPE fork, MENU > LARGE XL: HOME and the value pages (ui_xl.c) */
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
             str_cpy(ui.msg, ui.msg2, sizeof ui.msg);

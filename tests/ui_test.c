@@ -1639,16 +1639,14 @@ static int test_menu_tabs(void)
         ok &= mr_y(n) - mr_gap() + MP_PAD <= MK_Y - 6;
     }
     ok &= MP_Y + MP_PAD + (int32_t)MTAB_ROWS * 19 - 1 + MP_PAD <= MK_Y - 6;   /* (room for MTAB_ROWS: 18 px rows 1 px apart) */
-    for (i = 0; i < MI_COUNT; i++) ok &= MI_TAB[i] < MTAB_COUNT;
-    {   /* the tab bar: MT_GAP between every two tabs at every place of the slide, inside MT_X0..MT_X1 (S and LARGE) */
+    for (i = 0; i < MI_COUNT; i++) ok &= MI_TAB[i] < MTAB_COUNT;    {   /* the tab bar: MT_GAP between every two tabs at every place of the slide, inside MT_X0..MT_X1 (S and LARGE) */
         int32_t a[MTAB_COUNT], x[MTAB_COUNT], w[MTAB_COUNT], p;
         for (n = 0; n < 2u; n++)
             for (p = 0; p <= (int32_t)(MTAB_COUNT - 1u) * MT_ONE; p++) {
                 ui_prefs = n ? PREF_LARGE : 0u;
                 mt.pos = (int16_t)p;
                 mt_layout(a, x, w);
-                ok &= x[0] >= MT_X0 && x[MTAB_COUNT - 1u] + w[MTAB_COUNT - 1u] <= MT_X1;
-                for (t = 1; t < MTAB_COUNT; t++) ok &= x[t] - (x[t - 1u] + w[t - 1u]) == MT_GAP;
+                ok &= x[0] >= MT_X0 && x[MTAB_COUNT - 1u] + w[MTAB_COUNT - 1u] <= MT_X1;                for (t = 1; t < MTAB_COUNT; t++) ok &= x[t] - (x[t - 1u] + w[t - 1u]) == MT_GAP;
             }
     }
     ui_prefs = 0;
@@ -2701,7 +2699,7 @@ static int test_page_cycles(void)
     for (i = 0; i < NPAGES; i++) {                       /* every page in a family its button reaches, and its LED */
         uint32_t f = PAGES[i].fam;
         ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS;
-        ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG;   /* (1.2: GLO's only page) */
+        ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST;   /* (1.2: GLO's only page; MPE fork: the curves) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK");   /* HOME's: MIXER CLOCK */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
         ui_power_on(); ui.home = 0; ui.page = (uint8_t)i; page_entered();
@@ -8237,8 +8235,76 @@ static int lg_value_rows(uint32_t c)                    /* rows of card c's valu
             if (lg_px(x, y) == T_THEME) { n++; break; }
     return n;
 }
-/* MPE fork, MENU > LARGE XL (ui_xl.c): HOME (B), a value page's four boxes (C), the knob just turned alone (A) in
- * very large type, every other screen as LARGE's; the screen drawn only when what it shows changes */
+/* MPE fork, GLO > STRIKE .. LIFT (ui_gest.c): in MPE mode after SONG; KNOB 4 GLOBAL or a shape of the sound's own, KNOB
+ * 1..3 the curve (GLOBAL's while KNOB 4 says GLOBAL); SAVE's user preset keeps the sound's curves, loading it brings them
+ * back, a factory preset has none (GLOBAL); the project keeps track 1's */
+static int gest_page_at(const char *title)
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES && !str_eq(PAGES[i].title, title); i++)
+        ;
+    return (int)i;
+}
+static int test_gest(void)
+{
+    int bad = 0, ok;
+    uint32_t i;
+    ui_power_on();
+    song.playing = 0;
+    song.g[G_ROUTE] = ROUTE_MPE;
+    memset(mpe_gest, 0, sizeof mpe_gest);
+    memset(mpe_gest_glob, 0, sizeof mpe_gest_glob);
+    ok = page_visible((uint32_t)gest_page_at("PRESS"));
+    song.g[G_ROUTE] = 0;
+    ok &= !page_visible((uint32_t)gest_page_at("PRESS"));
+    song.g[G_ROUTE] = ROUTE_MPE;
+    bad += check("gestures: GLO's STRIKE .. LIFT pages, in MPE mode only", ok);
+
+    song.sel = 0;
+    ui.home = 0; ui.page = (uint8_t)gest_page_at("PRESS"); page_entered(); ui.force = 1; frame();
+    ok = gest_cur() == GEST_PRESS && !gest_own(0, GEST_PRESS);
+    turn(EN_K1, 5);                                     /* KNOB 4 on GLOBAL: KNOB 1 edits GLOBAL's START */
+    ok &= gest_get(mpe_gest_glob, GEST_PRESS, GK_START) > 0 && !gest_own(0, GEST_PRESS) && gest_dirty;
+    turn(EN_K4, 1);                                     /* the sound's own: LINEAR, then SOFT */
+    ok &= gest_own(0, GEST_PRESS) && gest_shape_of(GEST_PRESS) == GS_LINEAR;
+    turn(EN_K4, 1);
+    ok &= gest_shape_of(GEST_PRESS) == GS_SOFT && gest_get(mpe_gest[0], GEST_PRESS, GK_MID) == 35;
+    turn(EN_K3, -3);                                    /* fine-tuned: CUSTOM */
+    ok &= gest_shape_of(GEST_PRESS) == GS_N && gest_get(mpe_gest[0], GEST_PRESS, GK_END) < GEST_FULL;
+    ui.force = 1; frame();                              /* (drawn: the cards and the curve) */
+    bad += check("gestures: KNOB 4 GLOBAL (KNOB 1..3 edit it) or the sound's own shape, KNOB 1..3 fine-tune it", ok);
+
+    {   /* SAVE to a user preset, a factory preset clears them, the user preset brings them back */
+        uint8_t was[GEST_BYTES];
+        memcpy(was, mpe_gest[0], GEST_BYTES);
+        int rc = up_store(5, "GEST");
+        ok = rc == 0 || rc == 3;
+        apply_preset_to(&trk[0], 1);
+        ok &= !mpe_gest[0][GEST_FLAGS];
+        ok &= up_load(5) == 0 && !memcmp(was, mpe_gest[0], GEST_BYTES);
+        bad += check("gestures: SAVE keeps the sound's curves in the user preset, its load brings them back, a factory "
+                     "sound plays GLOBAL's", ok);
+    }
+    {   /* the project: track 1's */
+        static project_t p, q;
+        static project_store_t st;
+        uint8_t was[GEST_BYTES];
+        memcpy(was, mpe_gest[0], GEST_BYTES);
+        project_capture(&p);
+        ok = !memcmp(p.gest, was, GEST_BYTES) && proj_pack(&st, &p) && proj_unpack(&q, st.raw, PROJ_STORE_SIZE) &&
+             !memcmp(q.gest, was, GEST_BYTES);
+        bad += check("gestures: the project keeps track 1's curves", ok);
+    }
+    for (i = 0; i < 3u; i++)
+        turn(EN_K4, -1);
+    ok = !gest_own(0, GEST_PRESS);
+    memset(mpe_gest, 0, sizeof mpe_gest);
+    memset(mpe_gest_glob, 0, sizeof mpe_gest_glob);
+    bad += check("gestures: KNOB 4 all the way left: GLOBAL again", ok);
+    return bad;
+}
+/* MPE fork, MENU > LARGE XL (ui_xl.c), toned down: every screen LARGE's (bold), only a knob just turned on HOME or a
+ * value page alone in large type, held ~1 s; the screen drawn only when what it shows changes */
 static int xl_screen_px(uint16_t c)                     /* pixels of colour c on the whole screen */
 {
     int n = 0, i;
@@ -8248,30 +8314,31 @@ static int xl_screen_px(uint16_t c)                     /* pixels of colour c on
 }
 static int test_xl(void)
 {
-    int bad = 0, ok, big_home, big_knob;
+    int bad = 0, ok, big_knob;
     ui_power_on();
     song.playing = 0;
     menu_put(MI_LARGE, 2);
     ok = (ui_prefs & PREF_LARGE) && ui_xl == 1u && menu_get(MI_LARGE) == 2u;
     ui.home = 1; ui.force = 1; frame();
-    big_home = xl_screen_px(T_ACCENT);
-    ok &= xl_was && xl_t == 0u && big_home > 1500;      /* (the sound's name in the accent, big) */
-    bad += check("XL: HOME is the track, engine and sound in very large type (B)", ok);
+    ok &= !xl_was && xl_t == 0u;                        /* nothing turned: HOME as LARGE draws it */
+    bad += check("XL: HOME is LARGE's until a knob is turned", ok);
 
-    turn(EN_K1, 3);                                     /* a knob turned on HOME: it alone (A) */
+    turn(EN_K1, 3);                                     /* a knob turned on HOME: it alone */
     big_knob = xl_screen_px(T_ACCENT);
-    ok = xl_t > 0u && xl_col == 0u && xl_cap.col[0].label[0] && xl_cap.col[0].val[0] && big_knob > 1500;
-    bad += check("XL: a knob turned is shown alone, its value very large (A)", ok);
+    ok = xl_was && xl_t > 0u && xl_col == 0u && xl_cap.col[0].label[0] && xl_cap.col[0].val[0] && big_knob > 600;
+    bad += check("XL: a knob turned is shown alone, its value large", ok);
     {
         uint32_t f;
         for (f = 0; f < XL_HOLD + 50u; f++) frame();
-        ok = xl_t == 0u && xl_was;
-        bad += check("XL: the knob view goes back to the screen ~1.5 s after the last turn", ok);
+        ok = xl_t == 0u && !xl_was;
+        bad += check("XL: the knob view goes back to the page ~1 s after the last turn", ok);
     }
-    press(B_EDIT);                                      /* a value page: its four knobs as four boxes (C) */
+    press(B_EDIT);                                      /* a value page: LARGE's until a knob turns */
     frame(); frame();
-    ok = !ui.home && large_kind() == LK_TALL && xl_was && xl_t == 0u && xl_cap.col[0].label[0] && xl_cap.col[3].label[0];
-    bad += check("XL: a value page is its four knobs as four big boxes (C)", ok);
+    ok = !ui.home && large_kind() == LK_TALL && !xl_was;
+    turn(EN_K4, 2);
+    ok &= xl_was && xl_col == 3u && xl_cap.col[3].label[0];
+    bad += check("XL: on a value page too, only the knob turned is shown alone", ok);
     {
         uint32_t s0 = xl_sig;
         memset(host_screen, 0, sizeof host_screen);
@@ -8326,9 +8393,7 @@ static int test_large(void)
 
     /* the value in L: CLOCK's BPM 124 stands about twice as tall as in M */
     go_title("CLOCK"); frame();
-    ok = large_kind() == LK_TALL && strip_kind() == SK_TITLE && cur_page()->id[0] == G_BPM && lg_value_rows(0) >= AF_L_CAP_H - 3;
-    ui_prefs = 0; ui.force = 1; frame();
-    ok &= lg_value_rows(0) <= AF_M_CAP_H + 2;
+    ok = large_kind() == LK_TALL && strip_kind() == SK_TITLE && cur_page()->id[0] == G_BPM && lg_value_rows(0) >= AF_L_CAP_H - 3;    ui_prefs = 0; ui.force = 1; frame();    ok &= lg_value_rows(0) <= AF_M_CAP_H + 2;
     ui_prefs = PREF_LARGE; ui.force = 1; frame();
     bad += check("#15 LARGE: a card value in L (CLOCK's BPM 120: about 21 rows of figures, M's 11)", ok);
 
@@ -9941,6 +10006,7 @@ int main(void)
     bad += test_bpm_lock();
     bad += test_large();
     bad += test_xl();
+    bad += test_gest();
     bad += test_browse_no_pattern();
     bad += test_name();
     bad += test_edit_cycle();

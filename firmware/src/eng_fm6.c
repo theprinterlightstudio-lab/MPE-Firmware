@@ -389,7 +389,7 @@ static void fm6_render(track_t *t, voice_t *v, int32_t *out, uint32_t len, const
     da = (mulq15(m->amp1, k) - a) >> FM6_LG_N;
     if (v->mch != VOICE_MCH_NONE) {                        /* MPE (step 6): the note's CC74 timbre -> its low-pass */
         int32_t d = mpe_own[tr] & MPE_OWN_SLIDE ? 0 :      /* (a matrix slot on SLIDE: it goes there only) */
-                    (int32_t)midi_ch[v->mch].cc74 - 64;    /* -64..63, 0 neutral (the LinnStrument's Y centre) */
+                    gest_curve_bi(tr, GEST_SLIDE, ((int32_t)midi_ch[v->mch].cc74 - 64) * 512) / 512;   /* -64..63, 0 neutral (MPE fork: its curve) */
         n->lp_k = 32767 - (d < 0 ? -d : 0) * 260;          /* arms darken it, to ~0.49 at cc74 0; arms fully open */
     }
     for (i = 0; i < FM6_N; i++) {

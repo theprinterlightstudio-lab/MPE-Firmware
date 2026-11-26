@@ -243,6 +243,15 @@ static void mt_layout(int32_t *a, int32_t *x, int32_t *w)
         w[k] = MT_IW + (MT_NX - MT_IW + text_w(mt_font(), MTAB_NAME[k]) + 10) * a[k] / MT_ONE;
         tot += w[k];
     }
+    {   /* (MPE fork, bold: CONTROL in M a pixel past the bar: its tail, 10 px after the name, a little shorter) */
+        int32_t over = tot + (int32_t)(MTAB_COUNT - 1u) * MT_GAP - (MT_X1 - MT_X0), big = 0;
+        for (k = 1; k < MTAB_COUNT; k++)
+            if (w[k] > w[big]) big = (int32_t)k;
+        if (over > 0 && over < 10) {
+            w[big] -= over;
+            tot -= over;
+        }
+    }
     cum = MT_X0 + HALF_UP(MT_X1 - MT_X0 - tot - (int32_t)(MTAB_COUNT - 1u) * MT_GAP);   /* (the bar centred) */
     for (k = 0; k < MTAB_COUNT; k++) {                 /* the same gap between every two, sliding too */
         x[k] = cum;
