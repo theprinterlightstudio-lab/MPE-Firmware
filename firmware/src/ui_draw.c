@@ -669,8 +669,9 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     fmt_named = 0;                                      /* (params.c: a name, for this card only) */
     card_mot_next = 0;                                  /* (the same: MOTION, this card only) */
     card_mot = (uint8_t)((card_mot & ~(1u << c)) | (uint32_t)mot << c);
-    if (str_eq(unit, label))
-        unit = "";                                      /* "BPM 124 BPM", "USB OFF USB": the label says it */
+    if (str_eq(unit, label) || str_eq(unit, "%"))
+        unit = "";                                      /* "BPM 124 BPM", "USB OFF USB": the label says it; MPE fork:
+                                                         * no "%" (its room the value's) */
     if (xl_cap.on) {                                    /* MPE fork, XL (ui_xl.c): what the card shows, not drawn */
         struct xl_col_s *k = &xl_cap.col[c & 3u];
         str_cpy(k->label, label, sizeof k->label);
