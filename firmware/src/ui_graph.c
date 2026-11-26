@@ -799,8 +799,7 @@ static void graph_fm6(const track_t *t, uint16_t c, uint32_t sel)
     int32_t x[6], y[6], bus, cl = 240, cr = 0, fb = clamp(pt[FP_FB] + t->p[P_E1], 0, 7);
     uint8_t m[6], fan[6] = {0, 0, 0, 0, 0, 0};
     uint16_t rc = hot == P_E2 ? T_ACCENT : c;
-    char b[7] = {'A', 'L', 'G', ' ', (char)('0' + (alg + 1u) / 10u), (char)('0' + (alg + 1u) % 10u), 0};
-    if (hot == P_E3 || hot == P_E4 || hot == P_E5)
+    char b[7] = {'A', 'L', 'G', ' ', (char)('0' + (alg + 1u) / 10u), (char)('0' + (alg + 1u) % 10u), 0};    if (hot == P_E3 || hot == P_E4 || hot == P_E5)
         hotset = 63u & ~car;
     else if (hot == P_E6)
         hotset = car;
@@ -850,7 +849,8 @@ static void graph_fm6(const track_t *t, uint16_t c, uint32_t sel)
     if (sel < 6u) {                                  /* the operator picked: "OP3 x1.50" */
         char fq[16] = {'O', 'P', (char)('1' + sel), ' ', 0};
         fop_freq(pt + (5u - sel) * FP_OP, fq + 4);
-        cv_text_r(228, 4 - GOY, &AF_S, fq, T_TEXT, T_SURF);
+        cv_text_r(228, 4 - GOY, &AF_S, text_w(&AF_S, fq) > 70 ? fq + 4 : fq, T_TEXT, T_SURF);   /* bold: a long FIXED
+                                                       * frequency without "OP3 " (its box is lit), clear of ALG 2's top box */
     } else if (fm6_bank_slot(fm6_slot[(t - trk) % NTRK]) >= 0) {   /* SLOT B1..B32: the bank voice's name */
         char nm[11];
         for (k = 0; k < 10u; k++)
@@ -1766,7 +1766,8 @@ static void draw_tracks(void)
             v[0] = '+';                              /* the cards' numbers, without the % */
             fmt_int(pan > 0 ? v + 1 : v, pan * 100 / (pan > 0 ? 63 : 64));   /* (+100 at the top: param_format) */
             GFX_HOOK_ALIGN(15 - KNOB_SMALL_R, 0, 15 + KNOB_SMALL_R, 0, AL_H, "mixer value under its knob");
-            cv_text_in(15 - KNOB_SMALL_R, KS_Y + 17, 2 * KNOB_SMALL_R, &AF_S, v, pc, T_SURF);
+            cv_text_in(15 - KNOB_SMALL_R, KS_Y + 17, 2 * KNOB_SMALL_R, &AF_S,   /* bold "+100" is wider than the card's */
+                       v[0] == '+' && text_w(&AF_S, v) > 2 * 15 - 2 ? v + 1 : v, pc, T_SURF);   /* edge: the knob says R */
             fmt_int(v, (rv * 100 + 63) / 127);
             GFX_HOOK_ALIGN(42 - KNOB_SMALL_R, 0, 42 + KNOB_SMALL_R, 0, AL_H, "mixer value under its knob");
             cv_text_in(42 - KNOB_SMALL_R, KS_Y + 17, 2 * KNOB_SMALL_R, &AF_S, v, rc, T_SURF);

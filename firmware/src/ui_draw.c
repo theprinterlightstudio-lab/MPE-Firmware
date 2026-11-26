@@ -703,6 +703,10 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
         vf = &AF_S;
         CARD_HOOK(val, unit);                           /* (host: the values set in S) */
     }
+    if (uw && text_w(vf, val) + uw > room) {            /* bold: not even in S with its unit: the value without it */
+        unit = "";
+        uw = 0;
+    }
     sig = (uint8_t)str_hash(str_hash(song.sel + TSEL->eng_req * 4u + ux.gen * 64u, label), unit);
     snap = ui.force || sig != ui.roll[c].sig;           /* what the value is of: label, unit, track, engine, palette */
     if (kind == LK_TALL)
