@@ -145,8 +145,73 @@ static void gest_poll(void)
     }
 }
 
-/* the panel: the curve (THEME, 3 px) on its axes (RAISE), START MIDDLE END as dots (the knob turned: the accent),
- * whose curve it is top left */
+/* the curve between top and bot (canvas rows), thick px (THEME), its axes (RAISE), START MIDDLE END as dots of d px (the
+ * knob turned: the accent) */
+static void gest_curve_draw(uint16_t c, int32_t top, int32_t bot, int32_t thick, int32_t d)
+{
+    uint32_t g = gest_cur(), tr = song.sel % NTRK, bi = g == GEST_GLIDE || g == GEST_SLIDE, i;
+    const uint8_t *b = gest_src(tr, g);
+    int32_t x0 = 20, x1 = 220, px = 0, py = 0;
+    int32_t v = bi && (b[GEST_FLAGS] & GEST_V) && g == GEST_SLIDE, mid = bi && !v ? (top + bot) / 2 : bot;
+    int32_t s = gest_get(b, g, GK_START), m = gest_get(b, g, GK_MID), e = gest_get(b, g, GK_END);
+    cv_rect(x0, mid, x1 - x0 + 1, 1, T_RAISE);
+    cv_rect(bi ? (x0 + x1) / 2 : x0, top, 1, bot - top + 1, T_RAISE);
+    for (i = 0; i <= 100u; i++) {
+        int32_t in = bi ? ((int32_t)i - 50) * 32767 / 50 : (int32_t)i * 32767 / 100, out, x, y;
+        out = bi ? gest_curve_bi(tr, g, in) : gest_curve(tr, g, in);
+        x = x0 + (int32_t)i * (x1 - x0) / 100;
+        y = bi && !v ? mid - out * (mid - top) / 32767 : bot - out * (bot - top) / 32767;
+        if (i)
+            cv_line_t(px, py, x, y, c, thick);
+        px = x;
+        py = y;
+    }
+    {
+        int32_t xs = bi ? (x0 + x1) / 2 + s * (x1 - x0) / 2 / GEST_FULL : x0 + s * (x1 - x0) / GEST_FULL;
+        int32_t xe = x1, xm = (xs + xe) / 2, hot = ui.hot_t ? (int32_t)ui.hot_col : -1;
+        int32_t yb = bi && !v ? mid : bot, h = yb - top, r = d / 2;
+        cv_rrect(xs - r, yb - r, d, d, r, hot == 0 ? T_ACCENT : c, T_SURF);
+        cv_rrect(xm - r, yb - m * h / GEST_FULL - r, d, d, r, hot == 1 ? T_ACCENT : c, T_SURF);
+        cv_rrect(xe - r, yb - e * h / GEST_FULL - r, d, d, r, hot == 2 ? T_ACCENT : c, T_SURF);
+    }
+}
+
+/* a curve page, whole (ui_draw.c ui_draw_page): no cards, the curve over their place and the panel's (Y_LABEL ..
+ * Y_FOOT), whose curve it is (and its shape) small at the top; drawn as two canvases, again only when it changes */
+static void gest_paint(int32_t oy, int32_t H)
+{
+    uint32_t g = gest_cur(), tr = song.sel % NTRK, s = gest_shape_of(g);
+    char b[32];
+    cv_oy = oy;
+    cv_rrect(3, 0, 234, H, 6, T_SURF, T_BG);
+    if (!gest_own(tr, g))
+        str_cpy(b, "GLOBAL: ALL SOUNDS", sizeof b);
+    else {
+        str_cpy(b, "THIS SOUND: ", sizeof b);
+        str_cpy(b + str_len(b), s < GS_N ? GS_NAME[s] : "CUSTOM", sizeof b - str_len(b));
+    }
+    cv_text_on(12, 6, &AF_S, b, T_MID, T_SURF);
+    gest_curve_draw(T_THEME, 26, H - 14, 4, 11);
+    cv_oy = 0;
+}
+static void gest_full(void)
+{
+    static uint32_t sig;
+    int32_t H = Y_FOOT - Y_LABEL - 2, h1 = H / 2;
+    uint32_t h = fnv(fnv(2166136261u + gest_cur() * 131u + song.sel * 7u, mpe_gest[song.sel % NTRK], GEST_BYTES),
+                     mpe_gest_glob, GEST_BYTES) ^ (ui.hot_t ? ui.hot_col + 1u : 0u) * 2654435761u;
+    if (!ui.force && h == sig)
+        return;
+    sig = h;
+    cv_begin(240, (uint32_t)h1, T_BG);
+    gest_paint(0, H);
+    cv_blit(0, Y_LABEL);
+    cv_begin(240, (uint32_t)(H - h1), T_BG);
+    gest_paint(-h1, H);
+    cv_blit(0, Y_LABEL + (uint32_t)h1);
+}
+
+/* the panel (MENU > LARGE's strip and the page's own graph; a curve page draws gest_full instead) */
 static void graph_gest(uint16_t c)
 {
     uint32_t g = gest_cur(), tr = song.sel % NTRK, bi = g == GEST_GLIDE || g == GEST_SLIDE, i;

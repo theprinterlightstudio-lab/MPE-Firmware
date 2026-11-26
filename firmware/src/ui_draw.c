@@ -1645,6 +1645,26 @@ static void ui_draw_page(uint32_t counting)
     }
     cursor_fix();
     gest_poll();                                        /* MPE fork: GLOBAL's curves saved once they rest (ui_gest.c) */
+    if (!ui.home && gest_page(cur_page()->graph)) {     /* MPE fork: a curve page: the curve over the cards and the panel */
+        if (ui.force)
+            draw_frame();
+        draw_head();
+        gest_full();
+        if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
+            str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
+            ui.msg2[0] = 0;
+            ui.msg_t = 60;
+        }
+        if (ui.bpm_t)
+            ui.bpm_t--;
+        if (ui.hot_t)
+            ui.hot_t--;
+        if (ui.help_t)
+            ui.help_t--;
+        draw_foot();
+        ui.force = 0;
+        return;
+    }
     if (xl_draw()) {                                    /* MPE fork, MENU > LARGE XL: HOME and the value pages (ui_xl.c) */
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
             str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
