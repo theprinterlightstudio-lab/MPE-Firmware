@@ -8447,6 +8447,13 @@ static int test_gest(void)
         press(B_OCTDN); frame();
         ok &= !step_on(&TSEL->step[0]) && TSEL->step[1].time != ST_TIE && !song.octave;
         bad += check("SEQ > GRID: KNOB 2 PITCH heard, KNOB 4 LEN; OCT+ writes, on by LEN; KNOB 3 VEL; OCT- erases", ok);
+        ui.home = 0; ui.page = (uint8_t)gest_page_at("STEP"); page_entered(); ui.force = 1; frame();
+        ui.cursor = 0;
+        TSEL->step[0].note[0] = 60; TSEL->step[0].n = 1; TSEL->step[0].time = ST_NOTE; TSEL->step[0].vel = 90;
+        aud_note = 0;
+        turn(EN_K2, 2);
+        ok = TSEL->step[0].note[0] == 62u && (aud_note >> 8 & 0xFFu) == 62u && (aud_note >> 16) == 90u;
+        bad += check("SEQ > STEP: KNOB 2 moves the note, heard as it moves", ok);
         g64.len = 1;
         g64.pitch = 60;
         g64.vel = 100;

@@ -916,6 +916,8 @@ static void step_edit(uint32_t slot, int32_t steps)
             st->note[i] = (uint8_t)clamp(st->note[i] + steps, 1, 127);
         st->time = ST_NOTE;
         last_note = st->note[0];
+        if (!song.playing)                                /* MPE fork: heard as it moves (seq.c aud_note) */
+            aud_note = (uint32_t)(song.sel + 1u) | (uint32_t)st->note[0] << 8 | (uint32_t)(st->vel ? st->vel : 100u) << 16;
         break;
     case 2:                                               /* TIME; a note's LEN (1.5: ui.c note_set_len) */
         if (step_on(st)) {
