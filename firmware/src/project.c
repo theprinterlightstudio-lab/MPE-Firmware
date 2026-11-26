@@ -167,23 +167,25 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
 /* MPE fork: track 1's (the MPE part's) gesture curves (core.h mpe_gest), the 13 spare bytes before MIDI IN TRACK's:
- * per gesture START in 4 bits (6 % steps) and P1 P2 END in 5 (~3 %), LE from bit 0, then the 6 flag bits (bits 95..100),
- * bits 101..103 = 5 (a project before has 0 there: no curves, every gesture GLOBAL). A user preset and the settings
- * keep them in 2 % steps; a project the nearest of these */
+ * then bytes 65 and 67 of the header (reserved, 0 in every project before): per gesture START in 6 bits (-100..94 %,
+ * ~3 % steps) and P1 P2 END in 5 (~3 %), LE from bit 0, then the 6 flag bits (bits 105..110), bits 111..113 = 5 (a project
+ * before has 0 there: no curves, every gesture GLOBAL). A user preset and the settings keep them in 2 % steps; a project
+ * the nearest of these */
 #define PROJ_GEST_N 13u
 #define PROJ_GEST_OFF (PROJ_MIDI_OFF - PROJ_GEST_N)
+static uint32_t proj_gest_byte(uint32_t k) { return k < PROJ_GEST_N ? PROJ_GEST_OFF + k : k == PROJ_GEST_N ? 65u : 67u; }
 static void proj_bits_put(uint8_t *b, uint32_t at, uint32_t n, uint32_t v)
 {
     uint32_t i;
     for (i = 0; i < n; i++)
         if ((v >> i) & 1u)
-            b[PROJ_GEST_OFF + (at + i) / 8u] |= (uint8_t)(1u << ((at + i) % 8u));
+            b[proj_gest_byte((at + i) / 8u)] |= (uint8_t)(1u << ((at + i) % 8u));
 }
 static uint32_t proj_bits_get(const uint8_t *b, uint32_t at, uint32_t n)
 {
     uint32_t i, v = 0;
     for (i = 0; i < n; i++)
-        v |= (uint32_t)((b[PROJ_GEST_OFF + (at + i) / 8u] >> ((at + i) % 8u)) & 1u) << i;
+        v |= (uint32_t)((b[proj_gest_byte((at + i) / 8u)] >> ((at + i) % 8u)) & 1u) << i;
     return v;
 }
 static void proj_gest_pack(uint8_t *b, const uint8_t *g)
@@ -194,28 +196,29 @@ static void proj_gest_pack(uint8_t *b, const uint8_t *g)
     for (k = 0; k < GEST_N; k++)
         for (j = 0; j < GK_N; j++) {
             uint32_t v = (uint32_t)gest_get(g, k, j);
-            if (j == GK_START) {
-                proj_bits_put(b, at, 4, (v * 15u + 23u) / GEST_START_MAX > 15u ? 15u : (v * 15u + 23u) / GEST_START_MAX);
-                at += 4;
+            if (j == GK_START) {                    /* (-50..47 -> 0..63) */
+                uint32_t q = ((uint32_t)(gest_get(g, k, j) + GEST_FULL) * 63u + 48u) / (uint32_t)(GEST_FULL + GEST_START_MAX);
+                proj_bits_put(b, at, 6, q > 63u ? 63u : q);
+                at += 6;
             } else {
                 proj_bits_put(b, at, 5, (v * 31u + 25u) / GEST_FULL);
                 at += 5;
             }
         }
     proj_bits_put(b, at, 6, g[GEST_FLAGS] & 63u);
-    proj_bits_put(b, at + 6u, 3, 5u);
+    proj_bits_put(b, at + 6u, 3, 5u);   /* (at 105: bits 111..113) */
 }
 static void proj_gest_unpack(uint8_t *g, const uint8_t *b)
 {
     uint32_t k, j, at = 0;
     memset(g, 0, GEST_BYTES);
-    if (proj_bits_get(b, 101, 3) != 5u)
+    if (proj_bits_get(b, 111, 3) != 5u)
         return;
     for (k = 0; k < GEST_N; k++)
         for (j = 0; j < GK_N; j++) {
             if (j == GK_START) {
-                gest_put(g, k, j, (int32_t)(proj_bits_get(b, at, 4) * GEST_START_MAX / 15u));
-                at += 4;
+                gest_put(g, k, j, (int32_t)((proj_bits_get(b, at, 6) * (uint32_t)(GEST_FULL + GEST_START_MAX) + 31u) / 63u) - GEST_FULL);
+                at += 6;
             } else {
                 gest_put(g, k, j, (int32_t)((proj_bits_get(b, at, 5) * GEST_FULL + 15u) / 31u));
                 at += 5;

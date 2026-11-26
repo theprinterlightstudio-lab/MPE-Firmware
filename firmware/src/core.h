@@ -398,11 +398,12 @@ static uint8_t mpe_own[NTRK];
 
 /* MPE fork, the gesture curves: each of STRIKE GLIDE SLIDE PRESS LIFT goes through a curve before it does anything
  * (its default expression, the matrix, FM6's low-pass, the pitch). Four points, values in 2 % steps (0..GEST_FULL):
- * START (0..94 %: the input where the curve leaves the bottom; GLIDE / SLIDE: a zone round the centre), then the
- * output at a third (P1), two thirds (P2) and the whole (END) of the travel after START: a smooth curve through them
+ * START (0..94 %: the input where the curve leaves the bottom, a dead zone; GLIDE / SLIDE: a zone round the centre; below
+ * 0, -2 .. -100 %: no dead zone, the curve starts that high instead: KNOB 1 goes along the bottom, then up the left edge),
+ * then the output at a third (P1), two thirds (P2) and the whole (END) of the travel after START: a smooth curve through them
  * (cubic Hermite, Catmull-Rom slopes). SLIDE may be a V (both ways up from the centre). GEST_BYTES bytes, the same
  * layout for a sound's own and the GLOBAL default:
- *   [4g + k] gesture g's START / P1 / P2 / END + 1 (0: the default, 0 / 34 / 66 / 100 %: straight, as before)
+ *   [4g + k] gesture g's START + 51, P1 / P2 / END + 1 (0: the default, 0 / 34 / 66 / 100 %: straight, as before)
  *   [GEST_FLAGS] bits 0..4 gesture g has its own curve (a sound's; else GLOBAL's), bit 5 SLIDE is a V
  * mpe_gest[part]: a sound's, stored with it (user presets: upreset.c, the record's unused bytes; projects: track 1's,
  * project.c); every older record holds 0 = every gesture GLOBAL. mpe_gest_glob: GLOBAL's (settings_persist.c, PER5).
@@ -441,20 +442,24 @@ static int32_t gest_tab_find(uint32_t eng, uint32_t pre, uint32_t usr)
 }
 static inline int32_t gest_def(uint32_t k) { return k == GK_START ? 0 : k == GK_P1 ? 17 : k == GK_P2 ? 33 : GEST_FULL; }
 static inline int32_t gest_max(uint32_t k) { return k == GK_START ? GEST_START_MAX : GEST_FULL; }
-/* byte i of a curve block holding v: a value it may hold (stored + 1, 0 the default; the flags their 6 bits) */
+static inline int32_t gest_min(uint32_t k) { return k == GK_START ? -GEST_FULL : 0; }
+static inline int32_t gest_bias(uint32_t k) { return 1 - gest_min(k); }   /* stored v + bias (START 51, else 1) */
+/* byte i of a curve block holding v: a value it may hold (0 the default; the flags their 6 bits) */
 static inline uint8_t gest_byte_fit(uint32_t i, uint32_t v)
 {
-    return i == GEST_FLAGS ? (uint8_t)(v & 63u) : i < GEST_FLAGS && v <= (uint32_t)gest_max(i % GK_N) + 1u ? (uint8_t)v : 0u;
+    uint32_t k = i % GK_N;
+    return i == GEST_FLAGS ? (uint8_t)(v & 63u)
+         : i < GEST_FLAGS && v <= (uint32_t)(gest_max(k) - gest_min(k) + 1) ? (uint8_t)v : 0u;
 }
 static inline int32_t gest_get(const uint8_t *b, uint32_t g, uint32_t k)
 {
     uint32_t x = b[GK_N * (g % GEST_N) + k % GK_N];
-    return x ? (int32_t)x - 1 : gest_def(k % GK_N);
+    return x ? (int32_t)x - gest_bias(k % GK_N) : gest_def(k % GK_N);
 }
 static inline void gest_put(uint8_t *b, uint32_t g, uint32_t k, int32_t v)
 {
-    int32_t hi = gest_max(k % GK_N);
-    b[GK_N * (g % GEST_N) + k % GK_N] = (uint8_t)((v < 0 ? 0 : v > hi ? hi : v) + 1);
+    int32_t hi = gest_max(k % GK_N), lo = gest_min(k % GK_N);
+    b[GK_N * (g % GEST_N) + k % GK_N] = (uint8_t)((v < lo ? lo : v > hi ? hi : v) + gest_bias(k % GK_N));
 }
 static inline int gest_own(uint32_t tr, uint32_t g) { return (mpe_gest[tr % NTRK][GEST_FLAGS] >> g) & 1u; }
 /* the curve gesture g of part tr plays (its own or GLOBAL's) */
@@ -464,16 +469,18 @@ static int32_t gest_curve(uint32_t tr, uint32_t g, int32_t x)
 {
     const uint8_t *b = gest_src(tr, g);
     int32_t s = gest_get(b, g, GK_START), p[4], m[4], t, i, u, u2, u3, y;
-    p[0] = 0;
+    p[0] = s < 0 ? -s : 0;                              /* (START below 0: the curve starts that high) */
+    if (s < 0)
+        s = 0;
     p[1] = gest_get(b, g, GK_P1);
     p[2] = gest_get(b, g, GK_P2);
     p[3] = gest_get(b, g, GK_END);
-    if (!s && p[1] == 17 && p[2] == 33 && p[3] == GEST_FULL)
+    if (!s && !p[0] && p[1] == 17 && p[2] == 33 && p[3] == GEST_FULL)
         return x;                                       /* (straight: as before the curves) */
     x = x < 0 ? 0 : x > 32767 ? 32767 : x;
     s = s * 32767 / GEST_FULL;
     if (x <= s)
-        return 0;
+        return p[0] * 32767 / GEST_FULL;                /* (the dead zone: 0; no dead zone: the start's height) */
     for (i = 0; i < 4; i++)
         p[i] = p[i] * 32767 / GEST_FULL;
     m[0] = p[1] - p[0];                                 /* slopes per third (Catmull-Rom; the ends one-sided) */

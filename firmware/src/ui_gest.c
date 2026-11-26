@@ -2,7 +2,8 @@
 /* MPE fork: GLO > STRIKE, GLIDE, SLIDE, PRESS, LIFT (the pages after SONG, in MPE mode): each gesture's curve (core.h
  * gest_curve) over the whole page, input left to right, output bottom to top (GLIDE and SLIDE from the centre), four
  * points:
- *   KNOB 1 START  where the curve leaves the bottom (a dead zone; GLIDE / SLIDE: a zone round the centre), 0..94 %
+ *   KNOB 1 START  where the curve leaves the bottom (a dead zone; GLIDE / SLIDE: a zone round the centre), 0..94 %; turned
+ *                 on left past the corner it goes up the left edge: no dead zone, the curve starts that high
  *   KNOB 2 P1     the output a third of the way after START
  *   KNOB 3 P2     the output two thirds of the way
  *   KNOB 4 END    the output at full travel (how much the gesture does)
@@ -87,7 +88,8 @@ static void gest_knob(uint32_t slot, int32_t steps)
     }
     {
         uint8_t *b = gest_edit_buf(g);
-        gest_put(b, g, slot & 3u, gest_get(b, g, slot & 3u) + accel(EN_K1 + (slot & 3u), steps, GEST_FULL));
+        uint32_t k = slot & 3u;
+        gest_put(b, g, k, gest_get(b, g, k) + accel(EN_K1 + k, steps, gest_max(k) - gest_min(k)));
         if (b == mpe_gest_glob) {
             gest_dirty = 1;
             gest_dirty_ms = fm1_ms;
@@ -161,10 +163,11 @@ static void gest_curve_draw(uint16_t c, int32_t top, int32_t bot, int32_t thick,
         py = y;
     }
     {   /* the four points (right of the centre for GLIDE / SLIDE) */
-        int32_t xs = bi ? (x0 + x1) / 2 + s * (x1 - x0) / 2 / GEST_FULL : x0 + s * (x1 - x0) / GEST_FULL;
+        int32_t sx = s > 0 ? s : 0, sy = s < 0 ? -s : 0;   /* (START below 0: up the left edge) */
+        int32_t xs = bi ? (x0 + x1) / 2 + sx * (x1 - x0) / 2 / GEST_FULL : x0 + sx * (x1 - x0) / GEST_FULL;
         int32_t hot = ui.hot_t ? (int32_t)ui.hot_col : -1, yb = bi && !v ? mid : bot, h = yb - top, r = d / 2, k;
         for (k = 0; k < (int32_t)GK_N; k++) {
-            int32_t xk = xs + (x1 - xs) * k / 3, yk = k ? yb - gest_get(b, g, (uint32_t)k) * h / GEST_FULL : yb;
+            int32_t xk = xs + (x1 - xs) * k / 3, yk = yb - (k ? gest_get(b, g, (uint32_t)k) : sy) * h / GEST_FULL;
             if (k == 3)
                 xk -= r / 2;                         /* (inside the panel) */
             cv_rrect(xk - r, yk - r, d, d, r, hot == k ? T_ACCENT : c, T_SURF);

@@ -112,10 +112,10 @@ static int page_cycle(void)
     {
         char ti[20];
         page_title(ti);
-        ok = str_eq(ti, "DETAIL 2/3");
+        ok = str_eq(ti, "DETAIL 2/4");                 /* (MPE fork: SEQ > TRACKS the fourth) */
     }
     ok &= help_page() && str_eq(help_page(), "[PRESETS]STEP[K1]CHANCE, 1:4, FILL");
-    bad += check("  its footer title DETAIL 2/3 (not the scale), its HELP hint", ok);
+    bad += check("  its footer title DETAIL 2/4 (not the scale), its HELP hint", ok);
     return bad;
 }
 
