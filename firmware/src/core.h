@@ -415,6 +415,24 @@ enum { GK_START, GK_MID, GK_END };
 #define GEST_START_MAX 47
 static uint8_t mpe_gest[NTRK][GEST_BYTES];
 static uint8_t mpe_gest_glob[GEST_BYTES];
+/* the curves SAVE gave a sound in place (GLO > STRIKE .. LIFT, a tap of SAVE: ui_gest.c gest_save), whichever sound it is:
+ * a factory preset (engine, preset) or a user preset (its slot), without writing the preset itself. GEST_TAB_N entries of
+ * 20 bytes: [0] 1 used, [1] the engine, [2] the factory preset, [3] the user preset's slot + 1 (0: a factory one), [4..19]
+ * the curves (the layout above). Kept with the settings (settings_persist.c, PER5); loading that sound again takes them
+ * (gest_tab_load: a factory preset, a user preset, a Program Change of either) */
+#define GEST_TAB_N 32u
+#define GEST_TAB_E 20u
+static uint8_t gest_tab[GEST_TAB_N * GEST_TAB_E];
+static int32_t gest_tab_find(uint32_t eng, uint32_t pre, uint32_t usr)
+{
+    uint32_t i;
+    for (i = 0; i < GEST_TAB_N; i++) {
+        const uint8_t *e = &gest_tab[i * GEST_TAB_E];
+        if (e[0] == 1u && e[3] == usr && (usr || (e[1] == eng && e[2] == pre)))
+            return (int32_t)i;
+    }
+    return -1;
+}
 static inline int32_t gest_def(uint32_t k) { return k == GK_START ? 0 : k == GK_MID ? GEST_FULL / 2 : GEST_FULL; }
 static inline int32_t gest_get(const uint8_t *b, uint32_t g, uint32_t k)
 {

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Shared PER4 layout: each feature updates only its own fields, preserving
  * the other feature's saved preferences when either is built independently.
- * PER1/PER2 are upstream; PER3 added bold; PER4 added favorites.
+ * PER1/PER2 are upstream; PER3 added bold; PER4 added favorites; PER5 (the MPE fork) the sounds' gesture curves
+ * (gest_tab; a PER4 reads with none; firmware without PER5 does not read a PER5: its settings start as new).
  * palette: UI_PAL_TAG + index; an old id (below 20, earlier firmware) is migrated on import.
  * bold: no longer used (one font weight); kept as it was saved, unless it holds the HOLD setting (panel.c).
  * zoom: no longer used (the large readout); kept as it was saved, unless it holds the LEDS setting (panel.c).
@@ -25,17 +26,26 @@ typedef struct {
     panel_t panel;
     uint32_t bold;
     struct { uint8_t factory[16][32]; uint32_t user, filter; } favorites;
+    uint8_t gest_tab[640];                     /* PER5 (MPE fork): the curves SAVE gave sounds in place (core.h gest_tab) */
 } persist_t;
-#define PERSIST_MAGIC 0x50455234u
+#define PERSIST_MAGIC 0x50455235u
+#ifdef GEST_TAB_N
+_Static_assert(GEST_TAB_N * GEST_TAB_E == 640u, "PER5: the gesture table");
+#endif
 
 /* Normalize in place; 1 = current, 2 = migrated, 0 = invalid. */
 static int settings_import(persist_t *p, int n)
 {
     int current = n == (int)sizeof *p && p->magic == PERSIST_MAGIC;
-    int old3 = n == (int)(sizeof *p - sizeof p->favorites) && p->magic == 0x50455233u;
-    int old2 = n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold) && p->magic == 0x50455232u;
+    int old4 = n == (int)(sizeof *p - sizeof p->gest_tab) && p->magic == 0x50455234u;   /* (MPE fork: no table) */
+    int g = (int)sizeof p->gest_tab;           /* (an older record read at PER5's size: its tail the table's room) */
+    int old3 = (n == (int)(sizeof *p - sizeof p->favorites) - g || n == (int)(sizeof *p - sizeof p->favorites)) &&
+               p->magic == 0x50455233u;
+    int old2 = (n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold) - g ||
+                n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold)) && p->magic == 0x50455232u;
     int old1 = n == (int)(8u + sizeof(panel_t)) && p->magic == 0x50455231u;
-    if (!(current || old3 || old2 || old1)) return 0;
+    if (!(current || old4 || old3 || old2 || old1)) return 0;
+    if (!current) memset(p->gest_tab, 0, sizeof p->gest_tab);
     if (old1) {
         panel_t old;
         memcpy(&old, (uint8_t *)p + 8, sizeof old);
@@ -43,7 +53,7 @@ static int settings_import(persist_t *p, int n)
         p->lowcut = p->zoom = 0;
     }
     if (old1 || old2) p->bold = 0;
-    if (!current) memset(&p->favorites, 0, sizeof p->favorites);
+    if (!current && !old4) memset(&p->favorites, 0, sizeof p->favorites);
     if (p->favorites.factory[15][29] > 1u)        /* STYLE (ui.c ui_style): 2, the retired PIXEL = LINE; unknown = FLAT */
         p->favorites.factory[15][29] = p->favorites.factory[15][29] == 2u ? 1u : 0u;
     {   /* CLICK, CLICK LEVEL, COUNT-IN (ui.c ui_rec_prefs): two bits each, 3 is no value: the default (0) */
@@ -96,13 +106,19 @@ static int settings_import(persist_t *p, int n)
     }
 #endif
 #endif
+#ifdef GEST_BYTES                                   /* (a build without core.h's curves: none) */
     {   /* MPE fork: the GLOBAL gesture curves (core.h mpe_gest_glob) in [ENGI_DIGITAL][16..31]: a value out of range = the default */
         const uint8_t *g = &p->favorites.factory[ENGI_DIGITAL][16];
         uint32_t i;
         for (i = 0; i < GEST_FLAGS; i++)
             mpe_gest_glob[i] = g[i] > (i % 3u == GK_START ? GEST_START_MAX + 1u : GEST_FULL + 1u) ? 0u : g[i];
         mpe_gest_glob[GEST_FLAGS] = (uint8_t)(g[GEST_FLAGS] & GEST_V);
+        memcpy(gest_tab, p->gest_tab, sizeof gest_tab);
+        for (i = 0; i < GEST_TAB_N; i++)                 /* (an entry this firmware cannot read: dropped) */
+            if (gest_tab[i * GEST_TAB_E] != 1u || gest_tab[i * GEST_TAB_E + 3u] > UP_SLOTS)
+                memset(&gest_tab[i * GEST_TAB_E], 0, GEST_TAB_E);
     }
+#endif
     if (p->panel.magic == PANEL_MAGIC) panel = p->panel;
     return current ? 1 : 2;
 }
@@ -117,8 +133,13 @@ static void settings_export(persist_t *p)
     p->zoom = settings.zoom = leds_to_stored(settings.zoom, settings_leds);
     p->panel = panel;
     p->bold = hold_to_stored(p->bold, settings_hold);
+#ifdef GEST_TAB_N
+    memcpy(p->gest_tab, gest_tab, sizeof p->gest_tab);   /* (MPE fork) */
+#endif
 #ifdef FELUCCA_FAVORITES
     memcpy(&p->favorites, &favorites, sizeof favorites);
+#ifdef GEST_BYTES
     memcpy(&p->favorites.factory[ENGI_DIGITAL][16], mpe_gest_glob, GEST_BYTES);   /* (MPE fork: the GLOBAL curves) */
+#endif
 #endif
 }

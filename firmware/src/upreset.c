@@ -428,6 +428,11 @@ static int up_store_cat(uint32_t k, const char *name, uint32_t cat)
     up_pat_from(&r, TSEL->step);
     up_set_cat(&r, cat ? cat : track_cat(TSEL));
     memcpy(&r.packed[UP_GEST_AT], mpe_gest[song.sel % NTRK], GEST_BYTES);   /* (MPE fork: its gesture curves) */
+    {   /* (MPE fork: the record holds its curves now: none kept for the slot in place, core.h gest_tab) */
+        int32_t e = gest_tab_find(0, 0, k + 1u);
+        if (e >= 0)
+            memset(&gest_tab[(uint32_t)e * GEST_TAB_E], 0, GEST_TAB_E);
+    }
     if (drum_track(TSEL)) {                             /* a DRUM track that strikes a lane: its grid */
         uint32_t any = 0;
         for (i = 0; i < 16u; i++)
@@ -502,6 +507,7 @@ static int up_load(uint32_t k)
         upf_track_load(t, k);                           /* FM6: the preset's own patch (up_fm6.c) */
     }
     t->user = (uint8_t)(k + 1u);
+    gest_tab_load(t);                                   /* (MPE fork: the curves SAVE gave it in place, if any) */
     load_end(t);
     sync_reload = 1;
     ui.force = 1;

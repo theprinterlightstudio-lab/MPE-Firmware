@@ -1338,6 +1338,13 @@ static void fm4_load_preset(track_t *t, uint32_t k)
 #endif
 
 static void set_engine_of(track_t *t, uint32_t ei);
+/* MPE fork: the curves SAVE gave the sound track t now plays (core.h gest_tab), else what it has */
+static void gest_tab_load(track_t *t)
+{
+    int32_t i = gest_tab_find(t->eng_req, t->preset, t->user);
+    if (i >= 0)
+        memcpy(mpe_gest[trk_index(t)], &gest_tab[(uint32_t)i * GEST_TAB_E + 4u], GEST_BYTES);
+}
 /* preset pi of the engine the track asked for: the sound only (not the steps, not param_kept) */
 static void apply_preset_to(track_t *t, uint32_t pi)
 {
@@ -1383,6 +1390,7 @@ static void apply_preset_to(track_t *t, uint32_t pi)
             t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
     }
     fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
+    gest_tab_load(t);                                 /* MPE fork: the curves SAVE gave this sound, if any */
     load_end(t);
 }
 
@@ -1494,7 +1502,13 @@ static void midi_pc_poll(void)                       /* main loop (ui_input) */
         v = ui.mpc[k];
         ui.mpc[k] = 0;
         fm1_irq_on();
-        midi_pc_load(&trk[k], v & 127u);
+        if (k == 0u && song.g[G_ROUTE] == ROUTE_MPE && (v & 127u) < UP_SLOTS && up_used(v & 127u)) {
+            uint8_t sel = song.sel;                  /* MPE fork: in MPE mode program 1..32 is user preset U01..U32 (its */
+            song.sel = 0;                            /* gesture curves too) on the MPE part; an empty slot: as below */
+            up_load(v & 127u);
+            song.sel = sel;
+        } else
+            midi_pc_load(&trk[k], v & 127u);
         ui.force = 1;
     }
 }

@@ -8284,6 +8284,40 @@ static int test_gest(void)
         ok &= up_load(5) == 0 && !memcmp(was, mpe_gest[0], GEST_BYTES);
         bad += check("gestures: SAVE keeps the sound's curves in the user preset, its load brings them back, a factory "
                      "sound plays GLOBAL's", ok);
+        apply_preset_to(&trk[0], 1);                     /* Program Change 6 in MPE mode: U06, its curves */
+        song.sel = 2;
+        ui.mpc[0] = 0x80u | 5u;
+        midi_pc_poll();
+        ok = trk[0].user == 6u && !memcmp(was, mpe_gest[0], GEST_BYTES) && song.sel == 2u;
+        if (!up_used(1)) {                               /* an empty slot: the engine's preset, as before */
+            ui.mpc[0] = 0x80u | 1u;
+            midi_pc_poll();
+            ok &= trk[0].user == 0u && !mpe_gest[0][GEST_FLAGS];
+        }
+        song.sel = 0;
+        bad += check("gestures: in MPE mode Program Change 1..32 loads user preset U01..U32 (its curves) on the MPE "
+                     "part; an empty one the factory sound", ok);
+        {   /* SAVE tapped on a gesture page: the factory sound keeps its curves in place (not a user preset) */
+            uint8_t mine[GEST_BYTES];
+            persist_t ps;
+            memset(gest_tab, 0, sizeof gest_tab);
+            apply_preset_to(&trk[0], 2);
+            ui.home = 0; ui.page = (uint8_t)gest_page_at("PRESS"); page_entered(); frame();
+            turn(EN_K4, 1); turn(EN_K4, 1);                  /* SOFT */
+            memcpy(mine, mpe_gest[0], GEST_BYTES);
+            press(B_SAVE); frames(10);
+            ok = gest_tab_find(trk[0].eng_req, 2, 0) >= 0 && trk[0].user == 0u && cur_page()->graph == GR_GEST;
+            apply_preset_to(&trk[0], 3);                     /* another sound: GLOBAL */
+            ok &= !mpe_gest[0][GEST_FLAGS];
+            apply_preset_to(&trk[0], 2);                     /* back: its curves */
+            ok &= !memcmp(mine, mpe_gest[0], GEST_BYTES);
+            settings_export(&ps);                            /* kept with the settings */
+            memset(gest_tab, 0, sizeof gest_tab);
+            ok &= settings_import(&ps, sizeof ps) == 1 && gest_tab_find(trk[0].eng_req, 2, 0) >= 0;
+            memset(gest_tab, 0, sizeof gest_tab);
+            bad += check("gestures: SAVE on a curve page keeps the curves for the sound in place (a factory one too), "
+                         "loading it brings them back, kept with the settings", ok);
+        }
     }
     {   /* the project: track 1's */
         static project_t p, q;

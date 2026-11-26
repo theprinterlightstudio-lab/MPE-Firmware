@@ -16,6 +16,7 @@ static const uint8_t GS_VAL[GS_N][3] = {   /* START MIDDLE END, 2 % steps */
     {0, 25, 50}, {0, 35, 50}, {0, 15, 50}, {10, 25, 50}, {15, 10, 50}, {0, 18, 35}, {0, 25, 50}};
 static uint8_t gest_dirty;                           /* GLOBAL changed, not saved yet */
 static uint32_t gest_dirty_ms;
+static void settings_save(void);
 
 static int gest_page(uint32_t g) { return g == GR_GEST; }
 static uint32_t gest_cur(void)                       /* the page's gesture */
@@ -100,8 +101,40 @@ static void gest_knob(uint32_t slot, int32_t steps)
     }
 }
 
+/* SAVE tapped on a gesture page: the sound's curves kept for it in place (core.h gest_tab), whichever sound it is,
+ * replacing what it had; a sound on GLOBAL only: its entry gone. The preset itself is not written */
+static void gest_save(void)
+{
+    track_t *t = TSEL;
+    uint32_t tr = song.sel % NTRK, i;
+    int32_t k = gest_tab_find(t->eng_req, t->preset, t->user);
+    if (!(mpe_gest[tr][GEST_FLAGS] & 31u)) {
+        if (k >= 0)
+            memset(&gest_tab[(uint32_t)k * GEST_TAB_E], 0, GEST_TAB_E);
+        ui_message("CURVES: GLOBAL");
+    } else {
+        for (i = 0; k < 0 && i < GEST_TAB_N; i++)
+            if (gest_tab[i * GEST_TAB_E] != 1u)
+                k = (int32_t)i;
+        if (k < 0) {
+            ui_message("CURVES FULL");
+            return;
+        }
+        {
+            uint8_t *e = &gest_tab[(uint32_t)k * GEST_TAB_E];
+            e[0] = 1u;
+            e[1] = t->eng_req;
+            e[2] = t->user ? 0u : t->preset;
+            e[3] = t->user;
+            memcpy(e + 4, mpe_gest[tr], GEST_BYTES);
+        }
+        ui_message("CURVES SAVED");
+    }
+    gest_dirty = 0;
+    settings_save();
+}
+
 /* GLOBAL edited: saved with the settings once it rests 2 s, or the page is left */
-static void settings_save(void);
 static void gest_poll(void)
 {
     if (gest_dirty && (!gest_page(cur_page()->graph) || ui.home || (uint32_t)(fm1_ms - gest_dirty_ms) > 2000u)) {
