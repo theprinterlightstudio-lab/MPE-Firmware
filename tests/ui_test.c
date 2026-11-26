@@ -2854,8 +2854,6 @@ static int test_product_ux(void)
             ok &= song.rec == 0 && !transport_req && msg_is("[SEQ] TO RECORD");
         else if (PAGES[i].graph == GR_ROLL)            /* #133: STEP's roll arms step recording, stopped */
             ok &= song.rec == 1 && !transport_req && ui.page == i && !ui.home;
-        else if (PAGES[i].graph == GR_GRID64)          /* MPE fork, SEQ > GRID: REC writes PITCH at the cursor */
-            ok &= song.rec == 0 && !transport_req && step_on(&TSEL->step[0]) && ui.page == i && !ui.home;
         else ok &= song.rec == 1 && transport_req == 1 && ui.page == i && !ui.home;
     }
     bad += check("REC stays on every page, SONG stopped asks for pattern recording (STEP: step recording, stopped)", ok);
@@ -8437,10 +8435,18 @@ static int test_gest(void)
         ok = g64.pitch == p0 + 2u && aud_note != 0u;
         turn(EN_K4, 1);                                  /* LEN 2 or more */
         ok &= g64.len >= 2u;
-        press(B_REC); frame();
+        press(B_OCTUP); frame();
         ok &= step_on(&TSEL->step[0]) && TSEL->step[0].note[0] == p0 + 2u && TSEL->step[0].vel == g64.vel &&
-              TSEL->step[1].time == ST_TIE && ui.cursor == g64.len && !song.rec;
-        bad += check("SEQ > GRID: KNOB 2 PITCH heard, KNOB 4 LEN; REC writes it at the cursor, on by LEN", ok);
+              TSEL->step[1].time == ST_TIE && ui.cursor == g64.len && !song.rec && !song.octave;
+        turn(EN_K1, -(int32_t)g64.len);                  /* back on the note: KNOB 3 its velocity, OCT- erases it */
+        ok &= ui.cursor == 0u;
+        p0 = TSEL->step[0].vel;
+        turn(EN_K3, -5);
+        ok &= TSEL->step[0].vel == g64.vel && g64.vel < p0;
+        ui.force = 1; frame();                           /* (drawn: the bar as high as its velocity) */
+        press(B_OCTDN); frame();
+        ok &= !step_on(&TSEL->step[0]) && TSEL->step[1].time != ST_TIE && !song.octave;
+        bad += check("SEQ > GRID: KNOB 2 PITCH heard, KNOB 4 LEN; OCT+ writes, on by LEN; KNOB 3 VEL; OCT- erases", ok);
         g64.len = 1;
         g64.pitch = 60;
         g64.vel = 100;

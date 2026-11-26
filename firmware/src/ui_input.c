@@ -586,10 +586,6 @@ static int rec_tap(void)                                /* 1: the arming changed
         ui_message("STOP TO RECORD");
         return 0;
     }
-    if (grid64_page()) {                                /* MPE fork, SEQ > GRID: REC writes PITCH at the cursor */
-        grid64_write(g64.pitch);
-        return 0;
-    }
     if (!ui.home && cur_page()->graph == GR_SONG && !(song.rec & bit)) {
         ui_message("[SEQ] TO RECORD");
         return 0;
@@ -1742,6 +1738,13 @@ static void ui_input(void)
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if (act_cols() || layer_set_open() || ui.ml.on)   /* action pages: enter / back (below); SET layers: OCT-; */
                 break;                                  /* MIDI LEARN: clear / done (below) */
+            if (grid64_page() && !lay) {                /* MPE fork, SEQ > GRID: OCT+ enters the step, OCT- erases it */
+                if (b == B_OCTUP)
+                    grid64_write(g64.pitch);
+                else
+                    grid64_erase();
+                break;
+            }
             if ((fm1_in.buttons & both) == both)
                 song.octave = 0;
             else

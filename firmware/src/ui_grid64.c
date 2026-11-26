@@ -5,10 +5,10 @@
  *   KNOB 2 PITCH   the note it writes (heard as it turns: seq.c seq_audition, aud_note)
  *   KNOB 3 VEL     its velocity
  *   KNOB 4 LEN     its length in steps (a TIE after it for each more)
- * REC tapped here writes PITCH at the cursor (VEL, LEN) and moves on by LEN (held: REC clears the track, as anywhere); a
- * key writes its own note the same way (and PITCH becomes it). One undo each (SAVE held). Squares: a note THEME (accented:
- * the accent), its held part (TIE) the same, dimmer; an empty step a RAISE outline; past LEN nothing; the cursor an
- * accent ring; the step playing TEXT. Included by ui_graph.c; drawn by ui_draw.c (grid64_full), the knobs ui_input.c */
+ * OCT+ writes PITCH at the cursor (VEL, LEN) and moves on by LEN, OCT- erases the cursor's note (and its TIEs); REC
+ * arms as anywhere (held: clears the track); a key writes its own note as OCT+ (and PITCH becomes it). KNOB 3 on a note
+ * sets its velocity too; KNOB 1 landing on a note takes its velocity. One undo each (SAVE held). A note's bar rises
+ * from the cell's foot as high as its velocity. Included by ui_graph.c; drawn by ui_draw.c (grid64_full), the knobs ui_input.c */
 static struct { uint8_t pitch, vel, len; } g64 = {60, 100, 1};
 static uint32_t steps_hash(const track_t *t);          /* (ui_graph.c) */
 static int grid64_page(void) { return !ui.home && cur_page()->graph == GR_GRID64; }
@@ -40,18 +40,43 @@ static void grid64_write(uint32_t note)
     cursor_set((int32_t)((ui.cursor + g64.len) % len));
     ui.force = 1;
 }
+/* OCT- on GRID: the cursor's note and its TIEs gone */
+static void grid64_erase(void)
+{
+    track_t *t = TSEL;
+    uint32_t i = ui.cursor % NSTEP, n;
+    if (chain_busy()) {
+        ui_message("STOP TO EDIT");
+        return;
+    }
+    if (!step_on(&t->step[i]))
+        return;
+    step_undo_take(t, 0);
+    n = note_len(t, i);
+    while (n--)
+        step_clear(&t->step[i + n]);
+    motion_undo_done(t);
+    ui.force = 1;
+}
 static void grid64_knob(uint32_t slot, int32_t steps)
 {
     if (!steps)
         return;
     if (slot == 0u) {
+        const step_t *st;
         cursor_set((int32_t)ui.cursor + steps);
+        st = &TSEL->step[ui.cursor % NSTEP];
+        if (step_on(st) && st->vel)                  /* (a note: its velocity on KNOB 3) */
+            g64.vel = st->vel;
     } else if (slot == 1u) {
         g64.pitch = (uint8_t)clamp((int32_t)g64.pitch + steps, 0, 127);
         if (!song.playing)
             aud_note = (uint32_t)(song.sel + 1u) | (uint32_t)g64.pitch << 8 | (uint32_t)g64.vel << 16;   /* (heard) */
     } else if (slot == 2u) {
+        step_t *st = &TSEL->step[ui.cursor % NSTEP];
         g64.vel = (uint8_t)clamp((int32_t)g64.vel + accel(EN_K3, steps, 126), 1, 127);
+        if (step_on(st))                             /* the note under the cursor: its velocity */
+            st->vel = g64.vel;
     } else {
         g64.len = (uint8_t)clamp((int32_t)g64.len + steps, 1, 16);
     }
@@ -80,6 +105,7 @@ static void grid64_paint(int32_t oy, int32_t H)
     const track_t *t = TSEL;
     const step_t *s = seq_steps(t);
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), i, c, hot = ui.hot_t ? ui.hot_col + 1u : 0u, tie_of = 0;
+    int32_t bh = 0;                                  /* (the bar's height: the note's, for its TIEs too) */
     int32_t gy0 = 16, rh = (H - gy0 - 2) / 4, x, y, w;
     char b[4][16], nb[8];
     uint16_t off = T_RAISE, down = ux_mix(T_RAISE, T_MID, 30), past = ux_mix(T_SURF, T_RAISE, 35);
@@ -102,22 +128,23 @@ static void grid64_paint(int32_t oy, int32_t H)
     for (i = 0; i < 64u; i++) {
         const step_t *st = &s[i];
         uint32_t col16 = i % 16u;
-        uint16_t f;
+        uint16_t f = 0, bg = col16 % 4u == 0u ? down : off;
         x = 4 + (int32_t)col16 * 14 + (int32_t)(col16 / 4u) * 2;
         y = gy0 + (int32_t)(i / 16u) * rh;
         w = 13;
         if (i >= len)
-            f = past;
+            bg = past;
         else if (step_on(st)) {
             tie_of = 1;
             f = (st->flags & SF_ACCENT) ? T_ACCENT : T_THEME;
+            bh = clamp((rh - 1) * (int32_t)(st->vel ? st->vel : 100u) / 127, 3, rh - 1);
         } else if (st->time == ST_TIE && tie_of)
             f = tie;
-        else {
+        else
             tie_of = 0;
-            f = col16 % 4u == 0u ? down : off;
-        }
-        cv_rect(x, y, w, rh - 1, f);
+        cv_rect(x, y, w, rh - 1, bg);
+        if (f)                                       /* the note: a bar from the foot, as high as its velocity */
+            cv_rect(x, y + rh - 1 - bh, w, bh, f);
         if (i < len && song.playing && t->seq_idx == i)
             cv_rect(x, y + rh - 5, w, 3, T_TEXT);
         if (i == ui.cursor) {                         /* the cursor: a 2 px frame inside the cell */
@@ -134,7 +161,7 @@ static void grid64_full(void)
     static uint32_t sig;
     const track_t *t = TSEL;
     int32_t H = foot_y() - Y_LABEL - 2, h1 = H / 2;
-    uint32_t h = steps_hash(t) * 31u + ui.cursor * 7919u + (song.playing ? t->seq_idx + 1u : 0u) * 104729u +
+    uint32_t h = steps_hash(t) * 31u + (uint32_t)t->step[ui.cursor % NSTEP].vel * 7u + ui.cursor * 7919u + (song.playing ? t->seq_idx + 1u : 0u) * 104729u +
                  ((uint32_t)g64.pitch | (uint32_t)g64.vel << 8 | (uint32_t)g64.len << 16) * 2654435761u +
                  (ui.hot_t ? ui.hot_col + 1u : 0u) * 15485863u + (uint32_t)t->p[P_SLEN] * 1299709u + song.sel;
     if (!ui.force && h == sig)
