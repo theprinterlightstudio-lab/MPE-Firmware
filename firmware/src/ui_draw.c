@@ -1412,21 +1412,23 @@ static void draw_columns(void)
 
 
 /* The power-on splash (main.c fm1_main, web/emu felucca_web.c), MPE fork: ARBI MPE 1's own image (assets/splash.png,
- * tools/gen_splash.py: 240 x 240, 64 colours, 6 bits a pixel), unpacked a canvas (240 x 120) at a time. Felucca's name,
+ * tools/gen_splash.py: 240 x 240, 64 colours, run-length coded), decoded a canvas (240 x 120) at a time. Felucca's name,
  * its version and its makers' credit (GPL-3.0) are on MENU > ABOUT (ui_menu.c menu_document) */
 #include "splash_img.h"
 static void draw_splash(void)
 {
-    uint32_t half, i;
+    uint32_t half, i = 0, k = 0, run = 0, c = 0;
     for (half = 0; half < 2u; half++) {
         cv_begin(240, 120, T_BG);
-        for (i = 0; i < 240u * 120u; i += 4u) {
-            uint32_t k = (half * 240u * 120u + i) / 4u * 3u;
-            uint32_t v = SPLASH_DATA[k] | (uint32_t)SPLASH_DATA[k + 1u] << 8 | (uint32_t)SPLASH_DATA[k + 2u] << 16;
-            cv_px[i] = swap16(SPLASH_PAL[v & 63u]);
-            cv_px[i + 1u] = swap16(SPLASH_PAL[v >> 6 & 63u]);
-            cv_px[i + 2u] = swap16(SPLASH_PAL[v >> 12 & 63u]);
-            cv_px[i + 3u] = swap16(SPLASH_PAL[v >> 18 & 63u]);
+        for (i = 0; i < 240u * 120u; i++) {             /* the runs go on from one half into the next */
+            if (!run && k < sizeof SPLASH_DATA) {
+                uint32_t b = SPLASH_DATA[k++];
+                c = b & 63u;
+                run = (b >> 6) < 3u ? (b >> 6) + 1u : (k < sizeof SPLASH_DATA ? SPLASH_DATA[k++] : 0u) + 4u;
+            }
+            cv_px[i] = swap16(SPLASH_PAL[c]);
+            if (run)
+                run--;
         }
         cv_blit(0, half * 120u);
     }

@@ -67,6 +67,7 @@
 
 /* ----------------------------------------------------- base, display --- */
 #include "libc.c"
+#include "bigscreen.c"           /* MPE fork: Big Screen (lcd.c's draws, to a viewer over USB) */
 #include "lcd.c"
 #include "gfx.c"
 

@@ -906,6 +906,38 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     ed_send();
 }
 
+#if FELUCCA_BIGSCREEN
+/* MPE fork, Big Screen (bigscreen.c): a viewer's hello taken before the editor; the queued messages sent while the USB
+ * SysEx queue has room for a whole one; a redraw of everything when one is due */
+static void bs_send_some(uint32_t most)
+{
+    static uint8_t m[BS_MSG + 8u];
+    uint32_t n;
+    while (most-- && !sx_busy && SXQ - (so_w - so_r) >= BS_MSG / 3u + 2u && (n = bs_next(fm1_ms, m)) != 0u)
+        (void)ota_wire_send(m, n);
+}
+static void bs_drain(void)
+{
+    static uint8_t m[BS_MSG + 8u];
+    uint32_t n, t0 = fm1_ms;
+    while (bs.qw - bs.qr > BS_Q / 2u && fm1_ms - t0 < 300u && (n = bs_next(fm1_ms, m)) != 0u)
+        if (ota_wire_send(m, n))
+            break;                                         /* (the cable is gone: the rest is dropped) */
+}
+static void bs_service(void)
+{
+    const uint8_t *p;
+    uint32_t n;
+    if (ota_frame_get(&p, &n) && bs_hello(p, n, fm1_ms))
+        ota_frame_done();
+    if (bs_redraw_due())
+        ui.force = 1;
+    bs_send_some(8u);
+}
+#else
+static void bs_service(void) {}
+#endif
+
 /* main loop: editor frames first; anything else stays for ota_service() */
 static void ed_service(void)
 {

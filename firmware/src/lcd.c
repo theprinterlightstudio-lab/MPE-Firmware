@@ -80,6 +80,7 @@ static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
     for (i = 0; i < k; i++)
         lcd_fillbuf[i] = (uint16_t)sw;
     lcd_window(x, y, x + w - 1u, y + h - 1u);
+    bs_capture(x, y, w, h, 0, c);                    /* MPE fork: Big Screen (bigscreen.c) */
     for (n = w * h; n; n -= k) {
         if (k > n)
             k = n;
@@ -92,6 +93,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
     if (!w || !h)
         return;
     lcd_window(x, y, x + w - 1u, y + h - 1u);
+    bs_capture(x, y, w, h, px, 0);                   /* MPE fork: Big Screen (bigscreen.c) */
     lcd_data(px, w * h * 2u);
 }
 

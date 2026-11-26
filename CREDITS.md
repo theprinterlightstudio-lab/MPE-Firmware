@@ -28,3 +28,9 @@ thanks the work below; each keeps its own licence (see [LICENSE](LICENSE), [LICE
   [jasonpersinger](https://github.com/jasonpersinger) (the ROOM reverb click fix, #121),
   [renebohne](https://github.com/renebohne) (MIDI Program Change, #179),
   [gospodindilly-ops](https://github.com/gospodindilly-ops) (the second core, #247)
+
+## ARBI MPE 1
+
+Big Screen (`firmware/src/bigscreen.c`) speaks the Big Screen protocol of David Konsumer's FM Buddy; its viewer
+(`tests/third_party/bigscreen.h`, MIT) checks it in `tests/bigscreen_test.c`. The protocol's version 1 is Patrick F.
+Kellogg's `screen_mirror`.
