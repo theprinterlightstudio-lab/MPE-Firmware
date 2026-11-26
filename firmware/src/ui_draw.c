@@ -1355,7 +1355,8 @@ static void draw_columns(void)
 #define SPL_PITCH 20                                /* line to line */
 /* MPE fork: its own name only at power-on; Felucca's, its version and its makers' credit (GPL-3.0) are on MENU >
  * ABOUT (ui_menu.c menu_document) */
-static const char *const SPLASH_LINES[] = {"MPE " MPE_VERSION, "for the FM-1", "MIDI Polyphonic", "Expression"};
+/* (the first line flat-topped capitals only: the splash lint wants its ink 16 px in, and a figure overshoots) */
+static const char *const SPLASH_LINES[] = {"MPE", MPE_VERSION " for the FM-1", "MIDI Polyphonic", "Expression"};
 /* a band of two lines, h tall, at y on the screen: the first line's top at ly; the two lines' capitals declared
  * against al0..al1 (mode: AL_V the band centred there, AL_B the last baseline on al1) */
 static void splash_band(uint32_t y, uint32_t h, int32_t ly, const char *const *l, uint32_t mode, int32_t al0,

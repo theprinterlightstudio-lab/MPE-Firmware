@@ -1168,6 +1168,52 @@ static int mpe_expr_test(void)
     mpe_mod(t, a);
     return bad;
 }
+/* MPE fork: the Seaboard records into the sequencer as the keys do: the MPE part armed and playing, a member channel's
+ * note goes into the step with its velocity, while it still sounds on its own tagged voice; not armed, nothing */
+static int step_has(const track_t *t, uint32_t note, uint32_t *at)
+{
+    uint32_t i, k;
+    for (i = 0; i < 64u; i++)
+        for (k = 0; k < t->step[i].n && k < 4u; k++)
+            if (t->step[i].time == ST_NOTE && t->step[i].note[k] == note) {
+                if (at) *at = i;
+                return 1;
+            }
+    return 0;
+}
+static int mpe_rec_test(void)
+{
+    int bad = 0, ok;
+    uint32_t i, at = 99;
+    track_t *t = &trk[0];
+    voice_t *v;
+    midi_test_reset();
+    t->eng_req = t->engine = 0u;
+    t->p[P_VOICE] = V_POLY;
+    t->p[P_AMODE] = 0;
+    for (i = 0; i < 64u; i++)
+        step_clear(&t->step[i]);
+    song.g[G_ROUTE] = ROUTE_MPE;
+    song.sel = 0;
+    song.rec = 1; seq_start(); events_block(CTL);
+    queued(0x92, 67, 90, 1);                           /* a Seaboard note on channel 3 */
+    v = voice_of(t, 67);
+    ok = step_has(t, 67, &at) && at < 2u && v && v->mch == 2u;
+    queued(0x82, 67, 40, 1);
+    ok &= !gate_note(t, 67);
+    bad += check("MPE: armed and playing, a Seaboard note records into the step (with its velocity) and still sounds on its own voice", ok);
+    seq_stop(); events_block(CTL);
+    song.rec = 0;
+    for (i = 0; i < 64u; i++)
+        step_clear(&t->step[i]);
+    seq_start(); events_block(CTL);
+    queued(0x93, 69, 90, 1);
+    ok = !step_has(t, 69, 0) && voice_of(t, 69);
+    queued(0x83, 69, 0, 1);
+    seq_stop(); events_block(CTL);
+    bad += check("MPE: not armed, a Seaboard note only plays", ok);
+    return bad;
+}
 /* MPE's master channel (the one below BASE CH: MIDI CH1): the whole MPE part's. Its bend bends every note on top of
  * each note's own (2 st, or its RPN 0), its pressure is the part's AT, its pedal holds every member channel, the
  * Seaboard's faders (CC107 / 109 / 111) and XY pad (CC113 / 114) set E1..E3 and the engine's brightness / resonance;
@@ -1314,7 +1360,7 @@ static int mpe_test(void)
     queued(0x81, 60, 0, 1);
     ok = !gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && gate_note(&trk[0], 66) && midi_notes[1][60] == 0 && midi_owners[0] == 2u;
     bad += check("MPE: a note-off releases only that channel's voice; the other channels keep sounding", ok);
-    return bad + mpe_expr_test() + mpe_master_test();
+    return bad + mpe_expr_test() + mpe_master_test() + mpe_rec_test();
 }
 int main(void)
 {

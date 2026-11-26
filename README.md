@@ -90,7 +90,7 @@ MPE spec has it:
 
 A learned CC wins over the fader and XY defaults. Notes on the master channel are ignored.
 
-Notes pass 1:1 to the MPE part — chord, arp and live recording are bypassed. **Reset All Controllers** (CC121)
+Notes pass 1:1 to the MPE part (chord and arp are bypassed) and **record live** as the keys do: arm the part (REC) and play, and each note goes into the steps with its velocity. The per-note bend, pressure and slide are played, not recorded. **Reset All Controllers** (CC121)
 and any route or BASE CH change that moves a channel out of the zone release its notes and recentre its
 bend, pressure and timbre.
 

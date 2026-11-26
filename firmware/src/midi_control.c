@@ -96,12 +96,21 @@ static void midi_release(uint32_t ch, uint32_t note)
 
 /* a MIDI note-on (ch, note) of track t: its chord (chord.c) or the note alone. A note another key or MIDI
  * note holds already sounds: not started again. In MPE mode (ROUTE_MPE) a note passes 1:1 to the MPE part's
- * voice pool, tagged with its MIDI channel (voice.c trk_note_on: per-note expression land), no chord/arp/record */
+ * voice pool, tagged with its MIDI channel (voice.c trk_note_on: per-note expression land), no chord / arp. MPE fork:
+ * live recording as the keys record (input_on): with the part armed and playing the note goes into the steps with its
+ * velocity (rec_note; its release, rec_release, through midi_release -> input_off as ever), and a count-in keeps it.
+ * The per-note expression is played, not recorded */
 static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
 {
     if (song.g[G_ROUTE] == ROUTE_MPE) {
-        if (!midi_note_held(t, note) && !midi_local_held(t, note))
+        if (!midi_note_held(t, note) && !midi_local_held(t, note)) {
+            last_note = (uint8_t)note;
+            if (cin_left)
+                cin_keep(t, note, vel);
+            if (rec_on(t))
+                rec_note(t, note, vel);
             trk_note_on(t, note, vel, (uint8_t)ch);
+        }
         return;
     }
     uint8_t nn[CHORD_MAX];
