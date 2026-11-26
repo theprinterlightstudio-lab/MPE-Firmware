@@ -396,6 +396,60 @@ static void __attribute__((noinline)) midi_route_block(void)
     }
 }
 
+/* MPE: the master channel of the lower zone (the channel below BASE CH, MIDI CH1 by default), for the whole MPE part
+ * (trk[0]) as the MPE spec has it. Its pitch bend bends every note (on top of each note's own, over the master's
+ * RPN 0 range, 2 semitones until one; voice.c mpe_voice_bend_q8); its channel pressure is the part's AT (the matrix's
+ * AT, and PRES of a note not from MPE); its sustain pedal holds every member channel's notes; CC1 / CC11 / CC121 are
+ * the part's (mod.c mod_midi); RPN 0 sets its bend range; any other CC is the part's through MIDI LEARN and the
+ * standard map (midi_cc_map), and the Seaboard's faders and XY pad (their factory CCs) have defaults (MPE_MASTER_CC):
+ *   CC107 / 109 / 111 (the three faders, left to right) -> E1 / E2 / E3, the engine's first three knobs
+ *   CC113 (the XY pad's X) -> the engine's brightness, CC114 (its Y) -> the engine's resonance (as CC74 / CC71 map)
+ * A learned CC wins over these. Notes on the master channel are ignored */
+static const uint8_t MPE_MASTER_CC[][2] = {{107, 0}, {109, 1}, {111, 2}, {113, 74}, {114, 71}};
+static void __attribute__((noinline)) mpe_master(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
+{
+    track_t *t = &trk[0];
+    uint32_t i;
+    if (st == 0xE0u) {
+        midi_channel(ch)->bend = (int16_t)((int32_t)(d1 | (d2 << 7)) - 8192);
+    } else if (st == 0xD0u) {
+        midi_channel(ch)->at = (uint8_t)d1;
+        mod_midi(t, st, d1, d2);
+    } else if (st == 0xB0u) {
+        if (d1 == 1u || d1 == 11u || d1 == 121u)
+            mod_midi(t, st, d1, d2);
+        if (d1 == 64u) {                                /* the pedal: every member channel's */
+            for (i = mpe_base; i < 16u; i++)
+                midi_control(i, 64u, d2);
+            return;
+        }
+        if (d1 == 121u) {
+            midi_channel_t *c = midi_channel(ch);
+            c->bend = 0;
+            c->at = 0;
+            c->rpn_msb = c->rpn_lsb = 127;
+            return;
+        }
+        if (d1 == 6u || d1 == 38u || (d1 >= 98u && d1 <= 101u)) {   /* RPN 0: the master's bend range */
+            midi_control(ch, d1, d2);
+            return;
+        }
+        if (d1 == 1u || d1 == 11u || d1 >= 120u)
+            return;
+        for (i = 0; i < NELEM(MPE_MASTER_CC); i++)
+            if (MPE_MASTER_CC[i][0] == d1) {
+                if (midi_learned(d1, d2))
+                    return;
+                if (MPE_MASTER_CC[i][1] < 8u)
+                    midi_cc_set(t, P_E0 + MPE_MASTER_CC[i][1], d2);
+                else                                    /* (74 / 71: the engine's brightness / resonance) */
+                    midi_cc_map(t, MPE_MASTER_CC[i][1], d2);
+                return;
+            }
+        midi_cc_map(t, d1, d2);
+    }
+}
+
 /* MENU > MIDI > BEND RNG (MPE mode, menu_items.c): every member channel bends over v semitones from now, over the
  * RPN 0 each may have had (a later RPN 0 takes its channel again). Live, as BASE CH */
 static void mpe_bend_set(uint32_t v)
@@ -417,6 +471,10 @@ static volatile uint8_t *const mpc_io;
  * channel aftertouch, Program Change, so they stay free for other instruments. */
 static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
+    if (song.g[G_ROUTE] == ROUTE_MPE && mpe_base && ch == mpe_base - 1u) {
+        mpe_master(st, ch, d1, d2);                /* MPE: the zone's master channel (the one below BASE CH) */
+        return;
+    }
     if (song.g[G_ROUTE] != 1 && !midi_in_block(ch))
         return;
     if (st == 0x90u || st == 0x80u) {

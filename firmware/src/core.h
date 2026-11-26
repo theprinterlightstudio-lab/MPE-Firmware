@@ -383,9 +383,13 @@ static midi_channel_t midi_ch[16];
  * (mod.c mod_begin, each block) has a slot on PRES (bit 0) / SLIDE (bit 1) / LIFT (bit 2): that gesture then goes
  * only where the slots send it; without one it keeps its default expression (voice.c env_tick, mpe_expr; SLIDE also
  * eng_fm6.c's low-pass) */
+#ifndef MPE_VERSION
+#define MPE_VERSION "V1.0"           /* the MPE fork's own: the splash, MENU > ABOUT (FELUCCA_VERSION: the base) */
+#endif
 #define MPE_BEND_DEF 48u
 #define MPE_BEND_MAX 96u
 static uint8_t mpe_bend = MPE_BEND_DEF;
+uint8_t mpe_base_get(void);                    /* (seq.c: BASE CH, the zone's first member channel; voice.c reads it) */
 static uint8_t mpe_own[NTRK];
 #define MPE_OWN_PRES 1u
 #define MPE_OWN_SLIDE 2u

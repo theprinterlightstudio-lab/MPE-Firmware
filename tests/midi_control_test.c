@@ -1198,6 +1198,75 @@ static int mpe_expr_test(void)
     mpe_mod(t, a);
     return bad;
 }
+/* MPE's master channel (the one below BASE CH: MIDI CH1): the whole MPE part's. Its bend bends every note on top of
+ * each note's own (2 st, or its RPN 0), its pressure is the part's AT, its pedal holds every member channel, the
+ * Seaboard's faders (CC107 / 109 / 111) and XY pad (CC113 / 114) set E1..E3 and the engine's brightness / resonance;
+ * its notes are ignored; with another MIDI IN nothing of this happens */
+static int mpe_master_test(void)
+{
+    int bad = 0, ok;
+    track_t *t = &trk[0];
+    voice_t *a, *b;
+    const param_desc_t *d;
+    midi_test_reset();
+    t->eng_req = t->engine = 0u;                       /* ANALOG: CC74 -> E5, CC71 -> E6 (MIDI_CC_ENG) */
+    t->p[P_VOICE] = V_POLY;
+    song.g[G_ROUTE] = ROUTE_MPE;
+    events_block(CTL);
+    queued(0x91, 60, 100, 1); queued(0x92, 64, 100, 1);
+    a = voice_of(t, 60); b = voice_of(t, 64);
+    if (!a || !b)
+        return check("MPE master: two notes", 0);
+
+    queued(0xE0, 127, 127, 1);                         /* the master's bend, full up: +2 st on every note */
+    queued(0xE1, 127, 127, 1);                         /* and one note's own: +48 more on that one */
+    ok = mpe_voice_bend_q8(b) == 2 * 256 && mpe_voice_bend_q8(a) == 50 * 256;
+    queued(0xB0, 101, 0, 1); queued(0xB0, 100, 0, 1); queued(0xB0, 6, 12, 1);   /* the master's RPN 0: 12 st */
+    ok &= mpe_voice_bend_q8(b) == 12 * 256 && mpe_voice_bend_q8(a) == 60 * 256 && !midi_ch[1].rpn;
+    queued(0xE0, 0, 64, 1); queued(0xE1, 0, 64, 1);
+    ok &= mpe_voice_bend_q8(a) == 0 && mpe_voice_bend_q8(b) == 0;
+    bad += check("MPE master: its bend bends every note on top of each note's own (2 st, or its own RPN 0)", ok);
+
+    queued(0xD0, 90, 0, 1);
+    ok = t->at == 90 && midi_ch[1].at == 0 && !voice_of(t, 40);
+    queued(0x90, 40, 100, 1);                          /* a note on the master: ignored */
+    ok &= !voice_of(t, 40);
+    bad += check("MPE master: its pressure is the part's AT (each note's own pressure untouched); its notes are ignored", ok);
+
+    queued(0xB0, 64, 127, 1);                          /* the pedal: every member channel's notes held */
+    queued(0x81, 60, 0, 1); queued(0x82, 64, 0, 1);
+    ok = gate_note(t, 60) || voice_of(t, 60);
+    queued(0xB0, 64, 0, 1);
+    ok &= !gate_note(t, 60) && !gate_note(t, 64);
+    bad += check("MPE master: its sustain pedal holds every member channel's notes", ok);
+
+    queued(0xB0, 107, 127, 1); queued(0xB0, 109, 0, 1); queued(0xB0, 111, 127, 1);
+    d = param_desc_of(eng_idx(t->eng_req), P_E0);
+    ok = t->p[P_E0] == d->max;
+    d = param_desc_of(eng_idx(t->eng_req), P_E0 + 1);
+    ok &= t->p[P_E0 + 1] == d->min;
+    d = param_desc_of(eng_idx(t->eng_req), P_E0 + 2);
+    ok &= t->p[P_E0 + 2] == d->max;
+    queued(0xB0, 113, 0, 1); queued(0xB0, 114, 127, 1);
+    d = param_desc_of(eng_idx(t->eng_req), P_E0 + 4);
+    ok &= t->p[P_E0 + 4] == d->min;
+    d = param_desc_of(eng_idx(t->eng_req), P_E0 + 5);
+    ok &= t->p[P_E0 + 5] == d->max;
+    queued(0xB0, 7, 0, 1);                             /* the standard map too (CC7: LEVEL) */
+    ok &= t->p[P_LEVEL] == TP[P_LEVEL].min;
+    bad += check("MPE master: the faders (CC107 / 109 / 111) set E1..E3, the XY pad (CC113 / 114) brightness / resonance, the standard map works", ok);
+
+    {                                                  /* another MIDI IN: CH1 is a part's, no fader defaults */
+        int16_t e1;
+        midi_test_reset();
+        t->p[P_E0] = 3;
+        e1 = t->p[P_E0];
+        queued(0xB0, 107, 127, 1);
+        ok = t->p[P_E0] == e1;
+        bad += check("MPE master: with MIDI IN CH1-4, CC107 on channel 1 is not a fader default", ok);
+    }
+    return bad;
+}
 /* MPE mode (steps 2..6): the single lower zone (member channels mpe_base..15) is the MPE part, one voice per
  * note, tagged with its channel (voice_t.mch); bend / aftertouch / CC74 stay per channel and reach only that
  * channel's voices; RPN 0 sets the bend range; notes bypass chord / arp / record; the master channel (1) and
@@ -1275,7 +1344,7 @@ static int mpe_test(void)
     queued(0x81, 60, 0, 1);
     ok = !gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && gate_note(&trk[0], 66) && midi_notes[1][60] == 0 && midi_owners[0] == 2u;
     bad += check("MPE: a note-off releases only that channel's voice; the other channels keep sounding", ok);
-    return bad + mpe_expr_test();
+    return bad + mpe_expr_test() + mpe_master_test();
 }
 int main(void)
 {

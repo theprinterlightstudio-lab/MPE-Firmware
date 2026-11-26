@@ -9,6 +9,8 @@ suite passes on byte-identical golden renders — MPE is an additional MIDI IN r
 
 The MPE work lives on the **`mpe`** branch (the repo's default branch).
 
+On the FM-1 it shows as **MPE V1.0** (the splash and `MENU > ABOUT`), with Felucca's version and credit below it.
+
 ## MPE mode
 
 Select **`MENU > MIDI > MIDI IN`** → **`MPE`** (appended to `CH1-4 / SEL / CH5-8 / CH9-12 / CH13-16 / TRACK`;
@@ -73,6 +75,23 @@ example `SLIDE → E1..E8`, an engine parameter such as a wave or timbre control
 
 **MIDI IN starts in MPE** in this fork when there is no saved session to restore at power-on (a first boot, or
 `RESTORE LAST` off). A restored session or a loaded project keeps the MIDI IN it was saved with.
+
+### The master channel
+
+The zone's **master channel** (the one below BASE CH: MIDI channel 1 by default) controls the whole MPE part, as the
+MPE spec has it:
+
+| Master channel message | What happens |
+| --- | --- |
+| Pitch Bend | bends every note, on top of each note's own (±2 semitones, or the master's own RPN 0) |
+| Channel Pressure | the part's AT (the matrix's `AT` source) |
+| CC64 sustain | holds every member channel's notes |
+| CC1 / CC11 / CC121 | the part's MODW / EXPR / reset |
+| CC107 / CC109 / CC111 (a Seaboard's three faders) | E1 / E2 / E3, the engine's first three knobs |
+| CC113 / CC114 (a Seaboard's XY pad) | the engine's brightness / resonance (as CC74 / CC71 map) |
+| any other CC | MIDI LEARN and the standard CC map, on the MPE part |
+
+A learned CC wins over the fader and XY defaults. Notes on the master channel are ignored.
 
 Notes pass 1:1 to the MPE part — chord, arp and live recording are bypassed. **Reset All Controllers** (CC121)
 and any route or BASE CH change that moves a channel out of the zone release its notes and recentre its
