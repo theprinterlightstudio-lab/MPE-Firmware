@@ -386,6 +386,7 @@ static midi_channel_t midi_ch[16];
 #ifndef MPE_VERSION
 #define MPE_VERSION "V1.0"           /* the MPE fork's own: the splash, MENU > ABOUT (FELUCCA_VERSION: the base) */
 #endif
+#define MPE_NAME "ARBI MPE 1"        /* the firmware's name: the splash, MENU > ABOUT, MENU > SYSTEM's version row */
 #define MPE_BEND_DEF 48u
 #define MPE_BEND_MAX 96u
 static uint8_t mpe_bend = MPE_BEND_DEF;

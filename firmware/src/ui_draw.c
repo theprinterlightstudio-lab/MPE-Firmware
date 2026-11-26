@@ -1357,43 +1357,34 @@ static void draw_columns(void)
 }
 
 
-/* The power-on splash (main.c fm1_main, web/emu felucca_web.c; 1.1.5): a RAISE square centred on the screen, square
- * corners (in every style; LINE too: RAISE from the palette's SURF), in it in AF_M, the ink SPL_PAD in from the left:
- * at the top the name and the version, the first line's capitals' top SPL_PAD down; at the bottom the maker and
- * "with community", the last line's capitals' bottom (its baseline) SPL_PAD up from the square's bottom. Both
- * margins are measured to the capitals (the descender of "community" hangs into the bottom one, as off a baseline).
- * The square (176 x 176) is more than the canvas (CV_MAX, 240 x 124): it is filled straight on the screen and its
- * two text bands drawn on it as canvases, the top one from the square's top edge, the bottom one to its bottom edge.
- * In the saved palette (settings_init before it) */
-#define SPL_SQ 176                                  /* the square (even: centred exactly) */
-#define SPL_X0 ((240u - SPL_SQ) / 2u)               /* its top-left on the screen (x and y) */
-#define SPL_PAD 16                                  /* the text's inset: left (its ink), top and bottom (the capitals) */
-#define SPL_PITCH 20                                /* line to line */
-/* MPE fork: its own name only at power-on; Felucca's, its version and its makers' credit (GPL-3.0) are on MENU >
- * ABOUT (ui_menu.c menu_document) */
-/* (the first line flat-topped capitals only: the splash lint wants its ink 16 px in, and a figure overshoots) */
-static const char *const SPLASH_LINES[] = {"MPE", MPE_VERSION " for the FM-1", "MIDI Polyphonic", "Expression"};
-/* a band of two lines, h tall, at y on the screen: the first line's top at ly; the two lines' capitals declared
- * against al0..al1 (mode: AL_V the band centred there, AL_B the last baseline on al1) */
-static void splash_band(uint32_t y, uint32_t h, int32_t ly, const char *const *l, uint32_t mode, int32_t al0,
-                        int32_t al1, const char *tag)
+/* The power-on splash (main.c fm1_main, web/emu felucca_web.c), MPE fork: ARBI MPE 1's own mark, centred on BG. At the
+ * top a rounded tile in the accent with a big "A" knocked out of it; under it the name in L ("ARBI MPE 1"), "MIDI
+ * POLYPHONIC EXPRESSION" small, and five dots for the five gestures (STRIKE GLIDE SLIDE PRESS LIFT). The screen is
+ * drawn as two 240 x 120 canvases (more than CV_MAX in one). Felucca's name, its version and its makers' credit
+ * (GPL-3.0) are on MENU > ABOUT (ui_menu.c menu_document). In the saved palette (settings_init before it) */
+static const char *const SPLASH_LINES[] = {"A", MPE_NAME, "MIDI POLYPHONIC EXPRESSION"};
+static uint32_t xl_text(int32_t x0, int32_t w, int32_t y, int32_t h, const char *s, uint32_t maxmag, uint16_t fg,
+                        uint16_t bg);   /* (ui_xl.c, below) */
+static void splash_paint(int32_t oy)
 {
-    cv_begin(SPL_SQ, h, T_RAISE);
-    GFX_HOOK_ALIGN(0, al0, 0, al1, mode | AL_N(2), tag);
-    cv_text_on(SPL_PAD, ly, &AF_M, l[0], T_TEXT, T_RAISE);
-    cv_text_on(SPL_PAD, ly + SPL_PITCH, &AF_M, l[1], T_TEXT, T_RAISE);
-    cv_blit(SPL_X0, y);
+    int32_t i;
+    cv_oy = oy;
+    cv_rrect(76, 22, 88, 88, 22, T_ACCENT, T_BG);   /* the tile, the "A" out of it */
+    xl_text(76, 88, 38, 56, SPLASH_LINES[0], 3, T_BG, T_ACCENT);
+    xl_text(8, 224, 132, 22, SPLASH_LINES[1], 1, T_TEXT, T_BG);
+    cv_text_in(0, 168 - AF_S_CAP_Y, 240, &AF_S, SPLASH_LINES[2], T_MID, T_BG);
+    for (i = 0; i < 5; i++)                          /* the five gestures */
+        cv_rrect(120 - 2 * 14 - 4 + i * 14, 196, 8, 8, 4, i == 2 ? T_ACCENT : T_THEME, T_BG);
+    cv_oy = 0;
 }
 static void draw_splash(void)
 {
-    int32_t h = SPL_PAD - AF_M_CAP_Y + SPL_PITCH + AF_M.h;     /* a band: its two lines, the descenders in */
-    int32_t lb = h - SPL_PAD - AF_M_CAP_H - AF_M_CAP_Y;         /* the bottom band's last line: its top */
-    lcd_fill(0, 0, 240, 240, T_BG);
-    lcd_fill(SPL_X0, SPL_X0, SPL_SQ, SPL_SQ, T_RAISE);
-    splash_band(SPL_X0, (uint32_t)h, SPL_PAD - AF_M_CAP_Y, SPLASH_LINES, AL_V, SPL_PAD,
-                SPL_PAD + SPL_PITCH + AF_M_CAP_H, "splash name + version SPL_PAD from the top");
-    splash_band(SPL_X0 + SPL_SQ - (uint32_t)h, (uint32_t)h, lb - SPL_PITCH, SPLASH_LINES + 2, AL_B, 0, h - SPL_PAD,
-                "splash maker's baseline SPL_PAD from the bottom");
+    cv_begin(240, 120, T_BG);
+    splash_paint(0);
+    cv_blit(0, 0);
+    cv_begin(240, 120, T_BG);
+    splash_paint(-120);
+    cv_blit(0, 120);
     lcd_sync();
 }
 

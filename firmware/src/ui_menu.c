@@ -113,7 +113,7 @@ static int32_t menu_document(int32_t y, int draw)
     uint32_t i;
     if (draw) {
         cv_text(6, y + 2, &AF_L, "FELUCCA", T_THEME);
-        cv_text(6, y + 38, &AF_S, "MPE " MPE_VERSION ", an MPE fork", T_TEXT);   /* (Felucca's credit below) */
+        cv_text(6, y + 38, &AF_S, MPE_NAME ", an MPE fork", T_TEXT);   /* (Felucca's credit below) */
         cv_text(6, y + 58, &AF_M, FELUCCA_VERSION, T_THEME);
         cv_text_r(232, y + 61, &AF_S, __DATE__, T_MID, T_BG);
         cv_text(6, y + 82, &AF_S, "(C) 2026 Leo Kuroshita", T_TEXT);
@@ -401,7 +401,7 @@ static void info_rows(void)                            /* (in screen rows: cv_oy
             GFX_HOOK_ALIGN(0, 0, 0, vy + AF_M.asc, AL_B, "info row unit on its value's baseline");
             cv_text_r(cv_text_r(MR_VR, vy + AF_M.asc - AF_S.asc, &AF_S, "%", T_MID, T_SURF) - 3, vy, &AF_M, cpu, T_THEME, T_SURF);
         } else {
-            cv_text_r(MR_VR, vy, &AF_M, k ? USB_N[info_usb()] : "MPE " MPE_VERSION, T_THEME, T_SURF);   /* (MPE fork; Felucca's: ABOUT) */
+            cv_text_r(MR_VR, vy, &AF_M, k ? USB_N[info_usb()] : MPE_NAME, T_THEME, T_SURF);   /* (MPE fork; Felucca's: ABOUT) */
         }
     }
 }
