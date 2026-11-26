@@ -75,13 +75,13 @@ static int ed_menu_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         k = menu_n(row);
         lo = row == MI_TUNE ? TUNE_MIN : 0;            /* (a number: its values from min) */
         ed_b(ED_MENU[a[0]][1]);
-        ed_b(row == MI_TUNE ? EDM_INT : EDM_ENUM);
+        ed_b(row == MI_TUNE || MI_BEND(row) ? EDM_INT : EDM_ENUM);
         ed_v((int32_t)menu_get(row) + lo);
         ed_v(lo);
         ed_v((int32_t)k - 1 + lo);
-        ed_str(row == MI_TCH1 && song.g[G_ROUTE] == ROUTE_MPE ? "BASE CH" : MI_NAME[row], 12);
-        if (row == MI_TUNE)
-            ed_str("ct", 12);                          /* (EDM_INT: its unit) */
+        ed_str(menu_row_name(row), 12);
+        if (row == MI_TUNE || MI_BEND(row))
+            ed_str(row == MI_TUNE ? "ct" : "st", 12);   /* (EDM_INT: its unit) */
         else
             for (i = 0; i < k; i++)
                 ed_str(menu_vname(row, i), 12);

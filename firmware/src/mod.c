@@ -17,6 +17,13 @@
  *   SLEW  (#132) S&H slewed: it glides linearly from the cycle before's value to this cycle's over the cycle
  *         (a smooth random line, one cycle behind S&H, continuous where S&H steps); bipolar
  *   Both are per track (one value for every voice) and cost no state but the one value kept per cycle.
+ *   MPE (a Seaboard's 5D: STRIKE is VEL, GLIDE the per-note bend, voice.c), per voice, of the note's own MIDI channel:
+ *   PRES  the note's pressure (channel aftertouch of its member channel), 0..1; a note not from MPE: the part's AT
+ *   SLIDE the note's CC74 (the key's Y), bipolar around 64 (the centre: 0); a note not from MPE: 0
+ *   LIFT  the note's release velocity (its note-off's), 0..1: 0 while the note is held, then how fast it was let go
+ *   A slot on PRES or SLIDE takes that gesture from its fixed route (both brighten the note: voice.c, eng_fm6.c;
+ *   core.h mpe_own): it then goes only where the slots send it, so one gesture can drive several destinations,
+ *   each with its own AMT (PRES -> AMP and PRES -> CUT: louder and brighter as you press)
  * Destinations:
  *   per voice (vmod_t, like the fixed routings):
  *     PITCH  AMT 63 at a full source = +-11.8 semitones (as LFO DEST PIT)
@@ -50,14 +57,16 @@
  * presets read and write t->p from the main loop, which the ISR preempts; TIMER5 only fills the MIDI rings),
  * and the engines read t->p as before. An engine reads its parameters in note_on (events_block) unmodulated.
  * Nothing active (every slot with SRC, DST or AMT at 0): no work, and the sound is bit-identical. */
-enum { MS_OFF, MS_LFO, MS_ENV, MS_VEL, MS_KEY, MS_RAND, MS_MODW, MS_AT, MS_EXPR, MS_SH, MS_SLEW, MS_N };
+enum { MS_OFF, MS_LFO, MS_ENV, MS_VEL, MS_KEY, MS_RAND, MS_MODW, MS_AT, MS_EXPR, MS_SH, MS_SLEW, MS_PRES, MS_SLIDE,
+       MS_LIFT, MS_N };                                 /* (append-only: the stored values keep their meaning) */
 enum { MD_OFF, MD_PITCH, MD_CUT, MD_SHP, MD_AMP, MD_PAN, MD_DIST, MD_CHO, MD_DLY, MD_REV, MD_RATE, MD_VIB, MD_E1,
        MD_DEPTH = MD_E1 + 8, MD_VEL, MD_TIME, MD_N };   /* (append-only: the stored values keep their meaning) */
 _Static_assert(NELEM(N_MSRC) == MS_N && NELEM(N_MDST) == MD_N, "N_MSRC / N_MDST == MS_* / MD_*");
 _Static_assert(P_M2SRC == P_M1SRC + 3 && P_M4AMT == P_M1SRC + 11 && P_M4AMT + 1 == P_FM1_ATK, "matrix slots: 3 ids each");
 #define NMSLOT 4u
-#define MS_VOICE(s) ((s) >= MS_ENV && (s) <= MS_RAND)             /* a value per voice */
-#define MS_BIPOLAR(s) ((s) == MS_LFO || (s) == MS_KEY || (s) == MS_RAND || (s) >= MS_SH)
+#define MS_VOICE(s) (((s) >= MS_ENV && (s) <= MS_RAND) || (s) >= MS_PRES)   /* a value per voice */
+#define MS_BIPOLAR(s) ((s) == MS_LFO || (s) == MS_KEY || (s) == MS_RAND || (s) == MS_SH || (s) == MS_SLEW || \
+                       (s) == MS_SLIDE)
 #define MD_ENGINE(d) ((d) >= MD_E1 && (d) < MD_E1 + 8)           /* E1..E8: P_E0..P_E7 */
 
 /* the track parameter of a per-block destination */
@@ -102,10 +111,23 @@ static int32_t mod_key(uint32_t note) { return clamp(((int32_t)note - 60) * 512,
 /* S&H: the value of the LFO's cycle (voice.c lfo_rand; 0 before its first one ends), bipolar */
 static int32_t mod_sh(const track_t *t) { return t->lfo_rnd ? (int32_t)(t->lfo_rnd >> 16) - 32768 : 0; }
 
+/* PRES, SLIDE, LIFT (MPE) of voice v: its MIDI channel's; a voice not started by an MPE note: PRES the part's
+ * aftertouch, SLIDE the centre, LIFT 0 */
+static int32_t mod_mpe(const track_t *t, const voice_t *v, uint32_t s)
+{
+    const midi_channel_t *c;
+    if (v->mch >= 16u)
+        return s == MS_PRES ? t->at * 258 : 0;
+    c = &midi_ch[v->mch];
+    return s == MS_PRES ? c->at * 258 : s == MS_SLIDE ? ((int32_t)c->cc74 - 64) * 512 : c->lift * 258;
+}
+
 /* source s of the track: the per-track ones, the per-voice ones of the latest note-on */
 static int32_t mod_tsrc(const track_t *t, uint32_t s, int32_t lfo)
 {
     switch (s) {
+    case MS_PRES: case MS_SLIDE: case MS_LIFT:
+        return mod_mpe(t, &t->v[t->m_vi], s);
     case MS_SH:
         return mod_sh(t);
     case MS_SLEW:                                       /* the cycle before's value .. this one's, by the phase */
@@ -166,6 +188,16 @@ static __attribute__((noinline)) int32_t mod_depth(const track_t *t, int32_t lfo
     return g;
 }
 
+/* MPE: the gestures active slots take (core.h mpe_own: MPE_OWN_PRES, MPE_OWN_SLIDE) */
+static uint32_t mod_own(const int16_t *p)
+{
+    uint32_t k, own = 0;
+    for (k = 0; k < NMSLOT; k++)
+        if (p[P_M1DST + 3u * k] && p[P_M1AMT + 3u * k])
+            own |= p[P_M1SRC + 3u * k] == MS_PRES ? MPE_OWN_PRES : p[P_M1SRC + 3u * k] == MS_SLIDE ? MPE_OWN_SLIDE : 0u;
+    return own;
+}
+
 /* before a part's block (fx.c mix_part): the per-track offsets, the per-block destinations into t->p.
  * 0 = no slot active (then nothing changed) */
 static __attribute__((noinline)) int mod_begin(track_t *t)
@@ -175,6 +207,7 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
     uint32_t k, j;
     modw_t *mw = &MOD(t);
     mw->on = 0;
+    mpe_own[t - trk] = (uint8_t)mod_own(p);             /* (MPE: which gestures the slots take from their fixed route) */
     for (k = 0; k < NMSLOT; k++)                        /* (VEL and TIME: at the notes, not here) */
         if (p[P_M1SRC + 3u * k] && p[P_M1DST + 3u * k] && p[P_M1AMT + 3u * k] && p[P_M1DST + 3u * k] < MD_VEL)
             break;
@@ -251,7 +284,8 @@ static __attribute__((noinline)) void mod_voice(track_t *t, voice_t *v, vmod_t *
         t->m_env = env;                                 /* ENV of the latest note, for per-block destinations */
     for (k = 0; k < mw->nv; k++) {
         uint32_t s = mw->vsrc[k];
-        int32_t x = s == MS_ENV ? env : s == MS_VEL ? v->mvel * 258 : s == MS_KEY ? mod_key(v->note) : v->mrnd;
+        int32_t x = s == MS_ENV ? env : s == MS_VEL ? v->mvel * 258 : s == MS_KEY ? mod_key(v->note) :
+                    s >= MS_PRES ? mod_mpe(t, v, s) : v->mrnd;
         mod_voice_add(s, mw->vdst[k], x, mw->vamt[k], &pit, &cut, &shp, &gain);
     }
     if (pit) {

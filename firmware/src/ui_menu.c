@@ -297,7 +297,8 @@ static void menu_row(uint32_t k, uint32_t row)
     int sel = row == ui.menu_sel;
     uint16_t bg = sel ? T_THEME : T_SURF, fg = sel ? T_INK : T_TEXT, val = sel ? T_INK : T_THEME;
     const char *v;
-    if (!sel && MI_TCH(row) && song.g[G_ROUTE] != ROUTE_TRACK)
+    if (!sel && MI_TCH(row) && song.g[G_ROUTE] != ROUTE_TRACK &&
+        !(song.g[G_ROUTE] == ROUTE_MPE && row <= MI_TCH2))   /* (BASE CH, BEND RNG: used in MPE mode) */
         val = T_MID;                                   /* (1.5.5: T1..T4 CHANNEL, unused but with MIDI IN TRACK) */
     v = menu_valued(row) ? menu_vname(row, menu_get(row)) : "";
     if (sel)
@@ -305,7 +306,7 @@ static void menu_row(uint32_t k, uint32_t row)
     else if (k && row - 1u != ui.menu_sel)             /* a rule from the row above (none beside the selected one) */
         cv_rect(MR_X + 6, y - 1, MR_W - 12, 1, ux.style ? T_RULE : T_LINE);
     GFX_HOOK_ALIGN(0, y, 0, y + h, AL_V, "menu row name centred up/down");
-    cv_text_on(MR_LX, vy, &AF_M, row == MI_TCH1 && song.g[G_ROUTE] == ROUTE_MPE ? "BASE CH" : MI_NAME[row], fg, bg);
+    cv_text_on(MR_LX, vy, &AF_M, menu_row_name(row), fg, bg);
     if (row == MI_LCLEAR) {                            /* LEARN CLEAR (1.5): how many CCs are learned, "NONE" */
         char b[8] = "NONE";
         if (ml_count()) {

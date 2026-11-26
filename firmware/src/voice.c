@@ -668,7 +668,8 @@ static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
 static int32_t mpe_voice_bend_q8(const voice_t *v)
 {
     const midi_channel_t *c = &midi_ch[v->mch];
-    int32_t range = ((int32_t)c->semis * 100 + c->cents) * 256 / 100;
+    /* the channel's own RPN 0 range, else MENU > MIDI > BEND RNG (mpe_bend, default 48: the MPE spec's, a Seaboard's) */
+    int32_t range = c->rpn ? ((int32_t)c->semis * 100 + c->cents) * 256 / 100 : (int32_t)mpe_bend * 256;
     return (int32_t)c->bend * range / (c->bend < 0 ? 8192 : 8191);
 }
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
@@ -763,9 +764,11 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
                 m.inc += (uint32_t)((int32_t)(m.inc >> 12) * m.fine);
         }
         m.cutoff = ((lfo * p[P_LD_FLT]) >> 7) + ((m.envq15 * p[P_ED_FLT]) >> 7);
-        if (v->mch != VOICE_MCH_NONE) {                 /* MPE: per-note brightness (step 5 aftertouch, step 6 CC74) */
-            m.cutoff += (int32_t)midi_ch[v->mch].at << 7;
-            m.cutoff += (int32_t)(midi_ch[v->mch].cc74 - 64) << 7;
+        if (v->mch != VOICE_MCH_NONE) {                 /* MPE: per-note brightness (step 5 aftertouch, step 6 CC74), */
+            if (!(mpe_own[ti] & MPE_OWN_PRES))          /* each unless a matrix slot takes that gesture (mod.c PRES, */
+                m.cutoff += (int32_t)midi_ch[v->mch].at << 7;   /* SLIDE: then it goes where the slots send it) */
+            if (!(mpe_own[ti] & MPE_OWN_SLIDE))
+                m.cutoff += (int32_t)(midi_ch[v->mch].cc74 - 64) << 7;
         }
         if (v->vel > 110)                               /* accent opens the filter with the env */
             m.cutoff += (m.envq15 * 24) >> 7;

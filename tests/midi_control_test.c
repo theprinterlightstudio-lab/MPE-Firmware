@@ -979,6 +979,104 @@ static int pc_test(void)
     bad += check("  MIDI LEARN waiting: a PC is not taken for a CC, it loads", ok);
     return bad;
 }
+/* a voice of track t playing note (NULL: none) */
+static voice_t *voice_of(track_t *t, uint32_t note)
+{
+    uint32_t i;
+    for (i = 0; i < NVOICE; i++)
+        if (t->v[i].active && t->v[i].note == note)
+            return &t->v[i];
+    return NULL;
+}
+/* a voice's matrix modulation from a neutral start (mod.c mod_voice) */
+static vmod_t mpe_mod(track_t *t, voice_t *v)
+{
+    vmod_t m;
+    memset(&m, 0, sizeof m);
+    m.amp1 = 32767;
+    m.pitch16 = 60 * 16;
+    m.inc = pitch_inc(m.pitch16);
+    mod_begin(t);
+    if (MOD(t).on)
+        mod_voice(t, v, &m, 0);
+    mod_end(t);
+    return m;
+}
+/* MPE expression (Seaboard 5D) in the matrix: PRES, SLIDE, LIFT per note, from each note's own channel; a slot on
+ * PRES / SLIDE takes that gesture from its fixed route (mpe_own); LIFT is a note-off's release velocity */
+static int mpe_expr_test(void)
+{
+    int bad = 0, ok;
+    track_t *t = &trk[0];
+    voice_t *a, *b;
+    vmod_t ma, mb;
+    midi_test_reset();
+    t->eng_req = t->engine = 0u;
+    t->p[P_VOICE] = V_POLY;
+    song.g[G_ROUTE] = ROUTE_MPE;
+    events_block(CTL);
+    queued(0x91, 60, 100, 1); queued(0x92, 64, 100, 1);
+    a = voice_of(t, 60); b = voice_of(t, 64);
+    ok = a && b && a->mch == 1u && b->mch == 2u && N_MSRC[MS_PRES][0] == 'P' && str_eq(N_MSRC[MS_SLIDE], "SLIDE") &&
+         str_eq(N_MSRC[MS_LIFT], "LIFT") && NELEM(N_MSRC) == MS_N;
+    bad += check("MPE expression: two notes on two member channels; the matrix lists PRES SLIDE LIFT", ok);
+    if (!ok)
+        return bad;
+
+    /* no slot: the gestures keep their fixed route (both brighten the note) */
+    memset(&t->p[P_M1SRC], 0, 12 * sizeof t->p[0]);
+    mpe_mod(t, a);
+    bad += check("MPE expression: without a PRES / SLIDE slot both keep their fixed route (mpe_own 0)", mpe_own[0] == 0u);
+
+    /* PRES -> AMP 64: each note's own pressure is its gain (one pressed fully, the other not at all) */
+    t->p[P_M1SRC] = MS_PRES; t->p[P_M1DST] = MD_AMP; t->p[P_M1AMT] = 64;
+    queued(0xD1, 127, 0, 1); queued(0xD2, 0, 0, 1);
+    ma = mpe_mod(t, a); mb = mpe_mod(t, b);
+    ok = mpe_own[0] == MPE_OWN_PRES && ma.amp1 > 32000 && mb.amp1 == 0;
+    queued(0xD1, 64, 0, 1);
+    ma = mpe_mod(t, a);
+    ok &= ma.amp1 > 15000 && ma.amp1 < 17500;
+    bad += check("MPE expression: PRES -> AMP, per note: each note's own pressure sets its level (127 full, 0 silent, 64 half)", ok);
+
+    /* the same gesture to a second destination: PRES -> CUT too (louder AND brighter as you press) */
+    t->p[P_M2SRC] = MS_PRES; t->p[P_M2DST] = MD_CUT; t->p[P_M2AMT] = 63;
+    ma = mpe_mod(t, a); mb = mpe_mod(t, b);
+    ok = ma.cutoff > 0 && mb.cutoff == 0 && ma.amp1 > 15000 && mb.amp1 == 0;
+    bad += check("MPE expression: one gesture drives several destinations, each with its own AMT (PRES -> AMP and -> CUT)", ok);
+
+    /* SLIDE -> SHP, bipolar around CC74 64: up opens, down closes, the centre leaves it; takes SLIDE's fixed route */
+    t->p[P_M3SRC] = MS_SLIDE; t->p[P_M3DST] = MD_SHP; t->p[P_M3AMT] = 63;
+    queued(0xB1, 74, 127, 1); queued(0xB2, 74, 0, 1);
+    ma = mpe_mod(t, a); mb = mpe_mod(t, b);
+    ok = mpe_own[0] == (MPE_OWN_PRES | MPE_OWN_SLIDE) && ma.shape > 0 && mb.shape < 0;
+    queued(0xB2, 74, 64, 1);
+    mb = mpe_mod(t, b);
+    ok &= mb.shape == 0;
+    bad += check("MPE expression: SLIDE (CC74) per note, bipolar around 64 (up +, down -, centre 0); a SLIDE slot takes its fixed route", ok);
+
+    /* LIFT: 0 while the note is held, its note-off's release velocity after; a note-on of velocity 0: 64 */
+    ok = mod_mpe(t, a, MS_LIFT) == 0;
+    queued(0x81, 60, 100, 1);
+    ok &= midi_ch[1].lift == 100u && mod_mpe(t, a, MS_LIFT) == 100 * 258;
+    queued(0x91, 62, 90, 1);
+    ok &= midi_ch[1].lift == 0u;
+    queued(0x91, 62, 0, 1);
+    ok &= midi_ch[1].lift == 64u;
+    bad += check("MPE expression: LIFT is 0 while a note sounds, its release velocity after (a note-on at 0: 64)", ok);
+
+    /* a note not from MPE: PRES the part's aftertouch, SLIDE the centre, LIFT 0 */
+    {
+        voice_t k = *b;
+        k.mch = VOICE_MCH_NONE;
+        t->at = 50;
+        ok = mod_mpe(t, &k, MS_PRES) == 50 * 258 && mod_mpe(t, &k, MS_SLIDE) == 0 && mod_mpe(t, &k, MS_LIFT) == 0;
+        t->at = 0;
+        bad += check("MPE expression: a note not from MPE takes the part's AT as PRES, SLIDE centred, LIFT 0", ok);
+    }
+    memset(&t->p[P_M1SRC], 0, 12 * sizeof t->p[0]);
+    mpe_mod(t, a);
+    return bad;
+}
 /* MPE mode (steps 2..6): the single lower zone (member channels mpe_base..15) is the MPE part, one voice per
  * note, tagged with its channel (voice_t.mch); bend / aftertouch / CC74 stay per channel and reach only that
  * channel's voices; RPN 0 sets the bend range; notes bypass chord / arp / record; the master channel (1) and
@@ -1003,15 +1101,36 @@ static int mpe_test(void)
             ok &= (trk[0].v[i].note == 60 ? trk[0].v[i].mch == 1u : trk[0].v[i].note == 62 ? trk[0].v[i].mch == 2u : 0);
     bad += check("MPE: notes on member channels sound the MPE part only, each voice tagged with its channel; CH1 / outsides are ignored", ok);
 
-    /* a bend on ONE member channel bends only that channel's voices: the default +2 st range, the other unchanged */
+    /* a bend on ONE member channel bends only that channel's voices: the MPE default +48 st range (BEND RNG; a
+     * Seaboard's), the other unchanged */
     queued(0xE1, 127, 127, 1);
-    ok = midi_ch[1].bend == 8191 && midi_ch[2].bend == 0 && mpe_voice_bend_q8(&trk[0].v[0]) == 512 && mpe_voice_bend_q8(&trk[0].v[1]) == 0;
-    bad += check("MPE: a bend on one member channel bends only its own channel's voices (+2 st); the other note stays put", ok);
+    ok = midi_ch[1].bend == 8191 && midi_ch[2].bend == 0 && mpe_voice_bend_q8(&trk[0].v[0]) == 48 * 256 &&
+         mpe_voice_bend_q8(&trk[0].v[1]) == 0 && mpe_bend == 48u;
+    bad += check("MPE: a bend on one member channel bends only its own channel's voices (+48 st, the MPE default); the other note stays put", ok);
 
     /* RPN 0 sets that channel's bend range (12 st): the per-voice math follows, per channel */
     queued(0xB1, 101, 0, 1); queued(0xB1, 100, 0, 1); queued(0xB1, 6, 12, 1);
-    ok = midi_ch[1].semis == 12 && mpe_voice_bend_q8(&trk[0].v[0]) == 3072 && mpe_voice_bend_q8(&trk[0].v[1]) == 0;
+    ok = midi_ch[1].semis == 12 && midi_ch[1].rpn && mpe_voice_bend_q8(&trk[0].v[0]) == 3072 && mpe_voice_bend_q8(&trk[0].v[1]) == 0;
     bad += check("MPE: RPN 0 sets the channel's bend range (12 st), per channel, not shared", ok);
+
+    /* MENU > MIDI > BEND RNG (T2 CHANNEL in MPE mode): every member channel's range, over their RPN 0; a later RPN 0
+     * takes its channel again */
+    {
+        uint32_t v = menu_get(MI_TCH2);
+        menu_put(MI_TCH2, 24);
+        queued(0xE2, 127, 127, 1);
+        ok = v == 48u && menu_n(MI_TCH2) == 97u && str_eq(menu_row_name(MI_TCH2), "BEND RNG") &&
+             str_eq(menu_row_name(MI_TCH1), "BASE CH") && str_eq(menu_vname(MI_TCH2, 24), "24") &&
+             mpe_bend == 24u && !midi_ch[1].rpn && mpe_voice_bend_q8(&trk[0].v[0]) == 24 * 256 &&
+             mpe_voice_bend_q8(&trk[0].v[1]) == 24 * 256 && mch_get(1) != 24u;
+        queued(0xB1, 101, 0, 1); queued(0xB1, 100, 0, 1); queued(0xB1, 6, 12, 1);
+        ok &= mpe_voice_bend_q8(&trk[0].v[0]) == 3072 && mpe_voice_bend_q8(&trk[0].v[1]) == 24 * 256;
+        menu_put(MI_TCH2, 200);                        /* (clamped to 96) */
+        ok &= mpe_bend == 96u;
+        menu_put(MI_TCH2, 48);
+        queued(0xE2, 0, 64, 1);
+        bad += check("MPE: BEND RNG (T2 CHANNEL's row in MPE mode) sets every member channel's range, a later RPN 0 its own again", ok);
+    }
 
     /* aftertouch and CC74 timbre stay per channel; the part's matrix AT is not set in MPE mode */
     queued(0xD1, 77, 0, 1); queued(0xB1, 74, 90, 1);
@@ -1035,7 +1154,7 @@ static int mpe_test(void)
     queued(0x81, 60, 0, 1);
     ok = !gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && gate_note(&trk[0], 66) && midi_notes[1][60] == 0 && midi_owners[0] == 2u;
     bad += check("MPE: a note-off releases only that channel's voice; the other channels keep sounding", ok);
-    return bad;
+    return bad + mpe_expr_test();
 }
 int main(void)
 {

@@ -13,7 +13,10 @@ The MPE work lives on the **`mpe`** branch (the repo's default branch).
 
 Select **`MENU > MIDI > MIDI IN`** → **`MPE`** (appended to `CH1-4 / SEL / CH5-8 / CH9-12 / CH13-16 / TRACK`;
 value 6). On the same page the **`T1 CHANNEL` row becomes `BASE CH`** in MPE mode: it sets the lower zone's first
-member channel, `CH1`…`CH16`, default `CH2`. Both settings are live (a reboot returns BASE CH to CH2).
+member channel, `CH1`…`CH16`, default `CH2`, and the **`T2 CHANNEL` row becomes `BEND RNG`**: the member channels'
+pitch-bend range, `0`…`96` semitones, default **48** (the MPE spec's default, and a Seaboard's). A channel's own
+RPN 0 overrides it for that channel; setting BEND RNG again applies it to every channel. All three settings are live
+(a reboot returns BASE CH to CH2 and BEND RNG to 48).
 
 MPE follows the spec's **single lower zone**: the master channel (1) stays outside, every member channel from
 BASE CH upward plays one instrument on the MPE part's voice pool. MPE **takes over** — the MPE part owns the whole
@@ -23,9 +26,33 @@ Per note, per MIDI channel (each channel bends/pressures/timbres only its own vo
 
 | Dimension | MIDI | What happens |
 | --- | --- | --- |
-| Pitch | Pitch Bend | per-note bend, RPN 0 range **0..96 semitones**, applied without smoothing |
-| Pressure | Channel Aftertouch | per-note brightness (the voice's filter cutoff) |
-| Timbre | CC74 | per-note brightness via the engine's cutoff / MLVL; on FM6 an extra per-voice 1-pole low-pass |
+| Pitch | Pitch Bend | per-note bend, BEND RNG (default ±48) or the channel's RPN 0, **0..96 semitones**, applied without smoothing |
+| Pressure | Channel Aftertouch | per-note brightness (the voice's filter cutoff), or wherever matrix slots with source `PRES` send it |
+| Timbre | CC74 | per-note brightness via the engine's cutoff / MLVL; on FM6 an extra per-voice 1-pole low-pass; or wherever `SLIDE` slots send it |
+
+### Expression in the modulation matrix (Seaboard 5D)
+
+The matrix (the `MOD` page among the `LFO` button's pages: KNOB 1 the slot, KNOB 2 the source, KNOB 3 the destination,
+KNOB 4 the amount; four slots per part) has three per-note MPE sources, so each gesture can drive any
+destination, and several at once, each slot with its own amount:
+
+| Seaboard gesture | Matrix source | Value |
+| --- | --- | --- |
+| Strike | `VEL` | the note-on velocity, 0..1 (it already sets the level) |
+| Press | `PRES` | the note's own channel aftertouch, 0..1 |
+| Glide | (pitch) | the per-note bend above |
+| Slide | `SLIDE` | the note's own CC74, bipolar around 64 (the centre is 0) |
+| Lift | `LIFT` | the note's release velocity: 0 while held, how fast it was let go after |
+
+A slot on `PRES` (or `SLIDE`) takes that gesture away from its fixed brightness route, so it goes only where the slots
+send it. Without such a slot the fixed route stays, so existing sounds behave as before. A note not played from MPE
+reads `PRES` as the part's aftertouch, `SLIDE` as the centre and `LIFT` as 0.
+
+Starting points that feel like ROLI's Equator:
+
+- `PRES → AMP +40` and `PRES → CUT +30`: notes swell louder and brighter as you press.
+- `SLIDE → CUT +40` (or `SLIDE → E1..E8`, an engine parameter such as a wave or timbre control): up the key opens the sound.
+- `LIFT → CUT −30`: a fast lift darkens the release tail.
 
 Notes pass 1:1 to the MPE part — chord, arp and live recording are bypassed. **Reset All Controllers** (CC121)
 and any route or BASE CH change that moves a channel out of the zone release its notes and recentre its
