@@ -255,7 +255,8 @@ def main():
     cells = {}
     for s in sizes:
         subset = ([n for n in names if (n in legacy and n not in NOT_DRAWN) or n in SMALL_EXTRA] if s == min(sizes) else
-                  [n for n in names if n in HUGE_DEFAULT] if s == 24 else [n for n in names if n in big])
+                  [n for n in names if n in HUGE_DEFAULT or (n in legacy and n not in NOT_DRAWN)] if s == 24 else
+                  [n for n in names if n in big])      # (MPE fork: 24 px every parameter icon too, MENU > LARGE's cards)
         cells[s] = []
         for n in subset:
             b, ink = ar.raster_icon(font if glyph_of[n] in mended else a.font, s, cps[glyph_of[n]], a.gamma)

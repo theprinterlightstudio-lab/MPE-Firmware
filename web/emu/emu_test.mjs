@@ -65,8 +65,8 @@ const splash = colours(a.screen());
         keys.slice(head + 3).every((q) => q === 0) && lv.slice(0, 14).every((q) => q === 0) &&
         a.ex.web_lit_keys() === 0 && a.ex.web_lit_buttons() === 0);
 }
-a.render(800);
-check("  over by 1 s (~0.70 s)", a.ex.web_anim_levels() === 0);
+a.render(1100);                                               // (ARBI MPE 1: the splash ~1 s, main.c)
+check("  over by 1.3 s (~0.70 s)", a.ex.web_anim_levels() === 0);
 const home = a.screen();
 check(`boots: the splash, then HOME (${colours(home)} colours), the HOME LED lit`,
       splash > 1 && colours(home) > 4 && (a.ex.web_lit_buttons() >> B.HOME & 1) === 1);

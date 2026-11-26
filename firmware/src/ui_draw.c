@@ -565,7 +565,7 @@ static uint32_t span_face(uint32_t c, const card_span_t *sp, const char *label)
 #endif
 #define LG_MY 3                                         /* the K pill: rows 3..20 (MPE fork: the lines closer) */
 #define LG_MH 18
-#define LG_LY 22                                        /* the label's line: M capitals rows 26..36 */
+#define LG_LY 23                                        /* the label's line: M capitals rows 27..37 (under a 24 px icon) */
 #define LG_VB 41                                        /* the value's band: L capitals rows 41..61 */
 #define LG_UY 63                                        /* the unit's line (S capitals rows 66..74) */
 #define LG_GY 80                                        /* the gauge, 3 px */
@@ -591,10 +591,13 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
         return;
     }
     if (FELUCCA_ICONS && ic != ICON_NONE && label[0] && (ic - ICON_TRK < NTRK || icon_cell(&isz, ic) >= 0)) {
-        uint32_t sz = ic - ICON_TRK < NTRK || isz != 24u ? 16u : 24u;
-        int32_t x0 = 5 + mw + 1, ih = sz == 24u ? 24 : LG_MH, iy = sz == 24u ? 0 : LG_MY;
-        GFX_HOOK_ALIGN(0, iy, 0, iy + ih, AL_V, "large card icon on its pill's line");
-        cv_icon_in(x0, iy, COL_W - 2 - x0, ih, sz, ic, mot ? (hot ? T_ACCENT : T_THEME) : lc, T_SURF);
+        uint16_t fg = mot ? (hot ? T_ACCENT : T_THEME) : lc;
+        if (ic - ICON_TRK >= NTRK && isz == 24u) {     /* MPE fork: the 24 px cell whole in the card, right of the pill */
+            cv_icon_on(COL_W - 1 - 24 > 5 + mw ? COL_W - 1 - 24 : 5 + mw + 1, 0, 24u, ic, fg, T_SURF);
+        } else {
+            GFX_HOOK_ALIGN(0, LG_MY, 0, LG_MY + LG_MH, AL_V, "large card icon on its pill's line");
+            cv_icon_in(COL_W - 5 - 16, LG_MY, 16, LG_MH, 16, ic, fg, T_SURF);
+        }
     }
     if (label[0]) {
         if ((lw = ink_w(lf, label)) > COL_W - 6) {      /* M too wide: S, on the same capitals' middle */
