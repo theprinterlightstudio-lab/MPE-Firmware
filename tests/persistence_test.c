@@ -725,6 +725,41 @@ int main(void)
                   irq_races == 3u && song.playing && !transport_req && persist_pending && erases == before);
     bad += mig_test();
     bad += autosave_test();
+    {   /* MPE fork, gest_store.c: the recorded gestures saved with project slot C, back with it, gone with its erase;
+         * the gesture area is the top of user slot 3 (USR3 40 KiB) */
+        uint32_t k, ok3 = 1, tr;
+        glane_t want[NTRK][GL_N];
+        glane_cc_t wcc[NTRK][GL_N];
+        transport_req = 0;
+        song.playing = 0;
+        for (tr = 0; tr < NTRK; tr++)
+            glane_clear(tr);
+        ok3 &= project_save(1) == 0 && !gest_store_has(OBJ_GEST0 + 1u);   /* (no gestures: no record written) */
+        for (k = 0; k < GL_N; k += 3u) {               /* track 1: a gesture every third quarter step; track 3: a few */
+            glane[0][k].bend = (int16_t)(GL_OFS + (int32_t)k * 31 - 4000);
+            glane[0][k].at = (uint8_t)(k & 127u), glane[0][k].cc74 = (uint8_t)(64u + (k & 31u)), glane[0][k].lift = k == 99u ? 77u : 0u;
+        }
+        glane_any[0] = 1;
+        glane[2][5].bend = GL_OFS + 8191, glane[2][5].at = 1, glane[2][5].cc74 = 2, glane[2][5].lift = 0;
+        glane_cc[2][6].set = GC_MW, glane_cc[2][6].mw = 90;
+        glane_any[2] = 1;
+        glane_rng[0][0] = 1, glane_rng[0][1] = 48;
+        memcpy(want, glane, sizeof want);
+        memcpy(wcc, glane_cc, sizeof wcc);
+        ok3 &= project_save(2) == 0 && gest_store_has(OBJ_GEST0 + 2u);
+        for (tr = 0; tr < NTRK; tr++)
+            glane_clear(tr);
+        project_load(2);
+        ok3 &= !memcmp(want, glane, sizeof want) && !memcmp(wcc, glane_cc, sizeof wcc) && glane_any[0] && glane_any[2] &&
+               !glane_any[1] && glane_rng[0][1] == 48u;
+        ok3 &= st_sector(OBJ_GEST0, 0) == GEST_FL_LO && st_sector(OBJ_GEST0 + 4u, 1) + ST_SECTOR <= GEST_FL_HI &&
+               SMP_USER_BASE + 2u * SMP_USER_SIZE + SMP_USER_CAP(2u) == GEST_FL_LO;
+        bad += check("MPE: the recorded gestures saved with the project slot and loaded with it (top of USR3)", ok3);
+        ok3 = project_erase(2) == 0 && !gest_store_has(OBJ_GEST0 + 2u);
+        project_load(1);
+        ok3 &= !glane_any[0] && !glane_any[2];
+        bad += check("MPE: erased with the project; a project without gestures loads none", ok3);
+    }
     printf("%s\n", bad ? "PERSISTENCE TEST FAILED" : "persistence test passed");
     return bad != 0;
 }

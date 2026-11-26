@@ -21,6 +21,7 @@ static glane_t glane[NTRK][GL_N] __attribute__((section(".pool")));   /* (the po
 static uint16_t glane_slot[NTRK];                   /* the sample the sequencer is on, + 1 (0: none yet) */
 static uint8_t glane_any[NTRK];                     /* the lane holds a sample */
 static uint8_t glane_fing[NTRK];                    /* the finger's channel + 1 (0: none) */
+static volatile uint32_t glane_gen;                 /* changes with every sample written or lane cleared (the autosave) */
 static uint8_t glane_rng[NTRK][3];                  /* the recorded finger's bend range: rpn, semis, cents */
 enum { GC_AT = 1, GC_MW = 2, GC_EX = 4 };
 typedef struct { uint8_t at, mw, ex_off, set; } glane_cc_t;  /* set: which of the three the sample holds */
@@ -36,6 +37,7 @@ static void glane_clear(uint32_t tr)
         glane_cc[tr][i].set = 0;
     }
     glane_any[tr] = 0;
+    glane_gen++;
 }
 static void glane_apply(uint32_t tr, const glane_t *g)
 {
@@ -84,6 +86,7 @@ static void glane_cc_tick(track_t *t, uint32_t tr, uint32_t s)
             g->ex_off = t->ex_off;
             g->set = (uint8_t)((rec_mode == RM_REPLACE ? 0u : g->set) | glane_cc_touch[tr]);
             glane_any[tr] = 1;
+            glane_gen++;
             return;
         }
         if (rec_mode == RM_REPLACE)
@@ -129,6 +132,7 @@ static __attribute__((noinline)) void glane_tick(track_t *t)   /* (kept out of t
             glane_rng[tr][1] = c->semis;
             glane_rng[tr][2] = c->cents;
             glane_any[tr] = 1;
+            glane_gen++;
             return;
         }
         if (glane_fing[tr]) {                       /* the finger let go: its LIFT, once */
@@ -140,6 +144,7 @@ static __attribute__((noinline)) void glane_tick(track_t *t)   /* (kept out of t
             g->lift = c->lift;
             glane_fing[tr] = 0;
             glane_any[tr] = 1;
+            glane_gen++;
             return;
         }
         if (rec_mode == RM_REPLACE)

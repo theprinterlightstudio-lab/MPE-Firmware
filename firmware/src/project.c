@@ -950,6 +950,7 @@ static void project_capture(project_t *p)
 
 /* the music as it is now -> slot, named `name` (0: the current name; "" none); 0 saved, nonzero refused or failed.
  * The current name becomes the saved one */
+#include "gest_store.c"                      /* MPE fork: the recorded gestures, kept with the project */
 static int project_save_as(uint32_t slot, const char *name)
 {
     project_t *p = &proj_scratch;
@@ -972,6 +973,13 @@ static int project_save_as(uint32_t slot, const char *name)
             return 2;
         }
         memcpy(&proj_slot[slot & 3u], &proj_wire, sizeof proj_wire);
+        if (gest_store_save(OBJ_GEST0 + (slot & 3u))) {   /* MPE fork: its gestures (the project itself is saved) */
+            ui_message("GESTURE SAVE ERROR");
+            proj_name_get(proj_name, (const uint8_t *)p->name);
+            proj_cur = (uint8_t)(slot & 3u);
+            pat_from_set((slot & 3u) + 1u);
+            return 2;
+        }
         proj_name_get(proj_name, (const uint8_t *)p->name);
         proj_cur = (uint8_t)(slot & 3u);
         pat_from_set((slot & 3u) + 1u);
@@ -1097,6 +1105,8 @@ static int project_erase(uint32_t slot)
         ui_message("ERASE ERROR");
         return 2;
     }
+    if (flash_ok && gest_store_has(OBJ_GEST0 + slot))
+        (void)st_save(OBJ_GEST0 + slot, &proj_wire, 0);   /* MPE fork: its gestures go too */
 #endif
     memset(&proj_slot[slot], 0, sizeof proj_slot[slot]);
     if (proj_cur == slot)
@@ -1143,6 +1153,10 @@ static int project_restore_runtime(const project_t *input)
             song.g[i] = (int16_t)clamp(p->g[i], GP[i].min, GP[i].max);
     for (k = 0; k < NTRK; k++)                          /* MIDI IN TRACK's channels (1.5.5; 0, channels 1..4, before) */
         song.mch[k] = (uint8_t)(p->mch[k] < MCH_N ? p->mch[k] : 0u);
+#ifdef GL_SUB
+    for (k = 0; k < NTRK; k++)                          /* MPE fork: no recorded gestures (project_load: its own) */
+        glane_clear(k);
+#endif
     memset(mpe_gest, 0, sizeof mpe_gest);               /* MPE fork: track 1's gesture curves, the others GLOBAL */
     memcpy(mpe_gest[0], p->gest, GEST_BYTES);
     midi_route = MIDI_ROUTE_AGAIN;                      /* (events_block: what the channels no longer hear let go) */
@@ -1207,6 +1221,10 @@ static void project_load(uint32_t slot)
     if (!project_restore_runtime(&proj_scratch)) {
         proj_cur = (uint8_t)(slot & 3u);
         pat_from_set((slot & 3u) + 1u);
+#if FELUCCA_FLASH
+        if (flash_ok)
+            gest_store_load(OBJ_GEST0 + (slot & 3u));   /* MPE fork: its recorded gestures */
+#endif
     }
 }
 
@@ -1392,6 +1410,12 @@ static uint32_t autosave_sig(void)
         h = as_mix(h, t->step, sizeof t->step);
         h = as_mix(h, fm6_patch[i], sizeof fm6_patch[i]);
     }
+#ifdef GL_SUB
+    {
+        uint32_t g = glane_gen;                         /* MPE fork: the recorded gestures */
+        h = as_mix(h, &g, sizeof g);
+    }
+#endif
     for (i = 0; i < G_COUNT; i++)
         if (i != G_SLOT && i != G_NAME && i != G_LOAD && i != G_SAVE)
             h = as_mix(h, &song.g[i], sizeof song.g[i]);
@@ -1437,7 +1461,8 @@ static void autosave_poll(void)
     as.wrote = 1;
     project_capture(&proj_scratch);
     proj_wire_gen++;
-    as.err = !proj_pack(&proj_wire, &proj_scratch) || st_save(OBJ_AUTOSAVE, &proj_wire, sizeof proj_wire) != 0;
+    as.err = !proj_pack(&proj_wire, &proj_scratch) || st_save(OBJ_AUTOSAVE, &proj_wire, sizeof proj_wire) != 0 ||
+             gest_store_save(OBJ_GEST0 + 4u) != 0;      /* (MPE fork: and the gestures) */
     if (!as.err) {
         as.saved = sig;
         as.writes++;
@@ -1459,6 +1484,7 @@ static int autosave_boot(int allowed)
         if (n > 0 && proj_import(&proj_scratch, &proj_wire, n)) {
             proj_bound(&proj_scratch);
             if (!project_restore_runtime(&proj_scratch)) {
+                gest_store_load(OBJ_GEST0 + 4u);        /* MPE fork: the gestures with it */
                 ui_message("RESTORED");
                 rc = 1;
             }
