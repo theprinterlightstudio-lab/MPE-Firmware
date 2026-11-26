@@ -45,6 +45,9 @@ static uint8_t kb_vel = 100;             /* 1.5.6 (#84): the keys' velocity (MEN
  * note (a CHRD chord's other notes). Out of track_t: its size stays as the audio ISR's trk[] indexing wants it */
 static uint8_t held_key[NTRK][16];
 static int8_t held_dt[NTRK][16];
+static uint8_t held_mch[NTRK][16];             /* MPE fork: the MIDI channel a held note came on (its finger's expression
+                                                * for the arp's notes, arp_mch); VOICE_MCH_NONE: a key or plain MIDI */
+static uint8_t arp_in_mch = VOICE_MCH_NONE;    /* (arp_add: the channel of the note being added) */
 static volatile uint8_t kb_asleep;       /* MENU > SCREEN OFF (ui.c): the screen dark or waking, a key pressed now only
                                           * wakes it (silent, no layer, its release nothing) */
 static uint8_t last_note = 60;
@@ -196,6 +199,7 @@ static void arp_add(track_t *t, uint32_t note)
         hk[t->nheld] = in_key && song.grid != 1u && kb_engine(t, k) < 0
                            ? (uint8_t)(in_key | (uint32_t)(song.octave + 3) << 5) : 0u;
         held_dt[trk_index(t)][t->nheld] = (int8_t)(hk[t->nheld] ? (int32_t)note - kb_note[k] : 0);
+        held_mch[trk_index(t)][t->nheld] = arp_in_mch;
         t->held[t->nheld++] = (uint8_t)note;
     }
     if (t->nheld == 1u) {
@@ -209,6 +213,7 @@ static void arp_remove(track_t *t, uint32_t note)
     uint32_t i, k = 0;
     uint8_t *hk = held_key[trk_index(t)];
     int8_t *dt = held_dt[trk_index(t)];
+    uint8_t *mc = held_mch[trk_index(t)];
     if (t->arp_phys)
         t->arp_phys--;
     if (t->p[P_AHOLD])
@@ -217,6 +222,7 @@ static void arp_remove(track_t *t, uint32_t note)
         if (t->held[i] != note) {
             hk[k] = hk[i];
             dt[k] = dt[i];
+            mc[k] = mc[i];
             t->held[k++] = t->held[i];
         }
     t->nheld = (uint8_t)k;
@@ -242,6 +248,20 @@ enum { AM_OFF, AM_UP, AM_DN, AM_UPDN, AM_RND, AM_ORD, AM_REPEAT, AM_DNUP, AM_UP8
 static void arp_forget(track_t *t)               /* (its notes ended otherwise: trk_all_off) */
 {
     t->arp_note = t->arp_ch[0] = t->arp_ch[1] = t->arp_ch[2] = 0;
+}
+
+/* MPE fork: the channel whose expression an arp note follows: the held note it is (or an octave of it, OCT) came on */
+static uint8_t arp_mch(const track_t *t, uint32_t note)
+{
+    uint32_t i;
+    const uint8_t *mc = held_mch[trk_index(t)];
+    for (i = 0; i < t->nheld; i++)
+        if (t->held[i] == note)
+            return mc[i];
+    for (i = 0; i < t->nheld; i++)
+        if (note > t->held[i] && (note - t->held[i]) % 12u == 0u)
+            return mc[i];
+    return VOICE_MCH_NONE;
 }
 
 /* CHORD's notes. Not inlined: they run once an arp step, and kept out of the audio ISR's loop over the tracks
@@ -273,7 +293,7 @@ static __attribute__((noinline)) void arp_chord(track_t *t, const uint32_t *list
             t->arp_ch[i - 1u] = (uint8_t)nt;
         if (rec_on(t))
             rec_note(t, nt, 100);
-        trk_note_on(t, nt, 100, VOICE_MCH_NONE);          /* a sequencer/arp note: no MPE channel */
+        trk_note_on(t, nt, 100, arp_mch(t, nt));          /* (MPE fork: a Seaboard finger's channel, else none) */
     }
 }
 
@@ -428,7 +448,7 @@ static __attribute__((noinline)) void arp_fire(track_t *t, uint32_t period)
         t->arp_note = (uint8_t)list[j];
         if (rec_on(t))
             rec_note(t, t->arp_note, 100);           /* recording: what the arp plays */
-        trk_note_on(t, t->arp_note, 100, VOICE_MCH_NONE);   /* an arp note: no MPE channel */
+        trk_note_on(t, t->arp_note, 100, arp_mch(t, t->arp_note));   /* (MPE fork: the finger's channel, else none) */
     }
 }
 
@@ -638,6 +658,31 @@ static void input_on(track_t *t, uint32_t note, uint32_t vel)
         arp_add(t, note);
     else
         trk_note_on(t, note, vel, VOICE_MCH_NONE);   /* a key or non-MPE MIDI note: no MPE channel */
+}
+
+/* MPE fork: a Seaboard note (MPE mode) into the part: as input_on, on its own channel (its voice follows that finger;
+ * ARP on: held with it, arp_mch) */
+static void input_on_mch(track_t *t, uint32_t note, uint32_t vel, uint32_t mch)
+{
+    last_note = (uint8_t)note;
+    if (cin_left)
+        cin_keep(t, note, vel);
+    if (rec_on(t) && !t->p[P_AMODE])
+        rec_note(t, note, vel);
+    if (t->p[P_AMODE]) {
+        in_key = 0;                                 /* (a MIDI note: kept as it came, not as a key) */
+        arp_in_mch = (uint8_t)mch;
+        arp_add(t, note);
+        arp_in_mch = VOICE_MCH_NONE;
+    } else
+        trk_note_on(t, note, vel, mch);
+}
+/* MPE fork: a Seaboard note through SCL (TRN, and ROOT SCALE with QNT on: SNAP / SEQ snap down, WHITE maps the white
+ * keys to the scale, a black key silent: -1) as the FM-1's keys play */
+static int32_t mpe_scl(const track_t *t, uint32_t note)
+{
+    uint32_t x = kb_pitch(t, (uint32_t)((int32_t)note - 53), 0);
+    return x == KB_SILENT ? -1 : (int32_t)x;
 }
 
 static int midi_note_held(const track_t *t, uint32_t note);

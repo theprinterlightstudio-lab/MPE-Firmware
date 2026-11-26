@@ -1409,17 +1409,36 @@ static int mpe_test(void)
     ok = midi_ch[1].bend == 0 && midi_ch[1].at == 0 && midi_ch[1].cc74 == 64 && midi_ch[1].semis == 12;
     bad += check("MPE: Reset All Controllers centres bend and timbre on the channel, keeps RPN", ok);
 
-    /* arp on: an MPE note still sounds its tagged voice directly, bypassing chord / arp / record */
+    /* MPE fork: ARP on: an MPE note goes to the arp with its channel; the arp's notes follow that finger */
     trk[0].p[P_AMODE] = 1;
     queued(0x93, 66, 100, 1);
-    ok = gate_note(&trk[0], 66) && !trk[0].arp_note && !trk[0].nheld && midi_notes[3][66] == 1u && midi_owners[0] == 3u &&
-         (trk[0].v[2].note == 66 && trk[0].v[2].mch == 3u);
+    ok = trk[0].nheld == 1u && trk[0].held[0] == 66 && held_mch[0][0] == 3u && midi_notes[3][66] == 1u;
+    events_block(CTL);
+    {
+        voice_t *v = voice_of(&trk[0], 66);
+        ok &= trk[0].arp_note == 66 && v && v->mch == 3u;
+    }
+    queued(0x83, 66, 0, 1);
+    events_block(CTL);
+    ok &= !trk[0].nheld;
     trk[0].p[P_AMODE] = 0;
-    bad += check("MPE: a note passes 1:1 to a tagged voice even with the ARP on (no chord/arp/record)", ok);
+    bad += check("MPE: ARP on: the note goes to the arp with its channel, the arp's note on that finger's channel", ok);
+
+    /* MPE fork: SCL: TRN moves the note, its release the moved one */
+    trk[0].p[P_TRANS] = 2;
+    queued(0x94, 70, 100, 1);
+    {
+        voice_t *v = voice_of(&trk[0], 72);
+        ok = v && v->mch == 4u && !voice_of(&trk[0], 70);
+    }
+    queued(0x84, 70, 0, 1);
+    ok &= !gate_note(&trk[0], 72);
+    trk[0].p[P_TRANS] = 0;
+    bad += check("MPE: SCL's TRN moves a Seaboard note (on its own channel), its release lets the moved one go", ok);
 
     /* a note-off releases only that channel's voice; the other channels' notes keep sounding */
     queued(0x81, 60, 0, 1);
-    ok = !gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && gate_note(&trk[0], 66) && midi_notes[1][60] == 0 && midi_owners[0] == 2u;
+    ok = !gate_note(&trk[0], 60) && gate_note(&trk[0], 62) && midi_notes[1][60] == 0;
     bad += check("MPE: a note-off releases only that channel's voice; the other channels keep sounding", ok);
     return bad + mpe_expr_test() + mpe_master_test() + mpe_rec_test() + gest_test();
 }

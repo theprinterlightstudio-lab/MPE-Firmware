@@ -102,15 +102,32 @@ static void midi_release(uint32_t ch, uint32_t note)
  * The per-note expression is played, not recorded */
 static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
 {
-    if (song.g[G_ROUTE] == ROUTE_MPE) {
-        vel = gest_vel((uint32_t)(t - trk), vel);   /* MPE fork: STRIKE through its curve (core.h) */
-        if (!midi_note_held(t, note) && !midi_local_held(t, note)) {
-            last_note = (uint8_t)note;
-            if (cin_left)
-                cin_keep(t, note, vel);
-            if (rec_on(t))
-                rec_note(t, note, vel);
-            trk_note_on(t, note, vel, (uint8_t)ch);
+    if (song.g[G_ROUTE] == ROUTE_MPE) {           /* MPE fork: SCL, CHORD and ARP as the keys, each note on its */
+        uint8_t nn[CHORD_MAX];                    /* finger's channel (input_on_mch) */
+        int32_t mp = mpe_scl(t, note);
+        uint32_t n, i, f = 0;
+        vel = gest_vel((uint32_t)(t - trk), vel);   /* STRIKE through its curve (core.h) */
+        if (mp < 0)
+            return;                               /* (a black key under QNT WHITE: silent) */
+        n = chord_build(t, (uint32_t)mp, nn);
+        if (n > 1u || nn[0] != note)              /* what it plays is not the note itself: kept for its release */
+            for (f = 0; f < MCHORD_N && mchord[f].id; f++)
+                ;
+        if (f == MCHORD_N) {                      /* no room to keep it: the note as it came */
+            n = 1;
+            nn[0] = (uint8_t)note;
+        }
+        for (i = 0; i < n; i++)
+            if (!midi_note_held(t, nn[i]) && !midi_local_held(t, nn[i]))
+                input_on_mch(t, nn[i], vel, ch);
+        if (n > 1u || nn[0] != note) {
+            mchord_t *m = &mchord[f];
+            m->ch = (uint8_t)ch;
+            m->src = (uint8_t)note;
+            m->n = (uint8_t)n;
+            for (i = 0; i < n; i++)
+                m->note[i] = nn[i];
+            m->id = (uint8_t)(trk_index(t) + 1u);
         }
         return;
     }
