@@ -297,7 +297,7 @@ static void menu_put(uint32_t row, uint32_t v)
     case MI_HOLD: settings_hold = (uint8_t)v; break;
     case MI_LARGE:                                     /* #15 (ui.c large_kind); MPE fork: XL, ui_xl.c, LARGE on too */
         ui_prefs = (uint8_t)(v ? ui_prefs | PREF_LARGE : ui_prefs & ~PREF_LARGE);
-        ui_xl = (uint8_t)(v == 2u);
+        ui_xl = (uint8_t)((ui_xl & 2u) | (v == 2u));   /* (bit 1: main.c's first-boot LARGE, kept) */
         ui.force = 1;
         break;
     case MI_SCROFF: scr_put(v); break;                 /* (read every frame: ui.c scr_frame) */

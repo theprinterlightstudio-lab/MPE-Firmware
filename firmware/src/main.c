@@ -210,6 +210,11 @@ static void fm1_main(void)
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
+    if (!(ui_xl & 2u)) {                      /* MPE fork: LARGE ON from the first power-on of ARBI MPE 1 (once: */
+        ui_prefs |= PREF_LARGE;               /* ui_xl bit 1; MENU > LARGE OFF stays off after), the layout the */
+        ui_xl |= 2u;                          /* emulator shows */
+        settings_save();
+    }
     if (!autosave_boot(boot_clean))           /* (1.2) the last session's music, under the splash; */
         song.g[G_ROUTE] = ROUTE_MPE;          /* MPE fork: without one, MIDI IN starts in MPE (a saved one keeps its own) */
     for (ms = 0; ms < 1000u; ms += 10u) {     /* the splash (MPE fork: ~1 s); the pot followed (MIDI IN plays under it) */

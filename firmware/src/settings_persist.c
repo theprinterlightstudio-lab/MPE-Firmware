@@ -68,7 +68,7 @@ static int settings_import(persist_t *p, int n)
                 b &= ~(3u << (2u * f));
         p->favorites.factory[15][28] = (uint8_t)b;
     }
-    if (p->favorites.factory[15][13] > 1u)         /* MPE fork: LARGE XL (ui.c ui_xl): unknown = off */
+    if (p->favorites.factory[15][13] > 3u)         /* MPE fork: LARGE XL (ui.c ui_xl): unknown = off */
         p->favorites.factory[15][13] = 0;
     if (p->favorites.factory[15][27] > 7u)         /* SCREEN OFF (1.1.5, ui.c SCR_CODE): unknown = 0 (NEVER since 1.1.5.1) */
         p->favorites.factory[15][27] = 0;
