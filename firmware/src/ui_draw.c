@@ -1381,34 +1381,25 @@ static void draw_columns(void)
 }
 
 
-/* The power-on splash (main.c fm1_main, web/emu felucca_web.c), MPE fork: ARBI MPE 1's own mark, centred on BG. At the
- * top a rounded tile in the accent with a big "A" knocked out of it; under it the name in L ("ARBI MPE 1"), "MIDI
- * POLYPHONIC EXPRESSION" small, and five dots for the five gestures (STRIKE GLIDE SLIDE PRESS LIFT). The screen is
- * drawn as two 240 x 120 canvases (more than CV_MAX in one). Felucca's name, its version and its makers' credit
- * (GPL-3.0) are on MENU > ABOUT (ui_menu.c menu_document). In the saved palette (settings_init before it) */
-static const char *const SPLASH_LINES[] = {"A", MPE_NAME, "MIDI POLYPHONIC EXPRESSION"};
-static uint32_t xl_text(int32_t x0, int32_t w, int32_t y, int32_t h, const char *s, uint32_t maxmag, uint16_t fg,
-                        uint16_t bg);   /* (ui_xl.c, below) */
-static void splash_paint(int32_t oy)
-{
-    int32_t i;
-    cv_oy = oy;
-    cv_rrect(76, 22, 88, 88, 22, T_ACCENT, T_BG);   /* the tile, the "A" out of it */
-    xl_text(76, 88, 38, 56, SPLASH_LINES[0], 3, T_BG, T_ACCENT);
-    xl_text(8, 224, 132, 22, SPLASH_LINES[1], 1, T_TEXT, T_BG);
-    cv_text_in(0, 168 - AF_S_CAP_Y, 240, &AF_S, SPLASH_LINES[2], T_MID, T_BG);
-    for (i = 0; i < 5; i++)                          /* the five gestures */
-        cv_rrect(120 - 2 * 14 - 4 + i * 14, 196, 8, 8, 4, i == 2 ? T_ACCENT : T_THEME, T_BG);
-    cv_oy = 0;
-}
+/* The power-on splash (main.c fm1_main, web/emu felucca_web.c), MPE fork: ARBI MPE 1's own image (assets/splash.png,
+ * tools/gen_splash.py: 240 x 240, 64 colours, 6 bits a pixel), unpacked a canvas (240 x 120) at a time. Felucca's name,
+ * its version and its makers' credit (GPL-3.0) are on MENU > ABOUT (ui_menu.c menu_document) */
+#include "splash_img.h"
 static void draw_splash(void)
 {
-    cv_begin(240, 120, T_BG);
-    splash_paint(0);
-    cv_blit(0, 0);
-    cv_begin(240, 120, T_BG);
-    splash_paint(-120);
-    cv_blit(0, 120);
+    uint32_t half, i;
+    for (half = 0; half < 2u; half++) {
+        cv_begin(240, 120, T_BG);
+        for (i = 0; i < 240u * 120u; i += 4u) {
+            uint32_t k = (half * 240u * 120u + i) / 4u * 3u;
+            uint32_t v = SPLASH_DATA[k] | (uint32_t)SPLASH_DATA[k + 1u] << 8 | (uint32_t)SPLASH_DATA[k + 2u] << 16;
+            cv_px[i] = swap16(SPLASH_PAL[v & 63u]);
+            cv_px[i + 1u] = swap16(SPLASH_PAL[v >> 6 & 63u]);
+            cv_px[i + 2u] = swap16(SPLASH_PAL[v >> 12 & 63u]);
+            cv_px[i + 3u] = swap16(SPLASH_PAL[v >> 18 & 63u]);
+        }
+        cv_blit(0, half * 120u);
+    }
     lcd_sync();
 }
 

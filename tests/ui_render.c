@@ -1642,7 +1642,7 @@ static void draw(int s)
     }
     if (s == S_SPLASH) {                          /* the power-on splash (main.c, before the UI): its lines, the version
                                                    * shown FELUCCA_VERSION (run_tests.sh: src/felucca.c's) */
-        static const char WANT[] = "A|" MPE_NAME "|MIDI POLYPHONIC EXPRESSION|A|" MPE_NAME "|MIDI POLYPHONIC EXPRESSION";   /* (MPE fork: ARBI MPE 1's mark; drawn in two halves, its texts twice) */
+        static const char WANT[] = "";                /* (MPE fork: ARBI MPE 1's image, no text drawn: gen_splash.py) */
         splash_seen[0] = 0;
         in_splash = 1;
         draw_splash();

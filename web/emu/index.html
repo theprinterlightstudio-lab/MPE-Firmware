@@ -33,7 +33,10 @@ a { color: inherit; }
 .lit text { fill: #1d1d1f; }
 .green .face.btn { fill: var(--green); }
 .green text { fill: #0d2414; }
-.face.key { fill: url(#wave); stroke: #000; stroke-width: 1; }   /* ARBI MPE 1: the rubber key waves */
+.kup .face.key { fill: url(#raised); stroke: rgba(255,255,255,.16); stroke-width: 1.2; }   /* ARBI MPE 1: the raised keys */
+.klow .face.key { fill: url(#streak); stroke: none; }                                       /* .. the lower row's streaks */
+.kup .slit { fill: #c9c9cd; }
+.klow .slit { fill: rgba(255,255,255,0); }
 .slit { fill: #3a3a3c; transition: fill .05s; }
 .dim .slit { fill: #77777b; }
 .lit .slit { fill: #ececee; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .6)); }
@@ -204,29 +207,36 @@ function build(name) {
     button([gx + i * dx, gy + dy, gw, gh], ROW2[i], ROW2[i] === "PLAY" ? "STOP" : "");
   }
   const [x0, y0, w, h] = L.keybed;
-  // ARBI MPE 1: a soft black rubber surface of key waves, as an MPE controller's keybed (the FM-1's own keys underneath:
-  // each wave still lights through its slit). Each wave: a rounded pill shaded dark at its sides, lighter along its crest
+  // ARBI MPE 1: a soft black rubber keybed: the lower row soft light streaks (no hard edges), the upper row raised
+  // narrow keys each with a bright line down its middle (the FM-1's own keys underneath: each line still lights)
   const defs = el("defs", {});
   const grad = (id, stops, vertical) => {
     const lg = el("linearGradient", vertical ? { id, x1: 0, y1: 0, x2: 0, y2: 1 } : { id, x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
     stops.forEach(([o, c]) => el("stop", { offset: o, "stop-color": c }, lg));
   };
-  grad("wave", [[0, "#050506"], [0.18, "#17171a"], [0.5, "#2b2b30"], [0.82, "#17171a"], [1, "#050506"]]);
-  grad("waveTop", [[0, "rgba(255,255,255,.10)"], [0.35, "rgba(255,255,255,0)"], [1, "rgba(0,0,0,.25)"]], true);
-  el("rect", { x: x0, y: y0, width: w, height: h, rx: 18, fill: "#0b0b0c" });
-  el("rect", { x: x0 + 6, y: y0 + h * 0.5 - 1.5, width: w - 12, height: 3, rx: 1.5, fill: "#000" });   // the seam between the rows
-  // the keys: two rows of waves (the upper ones narrower, as raised black keys), each with a slit down its middle that lights
-  const pitch = (w - 24) / 16, sw = Math.max(3, pitch * 0.1);
-  const key = (cx, cy, k, kw, kh) => {
-    const g = el("g", {}), y = cy - kh / 2;
-    el("rect", { x: cx - kw / 2, y, width: kw, height: kh, rx: kw / 2, class: "face key" }, g);
-    el("rect", { x: cx - kw / 2, y, width: kw, height: kh, rx: kw / 2, fill: "url(#waveTop)" }, g);
-    el("rect", { x: cx - sw / 2, y: y + kw * 0.45, width: sw, height: kh - kw * 0.9, rx: sw / 2, class: "slit" }, g);
+  grad("bed", [[0, "#1d1d20"], [0.5, "#151517"], [1, "#0c0c0d"]], true);
+  grad("streak", [[0, "rgba(220,220,226,0)"], [0.5, "rgba(220,220,226,.30)"], [1, "rgba(220,220,226,0)"]]);
+  grad("fadeTop", [[0, "#151517"], [1, "rgba(21,21,23,0)"]], true);
+  grad("raised", [[0, "#2a2a2e"], [0.5, "#121214"], [1, "#2a2a2e"]]);
+  const blur = el("filter", { id: "soft", x: "-50%", y: "-10%", width: "200%", height: "120%" }, defs);
+  el("feGaussianBlur", { stdDeviation: 3 }, blur);
+  el("rect", { x: x0, y: y0, width: w, height: h, rx: 18, fill: "url(#bed)", stroke: "#3a3a3e", "stroke-width": 2 });
+  const pitch = (w - 24) / 16, sw = Math.max(3, pitch * 0.09);
+  const key = (cx, cy, k, kw, kh, upper) => {
+    const g = el("g", { class: upper ? "kup" : "klow" }), y = cy - kh / 2;
+    if (upper) {
+      el("rect", { x: cx - kw / 2, y, width: kw, height: kh, rx: kw / 2, class: "face key" }, g);
+      el("rect", { x: cx - sw / 2, y: y + kw * 0.35, width: sw, height: kh - kw * 0.7, rx: sw / 2, class: "slit" }, g);
+    } else {
+      el("rect", { x: cx - kw / 2, y, width: kw, height: kh, rx: kw / 2, class: "face key", filter: "url(#soft)" }, g);
+      el("rect", { x: cx - sw / 2, y: y + kh * 0.25, width: sw, height: kh * 0.6, rx: sw / 2, class: "slit" }, g);
+    }
     el("rect", { x: cx - pitch / 2, y: cy - h * 0.24, width: pitch, height: h * 0.48, fill: "transparent" }, g);   // its target
     keys[k] = { g, name: keyName(k) };
   };
-  WHITE.forEach((k, i) => key(x0 + 12 + (i + 0.5) * pitch, y0 + h * 0.74, k, pitch * 0.96, h * 0.46));
-  BLACK_AFTER.forEach((a, j) => key(x0 + 12 + (a + 1) * pitch, y0 + h * 0.26, BLACK[j], pitch * 0.62, h * 0.42));
+  WHITE.forEach((k, i) => key(x0 + 12 + (i + 0.5) * pitch, y0 + h * 0.70, k, pitch * 0.42, h * 0.56, false));
+  el("rect", { x: x0 + 2, y: y0 + h * 0.40, width: w - 4, height: h * 0.14, fill: "url(#fadeTop)" });   // the streaks fade in
+  BLACK_AFTER.forEach((a, j) => key(x0 + 12 + (a + 1) * pitch, y0 + h * 0.27, BLACK[j], pitch * 0.5, h * 0.44, true));
   // HTML targets over the drawing (pointer-events: none): touch-action and pointer capture work on them everywhere
   const hit = (c, cls, role) => {
     const b = c.g.getBBox(), d = document.createElement("div");
