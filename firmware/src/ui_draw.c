@@ -944,33 +944,34 @@ static void draw_foot(void)
             str_cpy(ti + 4, ti + 10, sizeof ti - 4);    /* #93: "AUTOMATION 6/6" -> "AUTO 6/6" where the sound's name */
             tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);   /* would be cut (MENU > LARGE) */
         }
+        int32_t ly = big ? 16 : 19;                   /* MPE fork, the taller footer: the names' line 3 px up, no engine icon */
         x = 8;
-        if (FELUCCA_ICONS) {
+        if (FELUCCA_ICONS && !big) {
             if (ei != ICON_NONE)
                 GFX_HOOK_ALIGN(0, 19 + AF_S_CAP_Y, 0, 19 + AF_S_CAP_Y + AF_S_CAP_H, AL_V,
                                "footer icons on the names' line");
             x += cv_icon_in(x, 19 + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, ei, T_MID, T_BG) + 5;
         }
-        x = cv_text_fit(x, 19, &AF_S, ename, T_THEME, T_BG, 80);
+        x = cv_text_fit(x, ly, &AF_S, ename, T_THEME, T_BG, 80);
         if (big) {                                    /* MPE fork, the taller footer: the sound's name on a line of its */
             const aafont_t *nf = large_face_has(pn) && text_w(&AF_L, pn) <= 224 ? &AF_L   /* own, as big as fits */
                                : text_w(&AF_M, pn) <= 224 ? &AF_M : &AF_S;
             int32_t ch = nf == &AF_L ? AF_L_CAP_H : nf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H;
             int32_t cy = nf == &AF_L ? AF_L_CAP_Y : nf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y;
             if (nf == &AF_S)
-                cv_free_text(8, 33 + HALF_UP(21 - ch) - cy, &AF_S, pn, T_TEXT, T_BG, 224);
+                cv_free_text(8, 34 + HALF_UP(21 - ch) - cy, &AF_S, pn, T_TEXT, T_BG, 224);
             else
-                cv_text_on(8, 33 + HALF_UP(21 - ch) - cy, nf, pn, T_TEXT, T_BG);
+                cv_text_on(8, 34 + HALF_UP(21 - ch) - cy, nf, pn, T_TEXT, T_BG);
         } else if (text_w(&AF_M, pn) <= tx - 12 - (x + 10))   /* MPE fork: the sound's name in M where it fits, its capitals */
             cv_text_on(x + 10, 19 + AF_S_CAP_Y + AF_S_CAP_H - AF_M_CAP_Y - AF_M_CAP_H, &AF_M, pn, T_TEXT, T_BG);   /* on the line's foot */
         else
             cv_free_text(x + 10, 19, &AF_S, pn, T_TEXT, T_BG, tx - 12 - (x + 10));
         if (pi != ICON_NONE) {
-            GFX_HOOK_ALIGN(0, 19 + AF_S_CAP_Y, 0, 19 + AF_S_CAP_Y + AF_S_CAP_H, AL_V,
+            GFX_HOOK_ALIGN(0, ly + AF_S_CAP_Y, 0, ly + AF_S_CAP_Y + AF_S_CAP_H, AL_V,
                            "footer icons on the names' line");
-            cv_icon_in(tx, 19 + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, pi, T_MID, T_BG);
+            cv_icon_in(tx, ly + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, pi, T_MID, T_BG);
         }
-        cv_text_r(r, 19, &AF_S, ti, T_MID, T_BG);
+        cv_text_r(r, ly, &AF_S, ti, T_MID, T_BG);
     }
     cv_blit(0, (uint32_t)foot_y());
 }
