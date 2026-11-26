@@ -8438,13 +8438,15 @@ static int test_large(void)
     /* HOME: tall cards (rows 28..132) and the strip (136..198); the footer as it was */
     frame();
     ok = ui.home && large_kind() == LK_TALL && card_h() == LG_CARD_H && graph_y() == LG_Y_GRAPH && strip_kind() == SK_SCOPE;
-    ok &= lg_px(30, Y_SEP_END + 1) == T_SURF && off[(Y_SEP_END + 1) * 240 + 30] == swap16(T_BG);     /* a card where the gap was */
+    ok &= lg_px(6, Y_SEP_END + 1) == T_SURF && off[(Y_SEP_END + 1) * 240 + 6] == swap16(T_BG);       /* a card where the gap was
+                                                                  * (MPE fork: its edge, the value's band is there now) */
     ok &= lg_px(30, LG_Y_GRAPH - 2) == T_BG && off[(LG_Y_GRAPH - 2) * 240 + 30] == swap16(T_SURF);   /* a gap in the panel */
     ok &= lg_px(30, LG_Y_GRAPH + 1) == T_SURF;
     for (c = 0; c < 4u; c++)                                      /* each column's K pill, over its knob */
         ok &= lg_px(CARD_X(c) + 8, Y_LABEL + LG_MY + LG_MH / 2) == T_KEY;
-    ok &= !memcmp(off + Y_FOOT * 240, host_screen + Y_FOOT * 240, 240u * H_FOOT * sizeof *off);
-    bad += check("#15 LARGE ON: HOME's cards tall (a K1..K4 pill over each column), the scope a strip, the footer kept", ok);
+    ok &= foot_y() == LG_Y_FOOT && memcmp(off + LG_Y_FOOT * 240, host_screen + LG_Y_FOOT * 240, 240u * (240u - LG_Y_FOOT) * sizeof *off);
+    bad += check("#15 LARGE ON: HOME's cards tall (a K1..K4 pill over each column), the scope a strip, (MPE fork) the "
+                 "footer taller", ok);
 
     /* the value in L: CLOCK's BPM 124 stands about twice as tall as in M */
     go_title("CLOCK"); frame();

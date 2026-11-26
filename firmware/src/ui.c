@@ -152,11 +152,13 @@ static uint8_t sync_reload;                  /* engine / preset / project / user
 #define H_GRAPH 122
 #define Y_FOOT 202
 #define H_FOOT 38
-/* MENU > LARGE (large_kind below): on the value pages the cards are tall (28..132) and the panel a strip
- * (136..198); elsewhere (lists, rolls, layers) the layout above, its card labels in M */
-#define LG_CARD_H 104
-#define LG_Y_GRAPH 136
+/* MENU > LARGE (large_kind below): on the value pages the cards are tall (28..113) and the panel a strip
+ * (117..178); elsewhere (lists, rolls, layers) the layout above, its card labels in M. MPE fork: the cards 16 px shorter
+ * (their lines closer), the footer as much taller (LG_Y_FOOT: the sound's name in L, ui_draw.c draw_foot) */
+#define LG_CARD_H 86
+#define LG_Y_GRAPH 117
 #define LG_H_GRAPH 62
+#define LG_Y_FOOT 182
 
 static struct {
     uint8_t home;
@@ -384,6 +386,9 @@ static const page_t *cur_page(void) { return page_over ? page_over : &PAGES[ui.p
  *            is, the card labels in M;
  *   LK_OFF   LARGE off; the menu (its own LARGE: ui_menu.c), the dialogs and NAME keep their own layout in every case. */
 enum { LK_OFF, LK_LABEL, LK_TALL };
+static uint32_t large_kind(void);
+/* MPE fork: the footer's top: MENU > LARGE's value pages and HOME a taller one (LG_Y_FOOT), else Y_FOOT */
+static int32_t foot_y(void);
 static uint32_t large_kind(void)
 {
     uint32_t g;
@@ -401,6 +406,7 @@ static uint32_t large_kind(void)
 static uint32_t card_h(void) { return large_kind() == LK_TALL ? LG_CARD_H : CARD_H; }
 static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH; }
 static uint32_t graph_h(void) { return large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH; }
+static int32_t foot_y(void) { return large_kind() == LK_TALL ? LG_Y_FOOT : Y_FOOT; }
 static int large_face_has(const char *s)                /* every glyph of s in the sparse L face */
 {
     for (; *s; s++)

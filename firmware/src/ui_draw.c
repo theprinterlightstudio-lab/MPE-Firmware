@@ -464,7 +464,7 @@ static void draw_frame(void)
     uint32_t ch = card_h(), gy = graph_y(), gh = graph_h();   /* (MENU > LARGE: tall cards, a strip) */
     gap_rows(H_HEAD, Y_LABEL);
     gap_rows(Y_LABEL + ch, gy);
-    gap_rows(gy + gh, Y_FOOT);
+    gap_rows(gy + gh, (uint32_t)foot_y());
     draw_gaps(Y_LABEL, ch);
 }
 
@@ -563,12 +563,12 @@ static uint32_t span_face(uint32_t c, const card_span_t *sp, const char *label)
 #define LARGE_HOOK(s, why) ((void)0)                    /* host: a tall card's value and its face (0 L, 1 M: a glyph not
                                                          * in L, 2 M: L too wide, 3 S) */
 #endif
-#define LG_MY 4                                         /* the K pill: rows 4..21 */
+#define LG_MY 3                                         /* the K pill: rows 3..20 (MPE fork: the lines closer) */
 #define LG_MH 18
-#define LG_LY 24                                        /* the label's line: M capitals rows 28..38 */
-#define LG_VB 49                                        /* the value's band: L capitals rows 49..69 */
-#define LG_UY 73                                        /* the unit's line (S capitals rows 76..84) */
-#define LG_GY 92                                        /* the gauge, 3 px */
+#define LG_LY 20                                        /* the label's line: M capitals rows 24..34 */
+#define LG_VB 39                                        /* the value's band: L capitals rows 39..59 */
+#define LG_UY 61                                        /* the unit's line (S capitals rows 64..72) */
+#define LG_GY 78                                        /* the gauge, 3 px */
 static void draw_column_tall(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
                              uint32_t icon, int hot, int mot, int32_t kid, const card_span_t *sp)
 {
@@ -843,7 +843,7 @@ static void draw_foot(void)
     const page_t *pg = cur_page();
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     const char *ename = e->name, *help;
-    int32_t x;
+    int32_t x, big;
     sound_name(t, pn);
     if (ui.home)
         str_cpy(ti, "HOME", sizeof ti);
@@ -875,10 +875,12 @@ static void draw_foot(void)
         ml_line(ln);
         sig += str_hash(0x1EA2u, ln);
     }
+    big = foot_y() != Y_FOOT;                          /* MPE fork: MENU > LARGE's taller footer (ui.c foot_y) */
+    sig += (uint32_t)big * 0x7B1Du;
     if (!ui.force && sig == ui.foot_sig)
         return;
     ui.foot_sig = sig;
-    cv_begin(240, H_FOOT, T_BG);
+    cv_begin(240, (uint32_t)(240 - foot_y()), T_BG);
     if (help) {                                       /* row 1: the hint in place of the steps or the OCT+ / OCT- hint */
         help_row(help, 2);
     } else if (act_cols()) {                          /* row 1: the OCT+ / OCT- hint in place of the steps */
@@ -950,7 +952,16 @@ static void draw_foot(void)
             x += cv_icon_in(x, 19 + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, ei, T_MID, T_BG) + 5;
         }
         x = cv_text_fit(x, 19, &AF_S, ename, T_THEME, T_BG, 80);
-        if (text_w(&AF_M, pn) <= tx - 12 - (x + 10))   /* MPE fork: the sound's name in M where it fits, its capitals */
+        if (big) {                                    /* MPE fork, the taller footer: the sound's name on a line of its */
+            const aafont_t *nf = large_face_has(pn) && text_w(&AF_L, pn) <= 224 ? &AF_L   /* own, as big as fits */
+                               : text_w(&AF_M, pn) <= 224 ? &AF_M : &AF_S;
+            int32_t ch = nf == &AF_L ? AF_L_CAP_H : nf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H;
+            int32_t cy = nf == &AF_L ? AF_L_CAP_Y : nf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y;
+            if (nf == &AF_S)
+                cv_free_text(8, 33 + HALF_UP(21 - ch) - cy, &AF_S, pn, T_TEXT, T_BG, 224);
+            else
+                cv_text_on(8, 33 + HALF_UP(21 - ch) - cy, nf, pn, T_TEXT, T_BG);
+        } else if (text_w(&AF_M, pn) <= tx - 12 - (x + 10))   /* MPE fork: the sound's name in M where it fits, its capitals */
             cv_text_on(x + 10, 19 + AF_S_CAP_Y + AF_S_CAP_H - AF_M_CAP_Y - AF_M_CAP_H, &AF_M, pn, T_TEXT, T_BG);   /* on the line's foot */
         else
             cv_free_text(x + 10, 19, &AF_S, pn, T_TEXT, T_BG, tx - 12 - (x + 10));
@@ -961,7 +972,7 @@ static void draw_foot(void)
         }
         cv_text_r(r, 19, &AF_S, ti, T_MID, T_BG);
     }
-    cv_blit(0, Y_FOOT);
+    cv_blit(0, (uint32_t)foot_y());
 }
 /* the EDIT layer's cards (ui_layer.c): ENG (the engine), No. (its sounds: KNOB 2's list), FAV, an empty card */
 static void engine_columns(void)

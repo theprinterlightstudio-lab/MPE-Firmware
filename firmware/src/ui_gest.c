@@ -197,7 +197,7 @@ static void gest_paint(int32_t oy, int32_t H)
 static void gest_full(void)
 {
     static uint32_t sig;
-    int32_t H = Y_FOOT - Y_LABEL - 2, h1 = H / 2;
+    int32_t H = foot_y() - Y_LABEL - 2, h1 = H / 2;
     uint32_t h = fnv(fnv(2166136261u + gest_cur() * 131u + song.sel * 7u, mpe_gest[song.sel % NTRK], GEST_BYTES),
                      mpe_gest_glob, GEST_BYTES) ^ (ui.hot_t ? ui.hot_col + 1u : 0u) * 2654435761u;
     if (!ui.force && h == sig)
