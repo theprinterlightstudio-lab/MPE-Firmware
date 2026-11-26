@@ -1317,6 +1317,12 @@ static int gest_test(void)
     ok &= gest_curve(0, GEST_PRESS, 32767) > 16200 && gest_curve(0, GEST_PRESS, 32767) < 16600;
     bad += check("gestures: START a dead zone, P1 P2 END the output a third, two thirds, all the way; the sound's own or "
                  "GLOBAL's", ok);
+    gest_put(mpe_gest[0], GEST_PRESS, GK_START, -10);   /* past the corner: no dead zone, the curve starts at 20 % */
+    y = gest_curve(0, GEST_PRESS, 0);
+    ok = y > 6400 && y < 6700 && gest_get(mpe_gest[0], GEST_PRESS, GK_START) == -10;
+    gest_put(mpe_gest[0], GEST_PRESS, GK_START, 0);
+    ok &= gest_curve(0, GEST_PRESS, 0) == 0;
+    bad += check("gestures: START below 0: the curve starts that high (KNOB 1 up the left edge)", ok);
 
     mpe_gest[0][GEST_FLAGS] |= 1u << GEST_SLIDE;
     gest_put(mpe_gest[0], GEST_SLIDE, GK_START, 5);      /* a 10 % zone round the centre */
