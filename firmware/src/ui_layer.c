@@ -272,6 +272,11 @@ static uint32_t layer_gesture(uint32_t now, uint32_t combo)
     if (ly_down(l)) {
         if (!(*t0 & (LY_OPEN | LY_DEAD)) &&
             (combo || now - (*t0 & ~15u) >= (uint32_t)HOLD_MS[settings_hold % 4u] * 1000u * FM1_TICKS_PER_US)) {
+            if (l == LAYER_REC && !combo) {             /* MPE fork: REC held clears the selected track (its settings: */
+                *t0 |= LY_DEAD;                         /* GLO > REC); no layer */
+                rec_clear();
+                return 0;
+            }
             *t0 |= LY_OPEN | (combo ? LY_COMBO : 0u);
             layer_opened(l);
         }
@@ -447,14 +452,6 @@ static void rec_clear(void)
         str_cpy(ui.msg2, "[SAVE] HOLD TO UNDO", sizeof ui.msg2);
     lys.loaded = 1;
     ui.force = 1;
-}
-/* REC's settings, row r (G3 A3 B3, KNOB 1..3): CLICK, COUNT-IN, CLICK LEVEL as MENU > AUDIO steps them (ui.c rp_*) */
-static const uint8_t RL_F[3] = {RP_CLICK, RP_COUNTIN, RP_LEVEL};
-static const char *const RL_LABEL[3] = {"CLICK", "COUNT", "LEVEL"};   /* (COUNT-IN: too wide for a card or a key cell) */
-static const uint8_t RL_ICON[3] = {ICON_TEMPO, ICON_TIME, ICON_LEVEL};
-static const char *rl_name(uint32_t r, uint32_t v)
-{
-    return (r == 0u ? CLICK_N : r == 1u ? COUNTIN_N : CLKLVL_N)[v % 3u];
 }
 static void rec_set(uint32_t r, uint32_t v)
 {

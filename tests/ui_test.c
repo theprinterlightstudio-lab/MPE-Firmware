@@ -2708,7 +2708,7 @@ static int test_page_cycles(void)
     for (i = 0; i < NPAGES; i++) {                       /* every page in a family its button reaches, and its LED */
         uint32_t f = PAGES[i].fam;
         ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SEQTRK;
-        ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST;   /* (1.2: GLO's only page; MPE fork: the curves) */
+        ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_RECSET;   /* (1.2: GLO's only page; MPE fork: the curves) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK");   /* HOME's: MIXER CLOCK */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
         ui_power_on(); ui.home = 0; ui.page = (uint8_t)i; page_entered();
@@ -2748,12 +2748,13 @@ static int test_page_cycles(void)
     open_family(FAM_SEQ); ok &= cur_page()->graph == GR_ROLL;
     open_family(FAM_ENV); ok &= str_eq(cur_page()->title, "ENV");
     open_family(FAM_SAVE); ok &= str_eq(cur_page()->title, "USER");
-    open_family(FAM_GLO); open_family(FAM_GLO);          /* SONG again (its only page) */
-    ok &= str_eq(cur_page()->title, "SONG");
-    go_home(); open_family(FAM_GLO); ok &= str_eq(cur_page()->title, "SONG");
+    open_family(FAM_GLO); open_family(FAM_GLO);          /* (MPE fork: then REC, GLO's second page) */
+    ok &= str_eq(cur_page()->title, "REC");
+    go_home(); open_family(FAM_GLO); ok &= str_eq(cur_page()->title, "REC");   /* (MPE fork: the GLO page shown last) */
     for (i = 0; i < 256u; i++) {                         /* any remembered index (the old GLOBAL 25, SYSTEM 27, ..) */
         go_home(); ui.fam_last[FAM_GLO] = (uint8_t)i; open_family(FAM_GLO);
-        ok &= str_eq(cur_page()->title, "SONG") && ui.fam_last[FAM_GLO] == ui.page;
+        ok &= (str_eq(cur_page()->title, "SONG") || (i < NPAGES && PAGES[i].fam == FAM_GLO && page_visible(i))) &&
+              ui.fam_last[FAM_GLO] == ui.page;            /* (MPE fork: GLO's own pages kept: REC, the curves) */
         go_home(); ui.fam_last[FAM_TRK] = (uint8_t)i; press(B_HOME);
         ok &= cur_page()->graph == GR_TRK && !ui.home;
     }
@@ -2900,8 +2901,8 @@ static int test_product_ux(void)
     ui_power_on();
     frames(320);                                       /* (taps further apart than a double tap: #83) */
     press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "SONG");
-    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "SONG") && cur_page()->fam == FAM_GLO && !ui.home;
-    go_title("CLOCK"); press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "SONG");
+    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "REC") && cur_page()->fam == FAM_GLO && !ui.home;   /* (MPE fork) */
+    go_title("CLOCK"); press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "REC");   /* (the GLO page shown last) */
     bad += check("1.2: GLO opens SONG directly, again SONG (no GLOBAL, no SYSTEM, no MIXER)", ok);
     go_home(); btn_down(B_SEQ); frames(500);
     ok = ui.layer == LAYER_SEQ && ui.home;
@@ -7185,7 +7186,7 @@ static int test_layer_lock(void)
     btn_down(B_GLO); frames(500);
     ok &= ui.layer == LAYER_GLO && !ui.lock;
     btn_up(B_GLO); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SONG");
+    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "REC");   /* (MPE fork: GLO's second page) */
     press(B_SCL);
     lay_combo(B_SCL, white(2));
     key_up(white(2)); btn_up(B_SCL); frame(); frames(400);
@@ -7233,7 +7234,8 @@ static int test_rec_layer(void)
     int bad = 0, ok = 1;
     uint32_t k, i, n;
     step_t before[NSTEP];
-    for (k = 0; k < 9u; k++) {                          /* every page (and HOME): held, the layer; let go, nothing */
+    for (k = 0; k < 9u; k++) {                          /* MPE fork: every page (and HOME): REC held clears the selected
+                                                         * track (no layer, nothing armed or started), SAVE held undoes it */
         ui_power_on();
         song.sel = 1;
         my_steps(&trk[1]);
@@ -7243,25 +7245,28 @@ static int test_rec_layer(void)
         memcpy(before, trk[1].step, sizeof before);
         n = ui.page;
         rec_down(); frames(512);
-        ok &= ui.layer == LAYER_REC && ui.ly == LAYER_REC && !ui.confirm && song.rec == 0u && !transport_req &&
-              !str_eq(ui.msg, "HOLD: CLEAR");
+        ok &= !ui.layer && !ui.confirm && song.rec == 0u && !transport_req && seq_is_empty(&trk[1]) &&
+              msg_is("SEQUENCE CLEARED");
         rec_up();
-        ok &= !ui.layer && !ui.confirm && song.rec == 0u && !transport_req && ui.page == n && (k < 8u ? !ui.home : ui.home) &&
-              !memcmp(trk[1].step, before, sizeof before);
+        ok &= !ui.layer && song.rec == 0u && !transport_req && ui.page == n && (k < 8u ? !ui.home : ui.home);
+        frames(400);
+        hold(B_SAVE);
+        ok &= !memcmp(trk[1].step, before, sizeof before);
     }
-    bad += check("REC layer: REC held on STEP AUTOMATION USER PHRASES SONG TOOLS ENV MIXER HOME opens it", ok);
-    bad += check("  no CLEAR dialog any more, nothing armed, cleared or started (#91's hold replaced)", ok);
+    bad += check("REC held on STEP AUTOMATION USER PHRASES SONG TOOLS ENV MIXER HOME: the selected track cleared, no layer", ok);
+    bad += check("  nothing armed or started; SAVE held undoes it", ok);
     ok = 1;
-    for (k = 0; k < 4u; k++) {                          /* the menu's HOLD time, as the other layers */
+    for (k = 0; k < 4u; k++) {                          /* the menu's HOLD time, as the layers */
         ui_power_on();
         settings_hold = (uint8_t)k;
+        my_steps(TSEL);
         rec_down();
-        for (i = 0; i < 40u && !ui.layer; i++)
+        for (i = 0; i < 40u && !seq_is_empty(TSEL); i++)
             frame();
-        ok &= ui.layer == LAYER_REC && i * 16u >= HOLD_MS[k] && i * 16u <= HOLD_MS[k] + 32u;
+        ok &= seq_is_empty(TSEL) && i * 16u >= HOLD_MS[k] && i * 16u <= HOLD_MS[k] + 32u;
         rec_up();
     }
-    bad += check("  it opens after MENU > HOLD (0.3 .. 0.6 s), not the old 0.7 s", ok);
+    bad += check("  it clears after MENU > HOLD (0.3 .. 0.6 s)", ok);
     ui_power_on();
     press(B_REC);
     ok = ui.home && song.rec == 1u && transport_req == 1u && !ui.layer;
@@ -7338,7 +7343,7 @@ static int test_rec_layer(void)
     ui_rec_prefs = 0;
     rp_apply();
     ok = 1;
-    rec_down(); frames(512);
+    rec_down(); frame(); turn(EN_K4, 1);               /* (MPE fork: a combo opens the layer; held, REC clears) */
     for (k = 0; k < 3u; k++) {
         static const char *const NM[3][3] = {{"CLICK REC", "CLICK ON", "CLICK OFF"},
                                              {"COUNT-IN 1 BAR", "COUNT-IN 2 BARS", "COUNT-IN OFF"},
@@ -7368,7 +7373,7 @@ static int test_rec_layer(void)
               menu_get(MI_COUNTIN) == 1u && menu_get(MI_CLKLVL) == 2u;
     }
     bad += check("  applied at once (click.c, seq.c), saved when the layer closes, kept with the settings", ok);
-    rec_down(); frames(512);
+    rec_down(); frame();
     turn(EN_K1, 1);                                     /* CLICK REC -> ON */
     turn(EN_K2, -1);                                    /* COUNT-IN 1 BAR -> OFF */
     turn(EN_K3, -5);                                    /* LEVEL HIGH -> LOW (stops at the end) */
@@ -7383,7 +7388,7 @@ static int test_rec_layer(void)
     song.sel = 1;
     my_steps(&trk[1]);
     memcpy(before, trk[1].step, sizeof before);
-    rec_down(); frames(512);
+    rec_down(); frame();
     key_down(white(1)); frame(); key_up(white(1)); frame();
     key_down(white(0)); frame(); key_up(white(0)); frame();
     ok = seq_is_empty(&trk[1]) && click_mode == 1u;
@@ -7397,7 +7402,7 @@ static int test_rec_layer(void)
     ui_power_on();
     ui_rec_prefs = 0; rp_apply();
     my_steps(TSEL);
-    rec_down(); frames(512);
+    rec_down(); frame(); turn(EN_K4, 1);               /* (MPE fork: a combo opens the layer) */
     {
         uint32_t a = leds_at(0), b = leds_at(250), w0 = 1u << white(0), w1 = 1u << white(1), w2 = 1u << white(2),
                  w3 = 1u << white(3);
@@ -8389,6 +8394,18 @@ static int test_gest(void)
         frames(600); press(B_SEQ);
         ok &= cur_page()->graph == GR_ROLL && song.seq_mode;
         bad += check("SEQ > TRACKS: SEQ opens it first, KNOB 1..4 the selected track's LEVEL PAN REV MUTE, a tap on: STEP", ok);
+    }
+    {   /* MPE fork, GLO > REC: KNOB 1..3 CLICK COUNT-IN LEVEL, KNOB 4 CLEAR then OCT+ (SAVE held undoes it) */
+        ui_power_on();
+        ui_rec_prefs = 0; rp_apply();
+        my_steps(TSEL);
+        ui.home = 0; ui.page = (uint8_t)gest_page_at("REC"); page_entered(); ui.force = 1; frame();
+        turn(EN_K1, 1); turn(EN_K2, 1);
+        ok = cur_page()->graph == GR_RECSET && rp_get(RP_CLICK) == 1u && rp_get(RP_COUNTIN) == 1u;
+        turn(EN_K4, 1); press(B_OCTUP); frame();
+        ok &= seq_is_empty(TSEL);
+        ui_rec_prefs = 0; rp_apply();
+        bad += check("GLO > REC: KNOB 1..3 CLICK COUNT-IN LEVEL, KNOB 4 + OCT+ CLEAR", ok);
     }
     return bad;
 }

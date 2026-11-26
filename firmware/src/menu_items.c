@@ -358,3 +358,13 @@ static uint32_t menu_step(uint32_t row, int32_t s)
         return v ? v - 1u : row == MI_COLOR ? n - 1u : 0u;
     return v;
 }
+
+/* (MPE fork: here, for GLO > REC too: ui_draw.c, ui_input.c) REC's settings, row r (G3 A3 B3, KNOB 1..3): CLICK, COUNT-IN, CLICK LEVEL as MENU > AUDIO steps them (ui.c rp_*) */
+static const uint8_t RL_F[3] = {RP_CLICK, RP_COUNTIN, RP_LEVEL};
+static const char *const RL_LABEL[3] = {"CLICK", "COUNT", "LEVEL"};   /* (COUNT-IN: too wide for a card or a key cell) */
+static const char *rl_name(uint32_t r, uint32_t v)
+{
+    return (r == 0u ? CLICK_N : r == 1u ? COUNTIN_N : CLKLVL_N)[v % 3u];
+}
+static void rec_set(uint32_t r, uint32_t v);            /* (ui_layer.c) */
+static void rec_clear(void);

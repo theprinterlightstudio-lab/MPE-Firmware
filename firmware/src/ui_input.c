@@ -1045,6 +1045,13 @@ static void edit_param(uint32_t slot, int32_t steps)
         fop_knob(slot, steps);
         return;
     }
+    if (pg->graph == GR_RECSET) {                        /* MPE fork, GLO > REC: CLICK COUNT-IN LEVEL (ui_layer.c) */
+        if (slot < 3u) {
+            rec_set(slot, (uint32_t)clamp((int32_t)rp_get(RL_F[slot]) + (steps > 0 ? 1 : -1), 0, 2));
+            settings_later();
+        }
+        return;
+    }
     if (gest_page(pg->graph)) {                          /* MPE fork: the gesture curves (ui_gest.c) */
         gest_knob(slot, steps);
         return;
@@ -1083,6 +1090,10 @@ static void act_do(void)
         }
         confirm_open(c == 0u ? CF_CLEAR_SEQ : c == 1u ? (ui.tl_clean ? CF_CLEAN_SOUND : CF_INIT_SOUND) :
                      c == 2u ? CF_DEL_ROW : CF_CLEAR_SONG, c == 2u ? ui.song_row : song.sel);
+        return;
+    }
+    if (cur_page()->graph == GR_RECSET) {               /* MPE fork, GLO > REC: CLEAR (one undo: SAVE held) */
+        rec_clear();
         return;
     }
     if (cur_page()->graph == GR_SONG) {

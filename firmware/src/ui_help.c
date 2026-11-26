@@ -45,6 +45,7 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"SONG", "[K1]SECTION[KEYS]A-D[PLAY]SONG"},
     {"USER", "[K1]SLOT[OCT+]SAVE[SAVE]PRESETS"},
     {"PRESETS", "[K2]ENGINE[K3]FAV[K4]LIST"},
+    {"REC", "[K1]CLICK[K2]COUNT-IN[K4]CLEAR"},           /* (MPE fork: GLO > REC) */
     {"STRIKE", H_GEST},                                /* MPE fork: the gesture curves (ui_gest.c) */
     {"GLIDE", H_GEST},
     {"SLIDE", H_GEST},

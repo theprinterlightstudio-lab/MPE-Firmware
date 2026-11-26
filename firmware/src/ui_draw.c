@@ -1221,6 +1221,14 @@ static void draw_columns(void)
         }
         return;
     }
+    if (cur_page()->graph == GR_RECSET) {               /* MPE fork, GLO > REC: CLICK COUNT LEVEL, CLEAR */
+        for (c = 0; c < 3u; c++) {
+            uint32_t v = rp_get(RL_F[c]);
+            draw_column(c, RL_LABEL[c], rl_name(c, v), "", c < 2u && !v ? T_DIM : VAL(c), (int32_t)v * 500, RL_ICON[c]);
+        }
+        draw_act_column(3, "CLEAR", act_ready() || act_col() != 4u ? VAL(3u) : T_DIM, ICON_CLEAR);
+        return;
+    }
     if (gest_page(cur_page()->graph)) {                  /* MPE fork: START MIDDLE END SHAPE (ui_gest.c) */
         for (c = 0; c < 4u; c++) {
             const char *lb, *u;

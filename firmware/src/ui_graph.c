@@ -10,6 +10,7 @@
 #define PANEL_X0 10                                  /* the graphs' inner area: x 10..230 */
 #define PANEL_W 220
 #define GOY 11                                       /* graphs drawn on a 100 px scale sit at y 11..111 */
+static const uint8_t RL_ICON[3] = {ICON_TEMPO, ICON_TIME, ICON_LEVEL};   /* (MPE fork: REC's settings' icons, menu_items.c RL_F) */
 /* the height ADSR and LFO are drawn on: 100 px, or (MENU > LARGE's strip: draw_graph) the strip's ~ 56 */
 static int32_t graph_ht = 100;
 #include "ui_fm6op.c"                                /* EDIT > OPERATOR, OP ENV, OPERATOR 2: FM6's operators (their charts below) */
@@ -2353,6 +2354,10 @@ static void draw_graph(void)
             break;
         case GR_GEST:
             graph_gest(c);
+            break;
+        case GR_RECSET:                              /* MPE fork, GLO > REC */
+            cv_oy = 0;
+            panel_note("METRONOME AND COUNT-IN", "[REC] HOLD: CLEAR TRACK", 0);
             break;
         default:
             if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_WHEEL) graph_wheel(t, c);
