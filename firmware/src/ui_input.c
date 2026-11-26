@@ -1537,6 +1537,23 @@ static void ui_input(void)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
     settings_later_poll();                              /* (#197: LIST / FAV written once the view is left or idle) */
     follow_poll();
+    {   /* MPE fork: PLAY on an external CLOCK (HOME > CLOCK, CLK USB / TRS) that sends no clock: step 1, then it stops
+         * waiting. Said once a play */
+        static uint8_t said, was;
+        static uint32_t t0;
+        if (song.playing && !was) {                     /* (a start: from now) */
+            t0 = fm1_ms | 1u;
+            said = 0;
+        }
+        was = song.playing;
+        if (!song.g[G_CLOCK] || midi_clock.have_pulse)
+            t0 = 0;
+        else if (t0 && !said && fm1_ms - t0 > 400u) {   /* (the sequencer has stopped waiting by then) */
+            said = 1;
+            ui_message(song.g[G_CLOCK] == 1 ? "NO USB CLOCK: CLK INT?" : "NO TRS CLOCK: CLK INT?");
+            str_cpy(ui.msg2, "HOME > HOME: CLOCK", sizeof ui.msg2);
+        }
+    }
     if (perf_end) {                                     /* MPE fork, PERF: the take is in, it loops */
         perf_end = 0;
         ui_message("TAKE DONE: LOOPING");
