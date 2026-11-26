@@ -11,6 +11,7 @@ sound for each that is built from oscillators (with --all: the sample-based ones
   filter 1    -> CUT RES, TYPE (LP / BP / HP), KTR; envelope 2 on the cutoff -> the filter envelope's depth
   amp env     -> ATK DEC SUS REL; LFO 1 -> RATE WAVE and its depth on the pitch / cutoff
   FX          -> REV (wet), DLY, CHO, DST; voice -> MONO when it is
+  curves      -> the sound's own STRIKE GLIDE PRESS LIFT curves (Equator's STRIKE0 BEND0 PRESS0 LIFT0), as "gest"
   gestures    -> the 4 modulation slots: the strongest of Press / Slide / Lift / Strike on cutoff, level, pitch
                  (PRES, SLIDE, LIFT, VEL -> CUT, AMP, VIB, PITCH), as Equator's mod matrix has them
 
@@ -139,7 +140,54 @@ def convert(path, keys, pe0):
     score = 100 - (12 if len(oscs) > 2 else 0) - (30 if sampler else 0) - (10 if f(p, "Filter 2Enabled") >= 0.5 else 0)
     score -= 5 * len(envs) + min(25, 2 * max(0, len(g_targets) - carried_g))
     score = max(5, score)
-    return v, {"name": path.stem, "samples": sampler, "oscs": len(oscs), "gestures": carried_g, "score": score}
+    gest, ncurves = curves(s)
+    return v, {"name": path.stem, "samples": sampler, "oscs": len(oscs), "gestures": carried_g, "score": score,
+               "gest": gest, "curves": ncurves}
+
+
+# Equator's response curves (STRIKE0 PRESS0 LIFT0 BEND0: points X Y, each segment bent by its Coefficient) -> the sound's
+# own 4-point curves (core.h: START, the output at a third, two thirds and the whole of the travel after it), 24 bytes:
+# [4g + k] the value + bias (START + 51, the others + 1), [20] bit g: gesture g has its own curve. A straight curve stays
+# GLOBAL. Gestures: STRIKE 0, GLIDE 1, SLIDE 2, PRESS 3, LIFT 4
+CURVE_TAGS = {"STRIKE0": 0, "BEND0": 1, "PRESS0": 3, "LIFT0": 4}
+
+
+def curve_eval(pts, x):
+    for (x0, y0, c), (x1, y1, _) in zip(pts, pts[1:]):
+        if x <= x1 or (x1, y1) == pts[-1][:2]:
+            t = 0.0 if x1 <= x0 else max(0.0, min(1.0, (x - x0) / (x1 - x0)))
+            g = t ** (1 + 3 * c) if c >= 0 else 1 - (1 - t) ** (1 - 3 * c)
+            return y0 + (y1 - y0) * g
+    return pts[-1][1]
+
+
+def curves(s):
+    b, n = [0] * 24, 0
+    for tag, g in CURVE_TAGS.items():
+        m = re.search(rf"<{tag}>(.*?)</{tag}>", s, re.S)
+        if not m:
+            continue
+        pts = []
+        for pm in re.finditer(r'<Point\s+X="([^"]+)"\s+Y="([^"]+)"(?:\s+Coefficient="([^"]+)")?', m.group(1)):
+            pts.append((float(pm.group(1)), float(pm.group(2)), float(pm.group(3) or 0)))
+        if len(pts) < 2:
+            continue
+        start = 0.0
+        for (x0, y0, _), (x1, y1, _) in zip(pts, pts[1:]):
+            if y0 <= 0.001 and y1 <= 0.001:
+                start = x1                                   # (still at the bottom: the dead zone goes on)
+            else:
+                break
+        start = min(start, 0.94)
+        out = [curve_eval(pts, start + (1 - start) * k / 3) for k in (1, 2, 3)]
+        st, p1, p2, end = round(start * 50), round(out[0] * 50), round(out[1] * 50), round(out[2] * 50)
+        if st == 0 and abs(p1 - 17) <= 1 and abs(p2 - 33) <= 1 and end == 50:
+            continue                                         # (straight: GLOBAL)
+        b[4 * g:4 * g + 4] = [max(0, min(47, st)) + 51, max(0, min(50, p1)) + 1, max(0, min(50, p2)) + 1,
+                              max(0, min(50, end)) + 1]
+        b[20] |= 1 << g
+        n += 1
+    return (b if n else None), n
 
 
 def keys_from(desc):
@@ -184,17 +232,20 @@ def main():
             name = base if count["#" + base] == 1 else f"{base[:14]} {count['#' + base]}"
         info["as"] = name
         rows.append(info)
-        patches.append({"name": name, "engine": 0, "engineName": engines[0], "params": [v[k] for k in keys],
-                        "pattern": None, "tags": ["equator", path.stem], "created": now, "modified": now})
+        pt = {"name": name, "engine": 0, "engineName": engines[0], "params": [v[k] for k in keys],
+              "pattern": None, "tags": ["equator", path.stem], "created": now, "modified": now}
+        if info.get("gest"):
+            pt["gest"] = info["gest"]                   # (its own curves: the editor sends them with it, ARBI MPE 1)
+        patches.append(pt)
     lib = {"format": "felucca-library", "version": 1, "kind": "library", "firmware": "ARBI MPE 1",
            "pCount": len(keys), "pE0": pe0, "paramLabels": keys, "engines": engines, "exported": now, "patches": patches}
     pathlib.Path(a.out).write_text(json.dumps(lib, indent=1))
     if a.report:
         lines = ["# Equator -> ARBI MPE 1", "", f"{len(patches)} sounds made, {len(rows) - len(patches)} skipped.", "",
-                 "| ARBI sound | from (your Equator preset) | oscillators | gestures carried | closeness |",
-                 "|---|---|---|---|---|"]
+                 "| ARBI sound | from (your Equator preset) | oscillators | gestures carried | own curves | closeness |",
+                 "|---|---|---|---|---|---|"]
         for r in sorted((r for r in rows if "as" in r), key=lambda r: -r["score"]):
-            lines.append(f"| {r['as']} | {r['name']} | {r['oscs']} | {r['gestures']} | {r['score']} % |")
+            lines.append(f"| {r['as']} | {r['name']} | {r['oscs']} | {r['gestures']} | {r['curves']} | {r['score']} % |")
         lines += ["", "Skipped:", ""] + [f"- {r['name']}: {r['skipped']}" for r in rows if "skipped" in r]
         pathlib.Path(a.report).write_text("\n".join(lines) + "\n")
     print(f"equator_to_arbi: {len(patches)} sounds -> {a.out}; skipped {len(rows) - len(patches)}")

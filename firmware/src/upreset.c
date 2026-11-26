@@ -242,6 +242,11 @@ static int up_parse(const uint8_t *a, uint32_t na, up_rec_t *r, uint32_t *slot)
         ;
     k = 3u + n;                                  /* after the name's 0 */
     end = k + 2u * P_COUNT + 32u;
+#ifdef GEST_BYTES
+    uint32_t gc = na == end + 1u + GEST_BYTES && a[end] == 'G';   /* MPE fork: the sound's curves after its pattern */
+    if (gc)
+        na = end;
+#endif
     if (a[0] >= UP_SLOTS || a[1] >= NENGINES || 2u + n >= na || !up_name_ok(a + 2, n) ||
         (na != end && ((na != end + 17u && na != end + 18u) || a[end] > 1u)) || (na == end + 18u && a[end + 17u] >= CAT_N))
         return 1;
@@ -280,6 +285,13 @@ static int up_parse(const uint8_t *a, uint32_t na, up_rec_t *r, uint32_t *slot)
     if (na == end + 18u)
         up_set_cat(r, a[end + 17u]);
     up_migrate(r);                               /* (an editor of before the DRUM engine) */
+#ifdef GEST_BYTES
+    if (gc) {                                    /* (each byte as the curves may hold it: core.h gest_byte_fit) */
+        for (i = 0; i < GEST_BYTES; i++)
+            r->packed[UP_GEST_AT + i] = gest_byte_fit(i, a[end + 1u + i]);
+        r->packed[UP_GEST_AT + GEST_FLAGS] &= 0x3Fu;
+    }
+#endif
     *target = *r;
     return 0;
 }

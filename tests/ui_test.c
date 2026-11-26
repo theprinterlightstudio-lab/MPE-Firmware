@@ -8490,6 +8490,22 @@ static int test_gest(void)
             memset(gest_tab, 0, sizeof gest_tab);
             memset(gest_rt, 0, sizeof gest_rt);
             bad += check("MPE: EDIT > GESTURES: TO, AMOUNT, SOURCE; SAVE keeps them with the sound, another starts on DEFAULT", ok);
+            {   /* UP_PUT with the sound's curves after its pattern ('G' + 24 bytes, the editor's): kept in the record */
+                static uint8_t a[3 + 3 + 2 * P_COUNT + 32 + 1 + GEST_BYTES];
+                static up_rec_t r;
+                uint32_t n = 0, i, slot = 0;
+                a[n++] = 5; a[n++] = 0; a[n++] = 'C'; a[n++] = 'V'; a[n++] = 0;
+                for (i = 0; i < P_COUNT; i++) { a[n++] = 0; a[n++] = 64; }   /* (8192: each value 0) */
+                for (i = 0; i < 32u; i++) a[n++] = 0;
+                a[n++] = 'G';
+                for (i = 0; i < GEST_BYTES; i++) a[n++] = 0;
+                a[n - GEST_BYTES + 12] = 61; a[n - GEST_BYTES + 13] = 30; a[n - GEST_BYTES + 14] = 45; a[n - GEST_BYTES + 15] = 51;
+                a[n - GEST_BYTES + GEST_FLAGS] = 1u << GEST_PRESS;
+                ok = !up_parse(a, n, &r, &slot) && slot == 5u && r.packed[UP_GEST_AT + 12] == 61u &&
+                     r.packed[UP_GEST_AT + 15] == 51u && r.packed[UP_GEST_AT + GEST_FLAGS] == (1u << GEST_PRESS);
+                ok &= up_parse(a, n - 1u, &r, &slot) == 1;      /* (one byte short: refused) */
+                bad += check("MPE: UP_PUT carries the sound's gesture curves (the editor's 'G' tail)", ok);
+            }
         }
         g64.len = 1;
         g64.pitch = 60;
