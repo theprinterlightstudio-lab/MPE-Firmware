@@ -2359,7 +2359,8 @@ static void draw_graph(void)
         case GR_RECSET:                              /* MPE fork, GLO > REC */
             cv_oy = 0;
             panel_note(rec_mode == RM_REPLACE ? "REC REPLACES THE STEPS IT PASSES" : rec_mode == RM_CC ?
-                       "REC: KNOBS, CCS, GESTURES ONLY" : "REC ADDS TO THE STEPS", "[REC] HOLD: CLEAR TRACK", 0);
+                       "REC: KNOBS, CCS, GESTURES ONLY" : "REC ADDS TO THE STEPS",
+                       "CLICK, COUNT-IN: ONLY WHEN ARMED", 0);
             break;
         default:
             if (pg->scope == SC_ENGINE && ENGINES[t->eng_req % NENGINES] == &ENG_WHEEL) graph_wheel(t, c);

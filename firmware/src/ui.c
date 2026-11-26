@@ -409,7 +409,10 @@ static uint32_t large_kind(void)
 static uint32_t card_h(void) { return large_kind() == LK_TALL ? LG_CARD_H : CARD_H; }
 static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH; }
 static uint32_t graph_h(void) { return large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH; }
-static int32_t foot_y(void) { return large_kind() == LK_TALL ? LG_Y_FOOT : Y_FOOT; }
+static int32_t foot_y(void)                         /* (MPE fork, SEQ > GRID: the small one, the grid bigger) */
+{
+    return large_kind() == LK_TALL && (ui.home || cur_page()->graph != GR_GRID64) ? LG_Y_FOOT : Y_FOOT;
+}
 static int large_face_has(const char *s)                /* every glyph of s in the sparse L face */
 {
     for (; *s; s++)

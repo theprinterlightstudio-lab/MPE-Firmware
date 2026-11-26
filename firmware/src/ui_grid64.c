@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* MPE fork: SEQ > GRID, the selected track's 64 steps as squares (4 rows of 16) over the whole page, the knobs' titles
- * only in a thin row on top, and the note it writes at the bottom:
+/* MPE fork: SEQ > GRID, the selected track's 64 steps as a line grid (4 rows of 16, the downbeats shaded) over the whole
+ * page, a thin tab on top with the knobs (the footer the small one, ui.c foot_y):
  *   KNOB 1 CURSOR  the step
  *   KNOB 2 PITCH   the note it writes (heard as it turns: seq.c seq_audition, aud_note)
  *   KNOB 3 VEL     its velocity
@@ -71,62 +71,62 @@ static void grid64_keys(uint32_t pressed)
         }
 }
 
+/* the page: a thin tab on top (each knob's title and value, S), then the 64 steps as a line grid filling the rest: 4 rows
+ * of 16 cells, a 1 px line between cells, 3 px between beats; each beat's first cell (the downbeat) a lighter shade of
+ * the same background; a note THEME (accented: the accent), its held part (TIE) THEME half-way to the background; past LEN
+ * near the background; the cursor a 2 px accent frame inside its cell; the step playing a TEXT bar along its foot */
 static void grid64_paint(int32_t oy, int32_t H)
 {
-    static const char *const TI[4] = {"CURSOR", "PITCH", "VEL", "LEN"};
     const track_t *t = TSEL;
     const step_t *s = seq_steps(t);
     uint32_t len = (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP), i, c, hot = ui.hot_t ? ui.hot_col + 1u : 0u, tie_of = 0;
-    int32_t gy0 = 22, pitch = (H - 22 - 26) / 4, sq = pitch - 6 < 12 ? pitch - 6 : 12, x, y;
-    char b[40], nb[8];
+    int32_t gy0 = 16, rh = (H - gy0 - 2) / 4, x, y, w;
+    char b[4][16], nb[8];
+    uint16_t off = T_RAISE, down = ux_mix(T_RAISE, T_MID, 30), past = ux_mix(T_SURF, T_RAISE, 35);
+    uint16_t tie = ux_mix(T_THEME, T_SURF, 45);
     cv_oy = oy;
-    cv_rrect(3, 0, 234, H, 6, T_SURF, T_BG);
-    for (c = 0; c < 4u; c++) {                       /* the knobs' titles */
-        GFX_HOOK_ALIGN(3 + 58 * (int32_t)c, 0, 3 + 58 * (int32_t)c + 58, 0, AL_H, "grid knob title centred");
-        cv_text_in(3 + 58 * (int32_t)c, 5, 58, &AF_S, TI[c], hot == c + 1u ? T_ACCENT : T_MID, T_SURF);
+    cv_rect(0, 0, 240, H, T_BG);
+    g64_note_name(nb, g64.pitch);                    /* the tab: each knob, title and value */
+    str_cpy(b[0], "STEP ", 16);
+    fmt_int(b[0] + 5, (int32_t)ui.cursor + 1);
+    str_cpy(b[1], "PITCH ", 16);
+    str_cpy(b[1] + 6, nb, 10);
+    str_cpy(b[2], "VEL ", 16);
+    fmt_int(b[2] + 4, g64.vel);
+    str_cpy(b[3], "LEN ", 16);
+    fmt_int(b[3] + 4, g64.len);
+    for (c = 0; c < 4u; c++) {
+        GFX_HOOK_ALIGN(60 * (int32_t)c, 0, 60 * (int32_t)c + 60, 0, AL_H, "grid tab centred");
+        cv_text_in(60 * (int32_t)c, 2, 60, &AF_S, b[c], hot == c + 1u ? T_ACCENT : T_MID, T_BG);
     }
-    if (sq < 6)
-        sq = 6;
     for (i = 0; i < 64u; i++) {
         const step_t *st = &s[i];
-        uint16_t col;
-        x = 10 + (int32_t)(i % 16u) * 14 + (int32_t)(i % 16u / 4u) * 0;
-        y = gy0 + (int32_t)(i / 16u) * pitch + (pitch - sq) / 2;
-        if (i >= len) {                               /* past LEN: a faint square (the 64 always there) */
-            cv_rrect(x, y, 12, sq, 2, T_RAISE, T_SURF);
-            cv_rrect(x + 1, y + 1, 10, sq - 2, 2, T_SURF, T_RAISE);
-            continue;
-        }
-        if (step_on(st)) {
+        uint32_t col16 = i % 16u;
+        uint16_t f;
+        x = 4 + (int32_t)col16 * 14 + (int32_t)(col16 / 4u) * 2;
+        y = gy0 + (int32_t)(i / 16u) * rh;
+        w = 13;
+        if (i >= len)
+            f = past;
+        else if (step_on(st)) {
             tie_of = 1;
-            col = (st->flags & SF_ACCENT) ? T_ACCENT : T_THEME;
-            cv_rrect(x, y, 12, sq, 2, col, T_SURF);
-        } else if (st->time == ST_TIE && tie_of) {
-            cv_rrect(x, y, 12, sq, 2, T_MID, T_SURF);
-        } else {
+            f = (st->flags & SF_ACCENT) ? T_ACCENT : T_THEME;
+        } else if (st->time == ST_TIE && tie_of)
+            f = tie;
+        else {
             tie_of = 0;
-            cv_rrect(x, y, 12, sq, 2, T_RAISE, T_SURF);
-            cv_rrect(x + 2, y + 2, 8, sq - 4, 1, T_SURF, T_RAISE);
+            f = col16 % 4u == 0u ? down : off;
         }
-        if (song.playing && t->seq_idx == i)
-            cv_rect(x, y + sq + 1, 12, 2, T_TEXT);
-        if (i == ui.cursor) {                         /* the cursor: a ring round the square */
-            cv_rect(x - 1, y - 2, 14, 1, T_ACCENT);
-            cv_rect(x - 1, y + sq + 1, 14, 1, T_ACCENT);
-            cv_rect(x - 2, y - 1, 1, sq + 2, T_ACCENT);
-            cv_rect(x + 12, y - 1, 1, sq + 2, T_ACCENT);
+        cv_rect(x, y, w, rh - 1, f);
+        if (i < len && song.playing && t->seq_idx == i)
+            cv_rect(x, y + rh - 5, w, 3, T_TEXT);
+        if (i == ui.cursor) {                         /* the cursor: a 2 px frame inside the cell */
+            cv_rect(x, y, w, 2, T_ACCENT);
+            cv_rect(x, y + rh - 3, w, 2, T_ACCENT);
+            cv_rect(x, y, 2, rh - 1, T_ACCENT);
+            cv_rect(x + w - 2, y, 2, rh - 1, T_ACCENT);
         }
     }
-    g64_note_name(nb, g64.pitch);                        /* what it writes */
-    str_cpy(b, nb, sizeof b);
-    str_cpy(b + str_len(b), "  VEL ", sizeof b - str_len(b));
-    fmt_int(b + str_len(b), g64.vel);
-    str_cpy(b + str_len(b), "  LEN ", sizeof b - str_len(b));
-    fmt_int(b + str_len(b), g64.len);
-    str_cpy(b + str_len(b), "  STEP ", sizeof b - str_len(b));
-    fmt_int(b + str_len(b), (int32_t)ui.cursor + 1);
-    GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "grid line centred");
-    cv_text_in(0, H - 20, 240, &AF_M, b, T_TEXT, T_SURF);
     cv_oy = 0;
 }
 static void grid64_full(void)

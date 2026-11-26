@@ -19,6 +19,7 @@ static const uint8_t GS_VAL[GS_N][GK_N] = {   /* START P1 P2 END, 2 % steps */
     {0, 17, 33, 50}, {0, 27, 42, 50}, {0, 7, 20, 50}, {0, 8, 42, 50}, {10, 17, 33, 50}, {15, 4, 14, 50},
     {0, 12, 23, 35}, {0, 17, 33, 50}};
 static uint8_t gest_dirty;                           /* GLOBAL changed, not saved yet */
+static uint8_t gest_all;                             /* SELECT on ALL SOUNDS: KNOB 1..4 edit GLOBAL (not kept) */
 static uint32_t gest_dirty_ms;
 static void settings_save(void);
 
@@ -33,7 +34,21 @@ static uint32_t gest_cur(void)                       /* the page's gesture */
 }
 static uint32_t gest_shapes(uint32_t g) { return g == GEST_SLIDE ? GS_N : GS_V; }
 /* the bytes the page shows and KNOB 1..4 edit: the sound's own curve, else GLOBAL's */
-static uint8_t *gest_edit_buf(uint32_t g) { return gest_own(song.sel % NTRK, g) ? mpe_gest[song.sel % NTRK] : mpe_gest_glob; }
+static uint8_t *gest_edit_buf(uint32_t g)
+{
+    uint32_t tr = song.sel % NTRK, k;
+    if (gest_all)
+        return mpe_gest_glob;
+    if (!gest_own(tr, g)) {                          /* the sound's own from the first turn: GLOBAL's curve copied */
+        for (k = 0; k < GK_N; k++)
+            gest_put(mpe_gest[tr], g, k, gest_get(mpe_gest_glob, g, k));
+        if (g == GEST_SLIDE)
+            mpe_gest[tr][GEST_FLAGS] = (uint8_t)((mpe_gest[tr][GEST_FLAGS] & ~GEST_V) | (mpe_gest_glob[GEST_FLAGS] & GEST_V));
+        mpe_gest[tr][GEST_FLAGS] |= (uint8_t)(1u << g);
+    }
+    return mpe_gest[tr];
+}
+static const uint8_t *gest_show_buf(uint32_t g) { return gest_all || !gest_own(song.sel % NTRK, g) ? mpe_gest_glob : mpe_gest[song.sel % NTRK]; }
 /* the shape the sound's own curve is (GS_*), GS_N: none of them (CUSTOM) */
 static uint32_t gest_shape_of(uint32_t g)
 {
@@ -53,7 +68,7 @@ static int gest_card(uint32_t slot, const char **label, char *val, const char **
 {
     static const char *const LB[4] = {"START", "P1", "P2", "END"};
     uint32_t g = gest_cur();
-    int32_t v = gest_get(gest_edit_buf(g), g, slot & 3u);
+    int32_t v = gest_get(gest_show_buf(g), g, slot & 3u);
     *label = LB[slot & 3u];
     *unit = "";
     fmt_int(val, v * 2);
@@ -67,14 +82,15 @@ static void gest_knob(uint32_t slot, int32_t steps)
     uint32_t g = gest_cur(), tr = song.sel % NTRK;
     if (!steps)
         return;
-    if (slot == 4u) {                                /* SHAPE: GLOBAL, then the shapes */
+    if (slot == 4u) {                                /* SELECT: ALL SOUNDS (GLOBAL edited), GLOBAL, the shapes */
         uint32_t s = gest_shape_of(g);
-        int32_t cur = !gest_own(tr, g) ? 0 : s < GS_N ? (int32_t)s + 1 : 1;
-        int32_t n = clamp(cur + (steps > 0 ? 1 : -1), 0, (int32_t)gest_shapes(g));
+        int32_t cur = gest_all ? -1 : !gest_own(tr, g) ? 0 : s < GS_N ? (int32_t)s + 1 : 1;
+        int32_t n = clamp(cur + (steps > 0 ? 1 : -1), -1, (int32_t)gest_shapes(g));
         uint32_t k;
         if (n == cur && s < GS_N)
             return;
-        if (!n) {
+        gest_all = (uint8_t)(n < 0);
+        if (n <= 0) {
             mpe_gest[tr][GEST_FLAGS] &= (uint8_t)~(1u << g);
             return;
         }
@@ -135,6 +151,8 @@ static void gest_save(void)
 /* GLOBAL edited: saved with the settings once it rests 2 s, or the page is left */
 static void gest_poll(void)
 {
+    if (gest_all && (ui.home || !gest_page(cur_page()->graph)))
+        gest_all = 0;                                /* (ALL SOUNDS: only while on the page) */
     if (gest_dirty && (!gest_page(cur_page()->graph) || ui.home || (uint32_t)(fm1_ms - gest_dirty_ms) > 2000u)) {
         gest_dirty = 0;
         settings_save();
@@ -146,7 +164,7 @@ static void gest_poll(void)
 static void gest_curve_draw(uint16_t c, int32_t top, int32_t bot, int32_t thick, int32_t d)
 {
     uint32_t g = gest_cur(), tr = song.sel % NTRK, bi = g == GEST_GLIDE || g == GEST_SLIDE, i;
-    const uint8_t *b = gest_src(tr, g);
+    const uint8_t *b = gest_show_buf(g);
     int32_t x0 = 20, x1 = 220, px = 0, py = 0;
     int32_t v = bi && (b[GEST_FLAGS] & GEST_V) && g == GEST_SLIDE, mid = bi && !v ? (top + bot) / 2 : bot;
     int32_t s = gest_get(b, g, GK_START);
@@ -183,21 +201,26 @@ static void gest_paint(int32_t oy, int32_t H)
     char b[32];
     cv_oy = oy;
     cv_rrect(3, 0, 234, H, 6, T_SURF, T_BG);
-    if (!gest_own(tr, g))
-        str_cpy(b, "GLOBAL: ALL SOUNDS", sizeof b);
+    GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "curve name centred");
+    cv_text_in(0, 4, 240, large_face_has(GEST_NAME[g]) ? &AF_L : &AF_M, GEST_NAME[g], T_TEXT, T_SURF);   /* the gesture, big */
+    if (gest_all)
+        str_cpy(b, "EDITING: ALL SOUNDS", sizeof b);
+    else if (!gest_own(tr, g))
+        str_cpy(b, "THIS SOUND USES GLOBAL", sizeof b);
     else {
         str_cpy(b, "THIS SOUND: ", sizeof b);
         str_cpy(b + str_len(b), s < GS_N ? GS_NAME[s] : "CUSTOM", sizeof b - str_len(b));
     }
-    cv_text_on(12, 6, &AF_S, b, T_MID, T_SURF);
-    gest_curve_draw(T_THEME, 26, H - 14, 4, 11);
+    GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "curve whose centred");
+    cv_text_in(0, 34, 240, &AF_S, b, gest_all ? T_ACCENT : T_MID, T_SURF);
+    gest_curve_draw(T_THEME, 52, H - 12, 4, 11);
     cv_oy = 0;
 }
 static void gest_full(void)
 {
     static uint32_t sig;
     int32_t H = foot_y() - Y_LABEL - 2, h1 = H / 2;
-    uint32_t h = fnv(fnv(2166136261u + gest_cur() * 131u + song.sel * 7u, mpe_gest[song.sel % NTRK], GEST_BYTES),
+    uint32_t h = fnv(fnv(2166136261u + gest_cur() * 131u + song.sel * 7u + gest_all * 977u, mpe_gest[song.sel % NTRK], GEST_BYTES),
                      mpe_gest_glob, GEST_BYTES) ^ (ui.hot_t ? ui.hot_col + 1u : 0u) * 2654435761u;
     if (!ui.force && h == sig)
         return;

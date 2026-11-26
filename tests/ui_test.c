@@ -8285,16 +8285,26 @@ static int test_gest(void)
     song.sel = 0;
     ui.home = 0; ui.page = (uint8_t)gest_page_at("PRESS"); page_entered(); ui.force = 1; frame();
     ok = gest_cur() == GEST_PRESS && !gest_own(0, GEST_PRESS);
-    turn(EN_K1, 5);                                     /* SELECT on GLOBAL: KNOB 1 edits GLOBAL's START */
+    turn(EN_K1, 5);                                     /* on GLOBAL: KNOB 1 makes it the sound's own (GLOBAL's copied) */
+    ok &= gest_own(0, GEST_PRESS) && gest_get(mpe_gest[0], GEST_PRESS, GK_START) > 0
+          && !gest_get(mpe_gest_glob, GEST_PRESS, GK_START) && !gest_dirty;
+    turn(EN_SELECT, -1);                                /* back to GLOBAL, then ALL SOUNDS: KNOB 1 edits GLOBAL */
+    ok &= !gest_own(0, GEST_PRESS) && !gest_all;
+    turn(EN_SELECT, -1);
+    ok &= gest_all;
+    ui.force = 1; frame();                              /* (drawn: EDITING: ALL SOUNDS) */
+    turn(EN_K1, 5);
     ok &= gest_get(mpe_gest_glob, GEST_PRESS, GK_START) > 0 && !gest_own(0, GEST_PRESS) && gest_dirty;
-    turn(EN_SELECT, 1);                                 /* the sound's own: LINEAR, then SOFT */
+    turn(EN_SELECT, 1);                                 /* GLOBAL, then the sound's own: LINEAR, then SOFT */
+    ok &= !gest_all && !gest_own(0, GEST_PRESS);
+    turn(EN_SELECT, 1);
     ok &= gest_own(0, GEST_PRESS) && gest_shape_of(GEST_PRESS) == GS_LINEAR;
     turn(EN_SELECT, 1);
     ok &= gest_shape_of(GEST_PRESS) == GS_SOFT && gest_get(mpe_gest[0], GEST_PRESS, GK_P1) == 27;
     turn(EN_K4, -3);                                    /* fine-tuned: CUSTOM */
     ok &= gest_shape_of(GEST_PRESS) == GS_N && gest_get(mpe_gest[0], GEST_PRESS, GK_END) < GEST_FULL;
     ui.force = 1; frame();                              /* (drawn: the curve) */
-    bad += check("gestures: SELECT GLOBAL (KNOB 1..4 edit it) or the sound's own shape, KNOB 1..4 its four points", ok);
+    bad += check("gestures: KNOB 1..4 edit the sound's own; SELECT ALL SOUNDS (GLOBAL edited), GLOBAL or a shape", ok);
 
     {   /* SAVE to a user preset, a factory preset clears them, the user preset brings them back */
         uint8_t was[GEST_BYTES];
