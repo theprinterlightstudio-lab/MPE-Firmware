@@ -282,7 +282,7 @@ static void web_power_on(void)
     boot_leds();                          /* main.c: the power-on LED sweep, from the scan's start */
     if (!autosave_boot(boot_clean))       /* main.c: the last session's music (1.2, project.c); */
         song.g[G_ROUTE] = ROUTE_MPE;      /* main.c (MPE fork): without one, MIDI IN starts in MPE */
-    web_boot_ms = fm1_ms + 430u;         /* main.c: 30 + 400 ms before the first frame */
+    web_boot_ms = fm1_ms + 1030u;        /* main.c: 30 + 1000 ms before the first frame (MPE fork: the splash ~1 s) */
     web_booted = 1;
 }
 
