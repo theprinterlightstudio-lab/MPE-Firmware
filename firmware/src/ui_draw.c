@@ -1241,7 +1241,7 @@ static void draw_columns(void)
         return;
     }
     if (cur_page()->graph == GR_RECSET) {               /* MPE fork, GLO > REC: CLICK COUNT MODE, CLEAR */
-        static const char *const RM_NAME[RM_N] = {"DUB", "REPLACE", "CC ONLY"};
+        static const char *const RM_NAME[RM_N] = {"DUB", "REPLACE", "CC ONLY", "PERF"};
         for (c = 0; c < 2u; c++) {                      /* (CLICK: ON is REC's, only while armed; MENU's ON: ALWAYS) */
             uint32_t v = rp_get(RL_F[c]);
             draw_column(c, RL_LABEL[c], c == 0u ? (v == 0u ? "OFF" : v == 1u ? "ON" : "ALWAYS") : rl_name(c, v), "",

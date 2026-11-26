@@ -1233,6 +1233,24 @@ static int mpe_rec_test(void)
     rec_mode = RM_OVERDUB;
     bad += check("MPE: REC MODE CC ONLY writes no note; REPLACE clears the steps it passes while armed", ok);
 
+    /* MPE fork, REC MODE PERF: one pass from step 1; back on step 1 REC is off and the loop plays on */
+    rec_mode = RM_PERF;
+    song.rec = 1; seq_start();
+    t->seq_idx = 0; seq_enter(t, 1, 16);               /* (PLAY: step 1) */
+    ok = (song.rec & 1u) && !perf_end;
+    for (i = 1; i < 16u; i++) {
+        t->seq_idx = (uint16_t)i;
+        seq_enter(t, 0, 16);
+    }
+    ok &= (song.rec & 1u) != 0;                        /* (the last step: still armed) */
+    t->seq_idx = 0; seq_enter(t, 0, 16);
+    ok &= !(song.rec & 1u) && perf_end && song.playing;
+    perf_end = 0;
+    seq_stop(); events_block(CTL);
+    rec_mode = RM_OVERDUB;
+    song.rec = 0;
+    bad += check("MPE: REC MODE PERF: one pass, at the last step REC disarms and the loop plays on", ok);
+
     /* MPE fork, gest_lane.c: armed, the finger's GLIDE / PRESS / SLIDE written 4 times a step; played back, the step's
      * note starts on the track's play channel, which takes the samples as the sequencer passes them */
     for (i = 0; i < 64u; i++)

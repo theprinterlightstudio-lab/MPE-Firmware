@@ -2358,7 +2358,8 @@ static void draw_graph(void)
             break;
         case GR_RECSET:                              /* MPE fork, GLO > REC */
             cv_oy = 0;
-            panel_note(rec_mode == RM_REPLACE ? "REC REPLACES THE STEPS IT PASSES" : rec_mode == RM_CC ?
+            panel_note(rec_mode == RM_PERF ? "PERF: ONE PASS, THEN IT LOOPS" :
+                       rec_mode == RM_REPLACE ? "REC REPLACES THE STEPS IT PASSES" : rec_mode == RM_CC ?
                        "REC: KNOBS, CCS, GESTURES ONLY" : "REC ADDS TO THE STEPS",
                        "CLICK, COUNT-IN: ONLY WHEN ARMED", 0);
             break;

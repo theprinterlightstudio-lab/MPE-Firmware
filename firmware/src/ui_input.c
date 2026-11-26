@@ -1532,7 +1532,12 @@ static void ui_input(void)
     if (!ui.menu)
         usb_serial_apply();                             /* (MENU > USB SERIAL: when the menu has closed) */
     settings_later_poll();                              /* (#197: LIST / FAV written once the view is left or idle) */
-    follow_poll();                                      /* (1.6, #242: SEQ's roll follows the play position) */
+    follow_poll();
+    if (perf_end) {                                     /* MPE fork, PERF: the take is in, it loops */
+        perf_end = 0;
+        ui_message("TAKE DONE: LOOPING");
+        ui.force = 1;
+    }                                      /* (1.6, #242: SEQ's roll follows the play position) */
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
     if (mom.n && !mom_down()) {                         /* MOMENTARY: LFO let go (or the menu, a layer ..): back */

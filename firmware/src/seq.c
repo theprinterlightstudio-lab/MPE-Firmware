@@ -1217,6 +1217,18 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
 {
     if (!t->seq_idx)
         t->cond_loop = (uint8_t)(top || t->cond_loop + 1u >= COND_LOOPS ? 0u : t->cond_loop + 1u);
+    {   /* MPE fork, PERF: armed, the pass runs to the last step; back on step 1 the take ends (REC off), the loop plays on */
+        uint8_t bit = (uint8_t)(1u << trk_index(t));
+        if (rec_mode != RM_PERF || !rec_on(t))
+            perf_took &= (uint8_t)~bit;
+        else if (t->seq_idx)
+            perf_took |= bit;
+        else if (!top && (perf_took & bit)) {
+            song.rec &= (uint8_t)~bit;
+            perf_took &= (uint8_t)~bit;
+            perf_end = 1;
+        }
+    }
     if (rec_mode == RM_REPLACE && rec_on(t) && !t->rh_n) {   /* MPE fork, REPLACE: the step entered is recorded anew */
         uint32_t i = trk_index(t);
         if (rec_ahead[i] != t->seq_idx + 1u) {
