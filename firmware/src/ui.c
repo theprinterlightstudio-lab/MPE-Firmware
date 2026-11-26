@@ -73,6 +73,9 @@ static uint32_t up_gen;                      /* bumped on every user bank change
  * only the panel wakes SCREEN OFF, as up to 1.5.1; 0, every older setting, = +MIDI, the default: a note-on too).
  * 1.5.6: bit 6 SELECT's second bit (#84: sel_mode). Bit 7 free */
 #define ui_prefs2 (favorites.factory[15][24])
+/* MPE fork: MENU > DISPLAY > LARGE XL (ui_xl.c), bit 0 of a byte no engine and no setting used (0 in every older
+ * setting = off; settings_persist.c clears an unknown value); XL keeps PREF_LARGE set too */
+#define ui_xl (favorites.factory[15][13])
 #define PREF_X 0xFF0000u                       /* (menu_items.c MENU_FLAGS: a bit of ui_prefs2, << 16) */
 #define PREF_SCOPE_MIX (0x01u << 16)
 #define PREF_PREVIEW (0x02u << 16)

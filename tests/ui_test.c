@@ -8237,6 +8237,56 @@ static int lg_value_rows(uint32_t c)                    /* rows of card c's valu
             if (lg_px(x, y) == T_THEME) { n++; break; }
     return n;
 }
+/* MPE fork, MENU > LARGE XL (ui_xl.c): HOME (B), a value page's four boxes (C), the knob just turned alone (A) in
+ * very large type, every other screen as LARGE's; the screen drawn only when what it shows changes */
+static int xl_screen_px(uint16_t c)                     /* pixels of colour c on the whole screen */
+{
+    int n = 0, i;
+    for (i = 0; i < 240 * 240; i++)
+        n += swap16(host_screen[i]) == c;
+    return n;
+}
+static int test_xl(void)
+{
+    int bad = 0, ok, big_home, big_knob;
+    ui_power_on();
+    song.playing = 0;
+    menu_put(MI_LARGE, 2);
+    ok = (ui_prefs & PREF_LARGE) && ui_xl == 1u && menu_get(MI_LARGE) == 2u;
+    ui.home = 1; ui.force = 1; frame();
+    big_home = xl_screen_px(T_ACCENT);
+    ok &= xl_was && xl_t == 0u && big_home > 1500;      /* (the sound's name in the accent, big) */
+    bad += check("XL: HOME is the track, engine and sound in very large type (B)", ok);
+
+    turn(EN_K1, 3);                                     /* a knob turned on HOME: it alone (A) */
+    big_knob = xl_screen_px(T_ACCENT);
+    ok = xl_t > 0u && xl_col == 0u && xl_cap.col[0].label[0] && xl_cap.col[0].val[0] && big_knob > 1500;
+    bad += check("XL: a knob turned is shown alone, its value very large (A)", ok);
+    {
+        uint32_t f;
+        for (f = 0; f < XL_HOLD + 50u; f++) frame();
+        ok = xl_t == 0u && xl_was;
+        bad += check("XL: the knob view goes back to the screen ~1.5 s after the last turn", ok);
+    }
+    press(B_EDIT);                                      /* a value page: its four knobs as four boxes (C) */
+    frame(); frame();
+    ok = !ui.home && large_kind() == LK_TALL && xl_was && xl_t == 0u && xl_cap.col[0].label[0] && xl_cap.col[3].label[0];
+    bad += check("XL: a value page is its four knobs as four big boxes (C)", ok);
+    {
+        uint32_t s0 = xl_sig;
+        memset(host_screen, 0, sizeof host_screen);
+        frame();
+        ok = xl_sig == s0 && xl_screen_px(0) == 240 * 240;   /* nothing changed: nothing drawn again */
+        bad += check("XL: the screen is drawn again only when what it shows changes", ok);
+    }
+    menu_put(MI_LARGE, 1);                              /* back to LARGE ON: the page drawn whole again */
+    frame();
+    ok = !ui_xl && !xl_was;
+    menu_put(MI_LARGE, 0);
+    frame();
+    bad += check("XL: off again, the pages are drawn as before", ok);
+    return bad;
+}
 static int test_large(void)
 {
     int bad = 0, ok;
@@ -8246,8 +8296,8 @@ static int test_large(void)
     song.playing = 0;
     frame();
     ok = !(ui_prefs & PREF_LARGE) && large_kind() == LK_OFF && card_h() == CARD_H && graph_y() == Y_GRAPH;
-    ok &= MI_LARGE == MI_STYLE + 1u && str_eq(MI_NAME[MI_LARGE], "LARGE") && menu_flag(MI_LARGE) &&
-          str_eq(menu_flag(MI_LARGE)->name[0], "OFF") && str_eq(menu_flag(MI_LARGE)->name[1], "ON");
+    ok &= MI_LARGE == MI_STYLE + 1u && str_eq(MI_NAME[MI_LARGE], "LARGE") && !menu_flag(MI_LARGE) && menu_n(MI_LARGE) == 3u &&
+          str_eq(menu_vname(MI_LARGE, 0), "OFF") && str_eq(menu_vname(MI_LARGE, 1), "ON") && str_eq(menu_vname(MI_LARGE, 2), "XL");
     ui.force = 1; frame();
     memcpy(off, host_screen, sizeof off);
     hold(B_HOME); ui.menu_sel = MI_LARGE;
@@ -8256,10 +8306,12 @@ static int test_large(void)
     turn(EN_K1, -1); ok &= !(ui_prefs & PREF_LARGE);              /* left: OFF */
     press(B_OCTUP); ok &= (ui_prefs & PREF_LARGE) && ui.menu;     /* OCT+: ON */
     press(B_OCTDN); ok &= !(ui_prefs & PREF_LARGE) && ui.menu;    /* OCT-: OFF */
-    press(B_OCTUP);
-    ok &= ui_prefs == PREF_LARGE && ui_style == ST_FLAT;          /* (no other setting moved) */
+    press(B_OCTUP); press(B_OCTUP);
+    ok &= (ui_prefs & PREF_LARGE) && ui_xl == 1u && ui.menu;      /* (MPE fork) OCT+ again: XL, LARGE on too */
+    press(B_OCTDN);
+    ok &= ui_prefs == PREF_LARGE && !ui_xl && ui_style == ST_FLAT; /* (no other setting moved) */
     press(B_HOME);
-    bad += check("#15 MENU > LARGE: OFF by default, under STYLE; KNOB 1 right / OCT+ ON, left / OCT- OFF", ok && !ui.menu);
+    bad += check("#15 MENU > LARGE: OFF by default, under STYLE; KNOB 1 right / OCT+ ON, left / OCT- OFF; (MPE fork) then XL", ok && !ui.menu);
 
     /* HOME: tall cards (rows 28..132) and the strip (136..198); the footer as it was */
     frame();
@@ -9888,6 +9940,7 @@ int main(void)
     bad += test_usb_serial();
     bad += test_bpm_lock();
     bad += test_large();
+    bad += test_xl();
     bad += test_browse_no_pattern();
     bad += test_name();
     bad += test_edit_cycle();

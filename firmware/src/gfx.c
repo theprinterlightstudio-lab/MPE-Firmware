@@ -75,6 +75,21 @@ static uint8_t cv_scroll;        /* 1: drawing a scrolled view (its text may run
 static int32_t cv_oy;            /* y offset for graph drawing */
 static int16_t cv_cy0, cv_cy1;   /* text clip: canvas rows cv_cy0 .. cv_cy1 - 1 (cv_begin: the whole canvas) */
 static uint8_t cv_flip;          /* cv_alpha_hc: the cell mirrored left <-> right (the header's metronome, ui_draw.c) */
+static uint8_t cv_mag = 1;       /* MPE fork, XL screens (ui_xl.c): text drawn at cv_mag x its size, each pixel a block */
+
+/* a block of cv_mag x cv_mag pixels of the swapped colour c at canvas (x, y) (y with cv_oy), clipped */
+static void cv_mag_put(int32_t x, int32_t y, uint16_t c)
+{
+    int32_t i, j;
+    for (j = 0; j < (int32_t)cv_mag; j++) {
+        int32_t py = y + j;
+        if (py < cv_cy0 || py >= cv_cy1)
+            continue;
+        for (i = 0; i < (int32_t)cv_mag; i++)
+            if ((uint32_t)(x + i) < cv_w)
+                cv_px[(uint32_t)py * cv_w + (uint32_t)(x + i)] = c;
+    }
+}
 
 #define RGB(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
@@ -382,6 +397,16 @@ static void cv_alpha(int32_t x, int32_t y, uint32_t w, uint32_t h, const uint8_t
 {
     uint32_t k = 0, gx, gy;
     y += cv_oy;
+    if (cv_mag > 1u) {                                  /* (XL: each pixel a block) */
+        for (gy = 0; gy < h; gy++)
+            for (gx = 0; gx < w; gx++, k++) {
+                uint32_t v = (d[k >> 1] >> ((k & 1u) ? 0 : 4)) & 15u;
+                if (v)
+                    cv_mag_put(x + (int32_t)(gx * cv_mag), y + (int32_t)(gy * cv_mag), rv[v]);
+            }
+        GFX_HOOK_PIXELS(w * h);
+        return;
+    }
     for (gy = 0; gy < h; gy++) {
         int32_t py = y + (int32_t)gy;
         uint16_t *row;
@@ -433,8 +458,8 @@ static void cv_alpha_hc(int32_t x, int32_t y, uint32_t w, uint32_t h, const uint
     uint32_t gy, v = 0, run = 0, acc = 0, nb = 0;
     y += cv_oy;
     for (gy = 0; gy < h; gy++) {
-        int32_t py = y + (int32_t)gy;
-        uint16_t *row = py < cv_cy0 || py >= cv_cy1 ? 0 : cv_px + (uint32_t)py * cv_w;
+        int32_t py = y + (int32_t)(gy * cv_mag);
+        uint16_t *row = cv_mag > 1u || py < cv_cy0 || py >= cv_cy1 ? 0 : cv_px + (uint32_t)py * cv_w;
         uint32_t gx = 0;
         while (gx < w) {
             uint32_t n;
@@ -471,6 +496,12 @@ static void cv_alpha_hc(int32_t x, int32_t y, uint32_t w, uint32_t h, const uint
                 for (k = 0; k < n; k++, px += dx)
                     if ((uint32_t)px < cv_w)
                         row[px] = rv[v];
+            } else if (v && cv_mag > 1u) {             /* (XL: each pixel a block) */
+                uint32_t k;
+                for (k = 0; k < n; k++) {
+                    uint32_t c = cv_flip ? w - 1u - (gx + k) : gx + k;
+                    cv_mag_put(x + (int32_t)(c * cv_mag), py, rv[v]);
+                }
             }
             gx += n;
             run -= n;
@@ -559,8 +590,8 @@ static int32_t text_run(int32_t x, int32_t y, const aafont_t *f, const char *s, 
             pos = (pen + 8) & ~15;                   /* one phase (figures, ., blanks): the rounded pen */
         }
         err = pos - pen;
-        if (g->bw) {
-            int32_t gx = x + (pos >> 4) + g->bx, gy = y + g->by;
+        if (g->bw) {                                 /* (XL, cv_mag: the placement and the glyph scaled) */
+            int32_t m = (int32_t)cv_mag, gx = x + ((pos >> 4) + g->bx) * m, gy = y + g->by * m;
             if (!rv)
                 ;                                    /* (text_ink: measured only) */
             else if (f->hc)
@@ -568,9 +599,9 @@ static int32_t text_run(int32_t x, int32_t y, const aafont_t *f, const char *s, 
             else
                 cv_alpha(gx, gy, g->bw, g->bh, f->data + g->off, rv);
             if (gx < x0) x0 = gx;
-            if (gx + g->bw > x1) x1 = gx + g->bw;
+            if (gx + g->bw * m > x1) x1 = gx + g->bw * m;
             if (GFX_HOOKS && gy < y0) y0 = gy;       /* (the rows: for the host's lint only) */
-            if (GFX_HOOKS && gy + g->bh > y1) y1 = gy + g->bh;
+            if (GFX_HOOKS && gy + g->bh * m > y1) y1 = gy + g->bh * m;
         }
         pen += g->adv;
         prev = c;
@@ -607,7 +638,7 @@ static int32_t cv_text_flags(int32_t x, int32_t y, const aafont_t *f, const char
         GFX_HOOK_TEXT(b[0], y0 + cv_oy, b[2], y1 + cv_oy, s, flags);
     }
     (void)flags;
-    return x + ((pen + 8) >> 4);
+    return x + ((pen * (int32_t)cv_mag + 8) >> 4);
 }
 static int32_t cv_text_on(int32_t x, int32_t y, const aafont_t *f, const char *s, uint16_t fg, uint16_t bg)
 {

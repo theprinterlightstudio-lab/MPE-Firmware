@@ -10,6 +10,13 @@
  * (a card value with its unit wider than the card, a dialog question or a header message too long) it is set in S;
  * free text (names) is ellipsised at its size. */
 static void draw_menu(void);
+/* MPE fork, MENU > LARGE XL (ui_xl.c, included at the end): draw_column hands what a card shows to it */
+static struct {
+    uint8_t on;
+    struct xl_col_s { char label[16], val[16], unit[10]; int32_t ratio; } col[4];
+} xl_cap;
+static int xl_draw(void);
+static void draw_columns(void);
 static int name_on(void);                              /* NAME (ui_name.c) */
 static uint64_t lock_held(void);                       /* parameter locks: the steps held on STEP (ui_input.c) */
 static void name_draw(void);
@@ -664,6 +671,15 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     card_mot = (uint8_t)((card_mot & ~(1u << c)) | (uint32_t)mot << c);
     if (str_eq(unit, label))
         unit = "";                                      /* "BPM 124 BPM", "USB OFF USB": the label says it */
+    if (xl_cap.on) {                                    /* MPE fork, XL (ui_xl.c): what the card shows, not drawn */
+        struct xl_col_s *k = &xl_cap.col[c & 3u];
+        str_cpy(k->label, label, sizeof k->label);
+        str_cpy(k->val, val, sizeof k->val);
+        str_cpy(k->unit, unit, sizeof k->unit);
+        k->ratio = ratio;
+        (void)kid; (void)sp; (void)hot; (void)named; (void)kind;
+        return;
+    }
     if (icon == ICON_AUTO)
         icon = icon_for_label(label);
     str_cpy(key, label, 12);                            /* cache key: texts + colour + gauge */
@@ -1337,9 +1353,9 @@ static void draw_columns(void)
 #define SPL_X0 ((240u - SPL_SQ) / 2u)               /* its top-left on the screen (x and y) */
 #define SPL_PAD 16                                  /* the text's inset: left (its ink), top and bottom (the capitals) */
 #define SPL_PITCH 20                                /* line to line */
-/* MPE fork: its name first, then the Felucca it is built on and Felucca's maker (GPL-3.0: the credit stays) */
-static const char *const SPLASH_LINES[] = {"MPE " MPE_VERSION, "Felucca " FELUCCA_VERSION, "H\xFCgelton Instruments",
-                                           "with community"};
+/* MPE fork: its own name only at power-on; Felucca's, its version and its makers' credit (GPL-3.0) are on MENU >
+ * ABOUT (ui_menu.c menu_document) */
+static const char *const SPLASH_LINES[] = {"MPE " MPE_VERSION, "for the FM-1", "MIDI Polyphonic", "Expression"};
 /* a band of two lines, h tall, at y on the screen: the first line's top at ly; the two lines' capitals declared
  * against al0..al1 (mode: AL_V the band centred there, AL_B the last baseline on al1) */
 static void splash_band(uint32_t y, uint32_t h, int32_t ly, const char *const *l, uint32_t mode, int32_t al0,
@@ -1620,6 +1636,21 @@ static void ui_draw_page(uint32_t counting)
         page_entered();
     }
     cursor_fix();
+    if (xl_draw()) {                                    /* MPE fork, MENU > LARGE XL: HOME and the value pages (ui_xl.c) */
+        if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
+            str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
+            ui.msg2[0] = 0;
+            ui.msg_t = 60;
+        }
+        if (ui.bpm_t)
+            ui.bpm_t--;
+        if (ui.hot_t)
+            ui.hot_t--;
+        if (ui.help_t)
+            ui.help_t--;
+        ui.force = 0;
+        return;
+    }
     if (ui.force)
         draw_frame();
     felucca_dbg.stage = 3;
@@ -1643,3 +1674,5 @@ static void ui_draw_page(uint32_t counting)
     draw_foot();
     ui.force = 0;
 }
+
+#include "ui_xl.c"                                     /* MPE fork: MENU > LARGE XL, the screens in very large type */
