@@ -153,7 +153,7 @@ static void test_matrix(void)
     for (i = 0; i < NELEM(DST_V12); i++)
         ok &= str_eq(N_MDST[i], DST_V12[i]);
     check("SRC / DST lists only grew: every stored value keeps its name (S&H SLEW, DEPTH appended)",
-          ok && MS_SH == 9 && MS_SLEW == 10 && MS_PRES == 11 && MS_SLIDE == 12 && MS_LIFT == 13 && MS_N == 14 /* (MPE) */ &&
+          ok && MS_SH == 9 && MS_SLEW == 10 && MS_PRES == 11 && MS_SLIDE == 12 && MS_LIFT == 13 && MS_GLIDE == 14 && MS_N == 15 /* (MPE) */ &&
           MD_DEPTH == 20 && MD_N == 23 /* (1.5.6: VEL TIME, #213) */ &&
           str_eq(N_MSRC[MS_SH], "S&H") && str_eq(N_MSRC[MS_SLEW], "SLEW") && str_eq(N_MDST[MD_DEPTH], "DEPTH") &&
           TP[P_M1SRC].max == MS_N - 1 && TP[P_M1DST].max == MD_N - 1);

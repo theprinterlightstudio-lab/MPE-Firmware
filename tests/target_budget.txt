@@ -39,11 +39,11 @@ dv_metal_mix 16
 slicer_track 557
 slice_render 436
 slc_rev 120
-fm1_alnk0_irq 8428
-fm1_timer5_irq 33423
+fm1_alnk0_irq 8543
+fm1_timer5_irq 34159
 click_render 30
-mod_begin 187
-mod_voice 38
+mod_begin 221
+mod_voice 45
 mod_end 6
 perf_begin 28
 perf_mute 18

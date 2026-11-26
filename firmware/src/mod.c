@@ -239,8 +239,8 @@ static __attribute__((noinline)) int mod_begin(track_t *t)
         lfo = mulq15(lfo, mw->ldep);
     for (n = NMSLOT + GEST_N; k < n; k++) {
         uint32_t g = k - NMSLOT, s = k < NMSLOT ? (uint32_t)p[P_M1SRC + 3u * k] : (gr >> g & 1u ? GR_SRC[g] : 0u);
-        uint32_t d = k < NMSLOT ? (uint32_t)p[P_M1DST + 3u * k] : mpe_rt[tr][g % GEST_N] - GRT_DST;
-        int32_t a = k < NMSLOT ? p[P_M1AMT + 3u * k] : mpe_ra[tr][g % GEST_N], x;
+        uint32_t d = k < NMSLOT ? (uint32_t)p[P_M1DST + 3u * k] : mpe_rt[tr][g] - GRT_DST;   /* (g < GEST_N here) */
+        int32_t a = k < NMSLOT ? p[P_M1AMT + 3u * k] : mpe_ra[tr][g], x;
         if (!s || !d || !a || s >= MS_N || d >= MD_DEPTH)
             continue;
         if (d <= MD_AMP) {                              /* per voice */
