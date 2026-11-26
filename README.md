@@ -44,13 +44,18 @@ destination, and several at once, each slot with its own amount:
 | Slide | `SLIDE` | the note's own CC74, bipolar around 64 (the centre is 0) |
 | Lift | `LIFT` | the note's release velocity: 0 while held, how fast it was let go after |
 
-**Default expression.** With no slot set, every MPE note already plays like ROLI's Equator (the same math as these
-slots, voice.c `mpe_expr`):
+**Default expression.** With no slot set, every MPE note already plays the way most of ROLI Equator's factory
+presets do (voice.c `env_tick` and `mpe_expr`):
 
-- `PRES → AMP +40` and `PRES → CUT +30`: notes swell louder and brighter as you press (an unpressed note plays at
-  about 0.375 of its level).
-- `SLIDE → CUT +40`: up the key opens the sound, down closes it, the centre leaves it.
-- `LIFT → CUT −30`: a fast lift darkens the release tail.
+- **Strike** shapes the attack: velocity 127 runs the part's ATK twice as fast, 32 as set, 1 at two thirds of the
+  speed. A harder strike is also brighter (`CUT +20`).
+- **Press** holds the sustain, so the strike makes the attack and the pressure keeps the note up. Unpressed, a note
+  settles to 0.35 of SUS. Fully pressed it holds SUS plus half of the way to the top, so even a SUS 0 pluck
+  sustains while pressed. It follows a press within about 10 ms. Pressing also brightens (`CUT +30`). Engines with
+  their own envelopes (FM6) take Press as a level instead (`AMP +40`).
+- **Slide** brightens up the key and darkens down it (`CUT +40`); the centre leaves it.
+- **Lift** sets the release: a fast lift rings twice as long as REL, a slow one is 1.5 times as short, and a
+  note-off without release velocity plays REL as set.
 
 A slot on `PRES`, `SLIDE` or `LIFT` replaces that gesture's default, so it goes only where the slots send it (for
 example `SLIDE → E1..E8`, an engine parameter such as a wave or timbre control). A note not played from MPE reads

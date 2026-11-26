@@ -1032,32 +1032,78 @@ static int mpe_expr_test(void)
         voice_t k = *a;
         memset(&m0, 0, sizeof m0);
         m0.amp1 = 32767;
-        m1 = m0; mpe_expr(&k, &m1, 0);                 /* nothing pressed, slid or lifted: quieter, as it was */
-        ok = m1.cutoff == 0 && m1.amp1 > 12000 && m1.amp1 < 12600 && k.env_out == m1.amp1;
+        k.mvel = 0;
+        m1 = m0; mpe_expr(&k, &m1, 0, 0);              /* nothing struck, pressed or slid: no change (ADSR engine) */
+        ok = m1.cutoff == 0 && m1.amp1 == 32767;
         queued(0xD1, 127, 0, 1);
-        m1 = m0; mpe_expr(&k, &m1, 0);                 /* PRES full: the whole level, brighter */
-        ok &= m1.amp1 > 32600 && m1.cutoff == (127 * 258 * MPE_PRES_CUT) >> 7;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);      /* a PRES slot: none of it here */
+        m1 = m0; mpe_expr(&k, &m1, 0, 0);              /* PRES full: brighter; the level is the envelope's (env_tick) */
+        ok &= m1.amp1 == 32767 && m1.cutoff == (127 * 258 * MPE_PRES_CUT) >> 7;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);   /* a PRES slot: none of it here */
         ok &= m1.amp1 == 32767 && m1.cutoff == 0;
-        bad += check("MPE expression default: PRES -> AMP +40 and CUT +30 (unpressed 0.375 of the level, pressed whole and brighter)", ok);
         queued(0xD1, 0, 0, 1);
+        m1 = m0; mpe_expr(&k, &m1, 0, 1);              /* own envelopes (FM6): PRES -> AMP +40, unpressed 0.375 */
+        ok &= m1.amp1 > 12000 && m1.amp1 < 12600 && k.env_out == m1.amp1;
+        bad += check("MPE default v2: PRES -> CUT +30; its level on the envelope (env_tick), or AMP +40 with an engine's own envelopes", ok);
+        k.mvel = 127;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
+        ok = m1.cutoff == (127 * 258 * MPE_STRIKE_CUT) >> 7;
+        k.mvel = 0;
+        bad += check("MPE default v2: STRIKE -> CUT +20 (a harder strike is brighter)", ok);
         queued(0xB1, 74, 127, 1);
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
         ok = m1.cutoff == (63 * 512 * MPE_SLIDE_CUT) >> 7;
         queued(0xB1, 74, 0, 1);
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
         ok &= m1.cutoff == (-64 * 512 * MPE_SLIDE_CUT) >> 7;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE, 0);
         ok &= m1.cutoff == 0;
         queued(0xB1, 74, 64, 1);
         bad += check("MPE expression default: SLIDE -> CUT +40 (up opens, down closes, centre none); a SLIDE slot takes it", ok);
-        midi_ch[1].lift = 100;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
-        ok = m1.cutoff == (100 * 258 * MPE_LIFT_CUT) >> 7 && m1.cutoff < 0;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_LIFT);
-        ok &= m1.cutoff == 0;
-        midi_ch[1].lift = 0;
-        bad += check("MPE expression default: LIFT -> CUT -30 (a fast lift darkens the release); a LIFT slot takes it", ok);
+    }
+    {   /* the amplitude envelope of an MPE voice (env_tick): STRIKE the attack, PRESS the sustain, LIFT the release */
+        voice_t k = *a, n;
+        int32_t d1, d32, d127, sus, lo, hi, plain, r1, r64, r127, i;
+        t->p[P_ATK] = 60; t->p[P_DEC] = 40; t->p[P_SUS] = 64; t->p[P_REL] = 60;
+        esync_coef(t);
+        mpe_own[0] = 0;
+        k.stage = 1; k.env = 0; k.mvel = 127; env_tick(t, &k); d127 = k.env;
+        k.stage = 1; k.env = 0; k.mvel = 32; env_tick(t, &k); d32 = k.env;
+        k.stage = 1; k.env = 0; k.mvel = 1; env_tick(t, &k); d1 = k.env;
+        n = k; n.mch = VOICE_MCH_NONE; n.stage = 1; n.env = 0; n.mvel = 127; env_tick(t, &n);
+        ok = d32 == (int32_t)T_ESYNC(t)[0] && d127 > d32 * 197 / 100 && d127 < d32 * 201 / 100 &&
+             d1 > d32 * 66 / 100 && d1 < d32 * 69 / 100 && n.env == d32;
+        bad += check("MPE default v2: STRIKE sets the attack (velocity 127 twice as fast as ATK, 32 as set, 1 two thirds); other notes as set", ok);
+
+        sus = 64 << 17;
+        k.stage = 2; k.env = sus;
+        queued(0xD1, 0, 0, 1);
+        for (i = 0; i < 6000; i++) env_tick(t, &k);
+        lo = k.env;
+        queued(0xD1, 127, 0, 1);
+        for (i = 0; i < 14; i++) env_tick(t, &k);      /* ~10 ms */
+        r1 = k.env;
+        for (i = 0; i < 6000; i++) env_tick(t, &k);
+        hi = k.env;
+        ok = lo > sus * 34 / 100 && lo < sus * 36 / 100 &&
+             hi > sus + ((1 << 24) - sus) / 2 - (1 << 17) && hi <= sus + ((1 << 24) - sus) / 2 + (1 << 12) &&
+             r1 - lo > (hi - lo) * 55 / 100;
+        mpe_own[0] = MPE_OWN_PRES;                     /* a PRES slot: SUS as set */
+        for (i = 0; i < 6000; i++) env_tick(t, &k);
+        ok &= k.env > sus - (1 << 12) && k.env < sus + (1 << 12);
+        mpe_own[0] = 0;
+        queued(0xD1, 0, 0, 1);
+        bad += check("MPE default v2: PRESS holds the sustain (unpressed 0.35 of SUS, pressed SUS + half the rest, follows a press in ~10 ms); a PRES slot: SUS", ok);
+
+        n = k; n.mch = VOICE_MCH_NONE; n.stage = 3; n.env = 1 << 23; env_tick(t, &n); plain = (1 << 23) - n.env;
+        k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 127; env_tick(t, &k); r127 = (1 << 23) - k.env;
+        k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 64; env_tick(t, &k); r64 = (1 << 23) - k.env;
+        k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 1; env_tick(t, &k); r1 = (1 << 23) - k.env;
+        ok = r64 == plain && r127 > plain * 49 / 100 && r127 < plain * 51 / 100 && r1 > plain * 148 / 100 && r1 < plain * 152 / 100;
+        mpe_own[0] = MPE_OWN_LIFT;
+        k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 127; env_tick(t, &k);
+        ok &= (1 << 23) - k.env == plain;
+        mpe_own[0] = 0; midi_ch[1].lift = 0;
+        bad += check("MPE default v2: LIFT sets the release (fast 127: twice as long, 64 as set, slow 1: 1.5x as short); a LIFT slot: as set", ok);
     }
 
     /* PRES -> AMP 64: each note's own pressure is its gain (one pressed fully, the other not at all) */

@@ -381,7 +381,7 @@ static midi_channel_t midi_ch[16];
  * mpe_bend: the member channels' bend range in semitones until a channel's own RPN 0 (MENU > MIDI > BEND RNG in MPE
  * mode, which replaces T2 CHANNEL there; live, as BASE CH; default 48, the MPE spec's). mpe_own[part]: the matrix
  * (mod.c mod_begin, each block) has a slot on PRES (bit 0) / SLIDE (bit 1) / LIFT (bit 2): that gesture then goes
- * only where the slots send it; without one it keeps its default expression (voice.c mpe_expr; SLIDE also
+ * only where the slots send it; without one it keeps its default expression (voice.c env_tick, mpe_expr; SLIDE also
  * eng_fm6.c's low-pass) */
 #define MPE_BEND_DEF 48u
 #define MPE_BEND_MAX 96u

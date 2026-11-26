@@ -21,8 +21,9 @@
  *   PRES  the note's pressure (channel aftertouch of its member channel), 0..1; a note not from MPE: the part's AT
  *   SLIDE the note's CC74 (the key's Y), bipolar around 64 (the centre: 0); a note not from MPE: 0
  *   LIFT  the note's release velocity (its note-off's), 0..1: 0 while the note is held, then how fast it was let go
- *   An MPE note has a default expression without any slot (voice.c mpe_expr, Equator-like: PRES -> AMP +40 and
- *   CUT +30, SLIDE -> CUT +40, LIFT -> CUT -30). A slot on PRES, SLIDE or LIFT takes that gesture from it (core.h
+ *   An MPE note has a default expression without any slot (voice.c env_tick and mpe_expr, Equator-like: STRIKE the
+ *   attack, PRES the sustain and CUT +30, SLIDE -> CUT +40, LIFT the release). A slot on PRES, SLIDE or LIFT takes
+ *   that gesture from it (core.h
  *   mpe_own): it then goes only where the slots send it, so one gesture can drive several destinations, each with
  *   its own AMT
  * Destinations:

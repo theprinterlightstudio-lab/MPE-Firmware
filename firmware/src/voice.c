@@ -579,24 +579,59 @@ static __attribute__((noinline)) void esync_coef(track_t *t)   /* (not inlined: 
     }
 }
 
+/* MPE, Equator default v2 (as most of Equator's factory presets do): the amplitude envelope of an MPE voice plays the
+ * gestures, each unless a matrix slot takes it (core.h mpe_own):
+ *   STRIKE  the attack: velocity 127 twice as fast as the part's ATK, 32 as set, 1 two thirds of it (always)
+ *   PRESS   the sustain: the strike makes the attack, the pressure holds the note up (Equator: "PRESS for sustain").
+ *           Unpressed it settles to 0.35 of SUS, pressed fully to SUS and halfway from there to the top (a SUS 0
+ *           pluck sustains at half while pressed); it follows a press up within ~10 ms, a release at DEC's rate
+ *   LIFT    the release: a fast lift (release velocity 127) rings twice as long as REL, a slow one (1) 1.5 times as
+ *           short, a note-off without one (64) as set
+ * The engines with their own envelopes (FM6) take PRESS as a gain instead (mpe_expr) */
+#define MPE_SUS_LO 22938                                /* Q15 0.70: SUS x (0.35 + 0.65 p) */
+#define MPE_PRESS_FOLLOW 4096                           /* Q16: ~10 ms toward a higher sustain, at 1378 ticks/s */
+static int32_t mpe_sus(const voice_t *v, int32_t sus)   /* the sustain level (Q24) at the voice's pressure */
+{
+    int64_t pr = midi_ch[v->mch].at * 258;              /* Q15 */
+    return (int32_t)((((int64_t)sus * (11469 + ((21298 * pr) >> 15))) >> 15) + ((((1 << 24) - sus) / 2 * pr) >> 15));
+}
+static int32_t mpe_rate(uint32_t r, uint32_t x)          /* STRIKE: the attack step r scaled by (64 + velocity) / 96 */
+{
+    return (int32_t)(((int64_t)r * (64 + x)) / 96);
+}
+static int32_t mpe_lift_rate(uint32_t r, uint32_t lift)  /* LIFT: the release rate r, x0.5 at 127 .. x1 at 64 .. x1.5 at 1 */
+{
+    int32_t m = 256 - ((int32_t)(lift ? lift : 64u) - 64) * 128 / 63;   /* Q8 */
+    int64_t q = ((int64_t)r * m) >> 8;
+    return (int32_t)(q > 65535 ? 65535 : q);            /* (a Q16 rate: below the whole level a tick) */
+}
+
 /* one control tick (CTL samples) of the amplitude envelope; returns Q15 */
 static int32_t env_tick(track_t *t, voice_t *v)
 {
     const int16_t *p = t->p;
     int32_t sus = (int32_t)p[P_SUS] << 17;              /* Q24 */
+    uint32_t mpe = v->mch < 16u, own = mpe ? mpe_own[t - trk] : 0u;
     switch (v->stage) {
-    case 1:
-        v->env += (int32_t)T_ESYNC(t)[0];                  /* ATK's step (esync_coef: the table's, or ENV SYNC's) */
+    case 1:                                             /* ATK's step (esync_coef: the table's, or ENV SYNC's) */
+        v->env += mpe ? mpe_rate(T_ESYNC(t)[0], v->mvel) : (int32_t)T_ESYNC(t)[0];   /* (MPE: STRIKE) */
         if (v->env >= (1 << 24)) {
             v->env = 1 << 24;
             v->stage = 2;
         }
         break;
     case 2:
-        v->env += mulq16(sus - v->env, T_ESYNC(t)[1]);
+        if (mpe && !(own & MPE_OWN_PRES)) {             /* MPE: PRESS holds the sustain */
+            int32_t s = mpe_sus(v, sus);
+            uint32_t r = T_ESYNC(t)[1];
+            v->env += mulq16(s - v->env, s > v->env && r < MPE_PRESS_FOLLOW ? MPE_PRESS_FOLLOW : r);
+        } else {
+            v->env += mulq16(sus - v->env, T_ESYNC(t)[1]);
+        }
         break;
-    case 3:
-        v->env -= mulq16(v->env, T_ESYNC(t)[2]);
+    case 3:                                             /* (MPE: LIFT, the release velocity; none: 64, as set) */
+        v->env -= mulq16(v->env, mpe && !(own & MPE_OWN_LIFT) ? (uint32_t)mpe_lift_rate(T_ESYNC(t)[2], midi_ch[v->mch].lift) :
+                                                                  T_ESYNC(t)[2]);
         if (v->env < (1 << 12)) {
             v->env = 0;
             v->stage = 0;
@@ -672,30 +707,33 @@ static int32_t mpe_voice_bend_q8(const voice_t *v)
     int32_t range = c->rpn ? ((int32_t)c->semis * 100 + c->cents) * 256 / 100 : (int32_t)mpe_bend * 256;
     return (int32_t)c->bend * range / (c->bend < 0 ? 8192 : 8191);
 }
-/* MPE: an MPE voice's default expression, Equator-like (ROLI's synth for the Seaboard's 5D), each gesture unless a
- * matrix slot takes it (core.h mpe_own; then it goes only where the slots send it):
- *   PRES  -> AMP +40 and CUT +30: the note swells louder and brighter as it is pressed (unpressed: 0.375 of its level)
- *   SLIDE -> CUT +40: up the key opens it, down closes it, the centre (CC74 64) leaves it
- *   LIFT  -> CUT -30: a fast lift darkens the release tail
+/* MPE: an MPE voice's default brightness and (engines with their own envelopes) level, Equator-like (ROLI's synth for
+ * the Seaboard's 5D), each gesture unless a matrix slot takes it (core.h mpe_own; then it goes only where the slots
+ * send it). The level and the release play on the amplitude envelope (env_tick: STRIKE the attack, PRESS the sustain,
+ * LIFT the release); here:
+ *   STRIKE -> CUT +20: a harder strike is brighter (always: VEL is no MPE gesture of its own)
+ *   PRES   -> CUT +30: brighter as it is pressed; with its own envelopes (FM6, no ADSR to sustain) PRES -> AMP +40 too
+ *   SLIDE  -> CUT +40: up the key opens it, down closes it, the centre (CC74 64) leaves it
  * The same math as those matrix slots (mod.c mod_voice_add), so a slot of the same AMT sounds the same. The amplitude
  * goes into env_out as well: the next block ramps from it (mod.c mod_voice does the same) */
+#define MPE_STRIKE_CUT 20
 #define MPE_PRES_AMP 40
 #define MPE_PRES_CUT 30
 #define MPE_SLIDE_CUT 40
-#define MPE_LIFT_CUT (-30)
-static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own)
+static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own, uint32_t ownenv)
 {
     const midi_channel_t *c = &midi_ch[v->mch];
+    m->cutoff += (v->mvel * 258 * MPE_STRIKE_CUT) >> 7;
     if (!(own & MPE_OWN_PRES)) {
         int32_t x = c->at * 258;
         m->cutoff += (x * MPE_PRES_CUT) >> 7;
-        m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, MPE_PRES_AMP));
-        v->env_out = m->amp1;
+        if (ownenv) {
+            m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, MPE_PRES_AMP));
+            v->env_out = m->amp1;
+        }
     }
     if (!(own & MPE_OWN_SLIDE))
         m->cutoff += ((((int32_t)c->cc74 - 64) * 512) * MPE_SLIDE_CUT) >> 7;
-    if (!(own & MPE_OWN_LIFT))
-        m->cutoff += (c->lift * 258 * MPE_LIFT_CUT) >> 7;
 }
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
@@ -790,7 +828,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         }
         m.cutoff = ((lfo * p[P_LD_FLT]) >> 7) + ((m.envq15 * p[P_ED_FLT]) >> 7);
         if (v->mch != VOICE_MCH_NONE)                   /* MPE: the gestures' default expression (mpe_expr) */
-            mpe_expr(v, &m, mpe_own[ti]);
+            mpe_expr(v, &m, mpe_own[ti], e->ownenv);
         if (v->vel > 110)                               /* accent opens the filter with the env */
             m.cutoff += (m.envq15 * 24) >> 7;
         m.shape = (64 << 8) + ((lfo * p[P_LD_SHP]) >> 7) + ((m.envq15 * p[P_ED_SHP]) >> 7);
