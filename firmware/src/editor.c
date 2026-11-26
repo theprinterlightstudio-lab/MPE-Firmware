@@ -912,9 +912,16 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
 static void bs_send_some(uint32_t most)
 {
     static uint8_t m[BS_MSG + 8u];
+    static uint32_t t0, budget;
     uint32_t n;
-    while (most-- && !sx_busy && SXQ - (so_w - so_r) >= BS_MSG / 3u + 2u && (n = bs_next(fm1_ms, m)) != 0u)
+    budget += (fm1_ms - t0) * BS_RATE;               /* (BS_RATE bytes a ms; a whole redraw: as fast as it goes) */
+    t0 = fm1_ms;
+    budget = budget > 2u * BS_MSG ? 2u * BS_MSG : budget;
+    while (most-- && (bs.full || budget >= BS_MSG) && !sx_busy && SXQ - (so_w - so_r) >= BS_MSG / 3u + 2u &&
+           (n = bs_next(fm1_ms, m)) != 0u) {
         (void)ota_wire_send(m, n);
+        budget = budget > n ? budget - n : 0u;
+    }
 }
 static void bs_drain(void)
 {
@@ -930,7 +937,7 @@ static void bs_service(void)
     uint32_t n;
     if (ota_frame_get(&p, &n) && bs_hello(p, n, fm1_ms))
         ota_frame_done();
-    if (bs_redraw_due())
+    if (bs_redraw_due(fm1_ms))
         ui.force = 1;
     bs_send_some(8u);
 }

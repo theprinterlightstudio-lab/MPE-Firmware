@@ -82,7 +82,7 @@ int main(void)
 
     n = bs_view_hello(&view, now_ms, hello);           /* the viewer's hello (F0 .. F7; the frame is without them) */
     bad += check("a viewer's hello is taken, a redraw of everything due",
-                 bs_hello(hello + 1, n - 2u, now_ms) && bs_redraw_due() && !bs_redraw_due());
+                 bs_hello(hello + 1, n - 2u, now_ms) && bs_redraw_due(now_ms) && !bs_redraw_due(now_ms));
     fill(0, 0, 240, 240, 0x0841);                      /* the redraw: a background, a noisy picture, text-like strips */
     srand(7);
     for (i = 0; i < 240u * 120u; i++)
@@ -99,6 +99,24 @@ int main(void)
     bad += check("every message fits the SysEx queue (BS_MSG bytes)", longest <= BS_MSG);
     bad += check("a redraw bigger than the queue is sent on, nothing lost, SYNC after", drains > 0u && !bs.lost && frames >= 1u);
     printf("bigscreen:   %u messages, the longest %u bytes, %u drains\n", (unsigned)msgs, (unsigned)longest, (unsigned)drains);
+    bad += check("the whole redraw out: back to the paced stream", !bs.full);
+
+    n = msgs;                                          /* the same card drawn again: nothing sent */
+    for (i = 0; i < 60u * 40u; i++)
+        px[i] = sw((uint16_t)((i % 60u) / 6u * 2113u));   /* (a card: bands of a few colours) */
+    blit(20, 40, 60, 40, px);
+    pump();
+    n = msgs - n;
+    {
+        uint32_t m0 = msgs;
+        blit(20, 40, 60, 40, px);
+        pump();
+        bad += check("a rectangle drawn again with the same pixels is not sent again", n > 0u && msgs == m0);
+        fill(30, 50, 10, 10, 0xF800);                  /* drawn over: the card again is sent, the viewer == the panel */
+        blit(20, 40, 60, 40, px);
+        pump();
+        bad += check("drawn over in between: sent again, the viewer == the panel", msgs > m0 + 1u && !memcmp(ref, seen, sizeof ref));
+    }
 
     now_ms += BS_TIMEOUT + 1u;                         /* no hello for 3 s: it stops */
     pump();

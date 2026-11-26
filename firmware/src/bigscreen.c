@@ -4,8 +4,11 @@
  * Konsumer). No copy of the screen: what lcd_fill / lcd_blit draw (lcd.c) is coded as it goes to the panel, into
  * RECT messages queued here, and editor.c bs_service sends them as the USB SysEx queue has room. Nothing at all is
  * coded or sent unless a viewer said hello in the last BS_TIMEOUT ms; a new viewer, a hello asking for everything, or a
- * message that found no room in the queue redraws the whole screen (ui.force) so the viewer has all of it again. A
- * full queue is sent on at once (bs_drain): a whole redraw waits for the cable (~64 KB/s), the sound never does.
+ * message that found no room in the queue redraws the whole screen (ui.force) so the viewer has all of it again.
+ * Kept light, so the MIDI the viewer routes (a Seaboard through FM Buddy) is never crowded out: a rectangle drawn again
+ * with the same pixels, nothing drawn over it since, is not sent again (bs_seen); the messages go out at BS_RATE bytes
+ * a millisecond at most (editor.c bs_send_some); a queue that fills drops the rest and redraws everything once it has
+ * gone, at most every BS_REDRAW_MS. Only that whole redraw waits for the cable (bs_drain), the sound never does.
  *
  *   hello (viewer):  F0 7D 'B' 'S' 00 version flags F7          (flags 1: all of the screen again)
  *   INFO:            F0 7D 'B' 'S' 01 2 w(2) h(2) 0 F7          (240 x 240, RGB565)
@@ -19,18 +22,57 @@
 #endif
 #if FELUCCA_BIGSCREEN
 #define BS_MSG 180u                   /* the longest message: 60 USB MIDI packets, under the SysEx queue's 64 (usb.c SXQ) */
-#define BS_Q 3072u                    /* queued messages (the pool) */
+#define BS_Q 8192u                    /* queued messages (the pool) */
+#define BS_RATE 16u                   /* bytes a millisecond at most (16 KB/s: a quarter of what USB MIDI carries) */
+#define BS_REDRAW_MS 1000u            /* a lost message's whole redraw: at most this often */
+#define BS_SEEN 48u                   /* the rectangles remembered (bs_seen) */
 #define BS_TIMEOUT 3000u
 #define BS_CACHE 64u
 static struct {
-    uint8_t on, info, lost, sent, all;           /* a viewer; INFO owed; a message dropped; RECTs since SYNC; redraw all */
-    uint32_t heard;                              /* ms of its last hello */
+    uint8_t on, info, lost, sent, all, full;     /* a viewer; INFO owed; a message dropped; RECTs since SYNC; redraw all;
+                                                  * a whole redraw going out (it may wait for the cable) */
+    uint32_t heard, redrawn;                     /* ms of its last hello, of the last whole redraw */
     uint32_t qr, qw;                             /* the queue: bytes read / written (free running) */
 } bs;
 static uint8_t bs_q[BS_Q] __attribute__((section(".pool")));
 static uint8_t bs_m[BS_MSG + 8u];                /* the message being coded */
 static uint16_t bs_cache[BS_CACHE];
 static uint32_t bs_k, bs_prev, bs_run, bs_x, bs_y, bs_w, bs_rows;
+static struct { uint8_t x, y, w, h; uint32_t hash; } bs_seen_t[BS_SEEN];   /* (h 0: a free entry) */
+static uint32_t bs_seen_n;
+/* the rectangle x, y, w x h with these pixels went out already and nothing was drawn over it since: 1 (not again).
+ * Otherwise it is remembered, and every remembered one it covers part of is forgotten */
+static int bs_seen(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint32_t c)
+{
+    uint32_t i, n = w * h, hash = 2166136261u, slot = BS_SEEN;
+    if (w > 255u || h > 255u || x > 255u || y > 255u)
+        return 0;
+    for (i = 0; i < n; i++)
+        hash = (hash ^ (px ? px[i] : c)) * 16777619u;
+    hash |= 1u;
+    for (i = 0; i < BS_SEEN; i++) {
+        if (!bs_seen_t[i].h)
+            continue;
+        if (bs_seen_t[i].x == x && bs_seen_t[i].y == y && bs_seen_t[i].w == w && bs_seen_t[i].h == h) {
+            if (bs_seen_t[i].hash == hash)
+                return 1;
+            slot = i;
+        } else if (x < bs_seen_t[i].x + bs_seen_t[i].w && bs_seen_t[i].x < x + w &&
+                   y < bs_seen_t[i].y + bs_seen_t[i].h && bs_seen_t[i].y < y + h)
+            bs_seen_t[i].h = 0;                      /* (drawn over: sent again next time) */
+    }
+    if (slot == BS_SEEN)
+        slot = bs_seen_n++ % BS_SEEN;
+    bs_seen_t[slot].x = (uint8_t)x, bs_seen_t[slot].y = (uint8_t)y, bs_seen_t[slot].w = (uint8_t)w, bs_seen_t[slot].h = (uint8_t)h;
+    bs_seen_t[slot].hash = hash;
+    return 0;
+}
+static void bs_seen_forget(void)
+{
+    uint32_t i;
+    for (i = 0; i < BS_SEEN; i++)
+        bs_seen_t[i].h = 0;
+}
 
 static void bs_drain(void);                      /* (editor.c: send what is queued, while there is no room) */
 static inline uint32_t bs_hash(uint32_t c) { return ((c >> 11) * 3u + ((c >> 5) & 63u) * 5u + (c & 31u) * 7u) & 63u; }
@@ -43,8 +85,8 @@ static void bs_u14(uint32_t k, uint32_t v)
 static void bs_put(const uint8_t *m, uint32_t n)
 {
     uint32_t i;
-    if (!bs.lost && BS_Q - (bs.qw - bs.qr) < n + 2u)
-        bs_drain();                                  /* (a big redraw: the UI waits for the cable, never the sound) */
+    if (!bs.lost && bs.full && BS_Q - (bs.qw - bs.qr) < n + 2u)
+        bs_drain();                                  /* (a whole redraw: the UI waits for the cable, never the sound) */
     if (bs.lost || BS_Q - (bs.qw - bs.qr) < n + 2u) {
         bs.lost = 1;
         return;
@@ -112,7 +154,7 @@ static void bs_px(uint32_t c)                        /* one pixel into the messa
 static void bs_capture(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px, uint32_t c)
 {
     uint32_t r, i;
-    if (!bs.on || bs.lost || !w || !h)
+    if (!bs.on || bs.lost || !w || !h || bs_seen(x, y, w, h, px, c))
         return;
     bs_begin(x, y, w);
     for (r = 0; r < h; r++) {
@@ -174,7 +216,8 @@ static uint32_t bs_next(uint32_t now, uint8_t *out)
     if (now - bs.heard >= BS_TIMEOUT) {
         bs.on = 0;
         bs.qr = bs.qw;
-        bs.lost = 0;
+        bs.lost = bs.full = 0;
+        bs_seen_forget();
         return 0;
     }
     if (bs.info) {
@@ -194,6 +237,7 @@ static uint32_t bs_next(uint32_t now, uint8_t *out)
     if (bs.sent) {
         static const uint8_t SYNC[] = {0xF0, 0x7D, 'B', 'S', 3, 0xF7};
         bs.sent = 0;
+        bs.full = 0;                                 /* (a whole redraw is out: back to the paced stream) */
         for (i = 0; i < sizeof SYNC; i++)
             out[i] = SYNC[i];
         return sizeof SYNC;
@@ -201,11 +245,14 @@ static uint32_t bs_next(uint32_t now, uint8_t *out)
     return 0;
 }
 /* the queue ran dry after a message found no room, or a viewer wants all of it: 1 = redraw the whole screen now */
-static int bs_redraw_due(void)
+static int bs_redraw_due(uint32_t now)
 {
-    if (bs.on && (bs.all || (bs.lost && bs.qr == bs.qw))) {
+    if (bs.on && (bs.all || (bs.lost && bs.qr == bs.qw && now - bs.redrawn >= BS_REDRAW_MS))) {
         bs.all = 0;
         bs.lost = 0;
+        bs.full = 1;
+        bs.redrawn = now;
+        bs_seen_forget();                            /* (all of it goes, as drawn) */
         return 1;
     }
     return 0;
