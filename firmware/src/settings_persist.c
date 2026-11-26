@@ -27,26 +27,32 @@ typedef struct {
     struct { uint8_t factory[16][32]; uint32_t user, filter; } favorites;
     uint8_t gest_tab[1408];                    /* PER5 (MPE fork): what SAVE gave sounds in place (core.h gest_tab) */
     uint8_t gest_glob[24];                     /* .. and the GLOBAL gesture curves (core.h mpe_gest_glob) */
-    uint8_t mpe_more[8];                       /* .. [0] GLO > REC's MODE (core.h rec_mode), the rest 0 */
+    uint8_t mpe_more[8];                       /* .. [0] GLO > REC's MODE (core.h rec_mode), [1] SLIDE's CC + 1, [2] PRESS's
+                                                * source (core.h mpe_src_*), the rest 0 */
+    uint8_t gest_rt[320];                      /* PER6 (MPE fork): EDIT > GESTURES' routes, beside each gest_tab entry */
 } persist_t;
-#define PERSIST_MAGIC 0x50455235u
+#define PERSIST_MAGIC 0x50455236u
 #ifdef GEST_TAB_N
 _Static_assert(GEST_TAB_N * GEST_TAB_E == 1408u && GEST_BYTES == 24u, "PER5: the sounds' table, the curves");
+_Static_assert(sizeof gest_rt == 320u, "PER6: the routes beside the table");
 #endif
 
 /* Normalize in place; 1 = current, 2 = migrated, 0 = invalid. */
 static int settings_import(persist_t *p, int n)
 {
     int current = n == (int)sizeof *p && p->magic == PERSIST_MAGIC;
-    int g = (int)(sizeof p->gest_tab + sizeof p->gest_glob + sizeof p->mpe_more);   /* (MPE fork: PER5's tail) */
+    int old5 = n == (int)(sizeof *p - sizeof p->gest_rt) && p->magic == 0x50455235u;   /* (MPE fork: no routes) */
+    int g = (int)(sizeof p->gest_tab + sizeof p->gest_glob + sizeof p->mpe_more + sizeof p->gest_rt);   /* (PER5, 6's tail) */
     int old4 = n == (int)sizeof *p - g && p->magic == 0x50455234u;   /* (MPE fork: no table) */
     int old3 = (n == (int)(sizeof *p - sizeof p->favorites) - g || n == (int)(sizeof *p - sizeof p->favorites)) &&
                p->magic == 0x50455233u;
     int old2 = (n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold) - g ||
                 n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold)) && p->magic == 0x50455232u;
     int old1 = n == (int)(8u + sizeof(panel_t)) && p->magic == 0x50455231u;
-    if (!(current || old4 || old3 || old2 || old1)) return 0;
-    if (!current) {
+    if (!(current || old5 || old4 || old3 || old2 || old1)) return 0;
+    if (!current)
+        memset(p->gest_rt, 0, sizeof p->gest_rt);
+    if (!current && !old5) {
         memset(p->gest_tab, 0, sizeof p->gest_tab);
         memset(p->gest_glob, 0, sizeof p->gest_glob);
         memset(p->mpe_more, 0, sizeof p->mpe_more);
@@ -58,7 +64,7 @@ static int settings_import(persist_t *p, int n)
         p->lowcut = p->zoom = 0;
     }
     if (old1 || old2) p->bold = 0;
-    if (!current && !old4) memset(&p->favorites, 0, sizeof p->favorites);
+    if (!current && !old5 && !old4) memset(&p->favorites, 0, sizeof p->favorites);
     if (p->favorites.factory[15][29] > 1u)        /* STYLE (ui.c ui_style): 2, the retired PIXEL = LINE; unknown = FLAT */
         p->favorites.factory[15][29] = p->favorites.factory[15][29] == 2u ? 1u : 0u;
     {   /* CLICK, CLICK LEVEL, COUNT-IN (ui.c ui_rec_prefs): two bits each, 3 is no value: the default (0) */
@@ -119,6 +125,9 @@ static int settings_import(persist_t *p, int n)
         mpe_gest_glob[GEST_FLAGS] &= GEST_V;
         memcpy(gest_tab, p->gest_tab, sizeof gest_tab);
         rec_mode = (uint8_t)(p->mpe_more[0] < RM_N ? p->mpe_more[0] : RM_OVERDUB);
+        mpe_src_slide = (uint8_t)(p->mpe_more[1] <= 120u ? p->mpe_more[1] : 0u);
+        mpe_src_press = (uint8_t)(p->mpe_more[2] <= 121u ? p->mpe_more[2] : 0u);
+        memcpy(gest_rt, p->gest_rt, sizeof gest_rt);
         for (i = 0; i < GEST_TAB_N; i++)                 /* (an entry this firmware cannot read: dropped) */
             if (gest_tab[i * GEST_TAB_E] != 1u || gest_tab[i * GEST_TAB_E + 3u] > UP_SLOTS)
                 memset(&gest_tab[i * GEST_TAB_E], 0, GEST_TAB_E);
@@ -143,6 +152,9 @@ static void settings_export(persist_t *p)
     memcpy(p->gest_glob, mpe_gest_glob, sizeof p->gest_glob);
     memset(p->mpe_more, 0, sizeof p->mpe_more);
     p->mpe_more[0] = rec_mode;
+    p->mpe_more[1] = mpe_src_slide;
+    p->mpe_more[2] = mpe_src_press;
+    memcpy(p->gest_rt, gest_rt, sizeof p->gest_rt);
 #endif
 #ifdef FELUCCA_FAVORITES
     memcpy(&p->favorites, &favorites, sizeof favorites);

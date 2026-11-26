@@ -8453,6 +8453,44 @@ static int test_gest(void)
         turn(EN_K2, 2);
         ok = TSEL->step[0].note[0] == 62u && (aud_note >> 8 & 0xFFu) == 62u && (aud_note >> 16) == 90u;
         bad += check("SEQ > STEP: KNOB 2 moves the note, heard as it moves", ok);
+        {   /* MPE fork, EDIT > GESTURES: MPE mode only; KNOB 1 the gesture, 2 TO, 3 AMOUNT, 4 SOURCE; SAVE keeps them with the
+             * sound, loading it brings them back, another sound starts on DEFAULT */
+            uint32_t pg = (uint32_t)gest_page_at("GESTURES");
+            song.g[G_ROUTE] = 0;
+            ok = !page_visible(pg);
+            song.g[G_ROUTE] = ROUTE_MPE;
+            ok &= page_visible(pg);
+            memset(mpe_rt, 0, sizeof mpe_rt);
+            memset(mpe_ra, 0, sizeof mpe_ra);
+            memset(gest_tab, 0, sizeof gest_tab);
+            ui.home = 0; ui.page = (uint8_t)pg; page_entered(); ui.force = 1; frame();
+            gr_sel = 0;
+            turn(EN_K1, 2);                                /* SLIDE */
+            ok &= gr_sel == GEST_SLIDE;
+            turn(EN_K2, 3);                                /* DEFAULT -> OFF -> (OFF) -> PITCH .. : a destination, +32 */
+            ok &= mpe_rt[song.sel][GEST_SLIDE] >= GRT_DST && mpe_ra[song.sel][GEST_SLIDE] == 32;
+            turn(EN_K3, -40);
+            ok &= mpe_ra[song.sel][GEST_SLIDE] < 0;
+            turn(EN_K4, 3);                                /* SOURCE: CC74 -> CC77 */
+            ok &= mpe_slide_cc() == 77u;
+            ui.force = 1; frame();                         /* (drawn: the cards, the five) */
+            press(B_SAVE); frame();
+            {
+                uint8_t keep_r = mpe_rt[song.sel][GEST_SLIDE];
+                int8_t keep_a = mpe_ra[song.sel][GEST_SLIDE];
+                memset(mpe_rt, 0, sizeof mpe_rt);
+                memset(mpe_ra, 0, sizeof mpe_ra);
+                gest_tab_load(TSEL);
+                ok &= mpe_rt[song.sel][GEST_SLIDE] == keep_r && mpe_ra[song.sel][GEST_SLIDE] == keep_a;
+            }
+            TSEL->preset = (uint8_t)((TSEL->preset + 1u) % ENGINES[TSEL->eng_req % NENGINES]->npresets);
+            gest_tab_load(TSEL);                           /* (another sound: every gesture on DEFAULT) */
+            ok &= !mpe_rt[song.sel][GEST_SLIDE] && !mpe_ra[song.sel][GEST_SLIDE];
+            mpe_src_slide = 0;
+            memset(gest_tab, 0, sizeof gest_tab);
+            memset(gest_rt, 0, sizeof gest_rt);
+            bad += check("MPE: EDIT > GESTURES: TO, AMOUNT, SOURCE; SAVE keeps them with the sound, another starts on DEFAULT", ok);
+        }
         g64.len = 1;
         g64.pitch = 60;
         g64.vel = 100;

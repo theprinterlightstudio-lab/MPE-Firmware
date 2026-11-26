@@ -1051,6 +1051,10 @@ static void edit_param(uint32_t slot, int32_t steps)
         grid64_knob(slot, steps);
         return;
     }
+    if (pg->graph == GR_GROUTE) {                        /* MPE fork, EDIT > GESTURES (ui_groute.c) */
+        gr_knob(slot, steps);
+        return;
+    }
     if (pg->graph == GR_RECSET) {                        /* MPE fork, GLO > REC: CLICK COUNT-IN LEVEL (ui_layer.c) */
         if (slot < 2u) {                                 /* (CLICK: OFF / ON, ON clicking only while a track is armed) */
             rec_set(slot, (uint32_t)clamp((int32_t)rp_get(RL_F[slot]) + (steps > 0 ? 1 : -1), 0, slot == 0u ? 1 : 2));

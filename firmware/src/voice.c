@@ -591,7 +591,7 @@ static int32_t env_tick(track_t *t, voice_t *v)
 {
     const int16_t *p = t->p;
     int32_t sus = (int32_t)p[P_SUS] << 17;              /* Q24 */
-    uint32_t mpe = v->mch < MCH_PLAY + NTRK;
+    uint32_t mpe = v->mch < MCH_PLAY + NTRK && !(mpe_own[t - trk] & MPE_OWN_STRIKE);   /* (STRIKE on DEFAULT) */
     switch (v->stage) {
     case 1:                                             /* ATK's step (esync_coef: the table's, or ENV SYNC's) */
         v->env += mpe ? mpe_rate(T_ESYNC(t)[0], v->mvel) : (int32_t)T_ESYNC(t)[0];   /* (MPE: STRIKE) */
@@ -673,13 +673,15 @@ static int32_t midi_bend_q8[NTRK], midi_bend_target[NTRK];
  * Same formula as midi_control's midi_expression (the track-level blend) but per channel, no
  * smoothing: the controller's data is the per-note expression, and a block is the firmware's
  * granularity anyway */
-static int32_t mpe_voice_bend_q8(const voice_t *v)
+static int32_t mpe_voice_bend_q8(const voice_t *v, uint32_t ti)
 {
     const midi_channel_t *c = &midi_ch[v->mch];
     /* the channel's own RPN 0 range, else MENU > MIDI > BEND RNG (mpe_bend, default 48: the MPE spec's, a Seaboard's) */
     int32_t range = c->rpn ? ((int32_t)c->semis * 100 + c->cents) * 256 / 100 : (int32_t)mpe_bend * 256;
-    int32_t cb = gest_curve_bi(0, GEST_GLIDE, (int32_t)c->bend * 4) / 4;   /* (MPE fork: GLIDE through its curve) */
-    int32_t b = cb * range / (cb < 0 ? 8192 : 8191);
+    int32_t cb = gest_curve_bi(ti, GEST_GLIDE, (int32_t)c->bend * 4) / 4;   /* (MPE fork: GLIDE through its curve) */
+    int32_t b;
+    range = range * gr_pct(ti, GEST_GLIDE) / 100;       /* (MPE fork, EDIT > GESTURES: its share; routed / OFF: none) */
+    b = cb * range / (cb < 0 ? 8192 : 8191);
     if (mpe_base_get() && v->mch >= mpe_base_get() && v->mch < 16u) {   /* + the zone's master channel's bend (its RPN 0, else 2 st) */
         const midi_channel_t *m = &midi_ch[mpe_base_get() - 1u];
         int32_t r0 = m->rpn ? ((int32_t)m->semis * 100 + m->cents) * 256 / 100 : 2 * 256;
@@ -705,17 +707,19 @@ static int32_t mpe_voice_bend_q8(const voice_t *v)
 static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own, uint32_t ti)   /* (MPE fork: the gestures through their curves) */
 {
     const midi_channel_t *c = &midi_ch[v->mch];
-    m->cutoff += (v->mvel * 258 * MPE_STRIKE_CUT) >> 7;
+    if (!(own & MPE_OWN_STRIKE))                        /* (MPE fork, EDIT > GESTURES: each default by its share) */
+        m->cutoff += (v->mvel * 258 * (MPE_STRIKE_CUT * gr_pct(ti, GEST_STRIKE) / 100)) >> 7;
     if (!(own & MPE_OWN_PRES)) {
-        int32_t x = gest_curve(ti, GEST_PRESS, c->at * 258);
-        m->cutoff += (x * MPE_PRES_CUT) >> 7;
-        m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, MPE_PRES_AMP));
+        int32_t x = gest_curve(ti, GEST_PRESS, c->at * 258), q = gr_pct(ti, GEST_PRESS);
+        m->cutoff += (x * (MPE_PRES_CUT * q / 100)) >> 7;
+        m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, clamp(MPE_PRES_AMP * q / 100, 0, 64)));
         v->env_out = m->amp1;
     }
     if (!(own & MPE_OWN_SLIDE))
-        m->cutoff += (gest_curve_bi(ti, GEST_SLIDE, ((int32_t)c->cc74 - 64) * 512) * MPE_SLIDE_CUT) >> 7;
+        m->cutoff += (gest_curve_bi(ti, GEST_SLIDE, ((int32_t)c->cc74 - 64) * 512) *
+                      (MPE_SLIDE_CUT * gr_pct(ti, GEST_SLIDE) / 100)) >> 7;
     if (!(own & MPE_OWN_LIFT))
-        m->cutoff += (gest_curve(ti, GEST_LIFT, c->lift * 258) * MPE_LIFT_CUT) >> 7;
+        m->cutoff += (gest_curve(ti, GEST_LIFT, c->lift * 258) * (MPE_LIFT_CUT * gr_pct(ti, GEST_LIFT) / 100)) >> 7;
 }
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
@@ -798,7 +802,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         {
             /* MPE (step 3): an MPE voice bends its own channel's value (no unification); every other
              * voice takes the track-level bend above. Same Q8 -> 1/16 + fine conversion */
-            int32_t vb = v->mch == VOICE_MCH_NONE ? bend : mpe_voice_bend_q8(v);
+            int32_t vb = v->mch == VOICE_MCH_NONE ? bend : mpe_voice_bend_q8(v, ti);
             int32_t b16 = vb >= 0 ? vb / 16 : -((-vb + 15) / 16);
             int32_t bf = (vb - b16 * 16) * 2367 / 2560;
             pitch = v->pitch_cur + tune + b16 + ((lfo * p[P_LD_PIT] * 3) >> 15) + ((m.envq15 * p[P_ED_PIT] * 3) >> 15);

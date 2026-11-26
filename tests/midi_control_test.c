@@ -1251,6 +1251,52 @@ static int mpe_rec_test(void)
     song.rec = 0;
     bad += check("MPE: REC MODE PERF: one pass, at the last step REC disarms and the loop plays on", ok);
 
+    /* MPE fork, EDIT > GESTURES: GLIDE OFF bends nothing; SLIDE routed to a destination is a matrix term of its own (the
+     * default cutoff off); SLIDE from another CC, PRESS as poly aftertouch or a CC */
+    {
+        voice_t *g;
+        memset(mpe_rt, 0, sizeof mpe_rt);
+        memset(mpe_ra, 0, sizeof mpe_ra);
+        song.sel = 0;
+        queued(0x92, 60, 100, 1);
+        queued(0xE2, 0x00, 0x50, 1);                   /* (bend up) */
+        g = voice_of(t, 60);
+        ok = g && mpe_voice_bend_q8(g, 0u) > 0;
+        mpe_rt[0][GEST_GLIDE] = GRT_OFF;
+        ok &= g && mpe_voice_bend_q8(g, 0u) == 0;
+        mpe_rt[0][GEST_GLIDE] = GRT_DEF;
+        mpe_ra[0][GEST_GLIDE] = -50;                   /* (DEFAULT at 50 %: half the bend) */
+        ok &= g && mpe_voice_bend_q8(g, 0u) > 0;
+        mpe_ra[0][GEST_GLIDE] = 0;
+        mpe_rt[0][GEST_SLIDE] = GRT_DST + MD_RATE;     /* SLIDE -> the LFO RATE (a per-block destination) */
+        mpe_ra[0][GEST_SLIDE] = 32;
+        ok &= mod_begin(t) && (mpe_own[0] & MPE_OWN_SLIDE) && !(mpe_own[0] & MPE_OWN_PRES);
+        mod_end(t);
+        mpe_rt[0][GEST_SLIDE] = GRT_DST + MD_CUT;      /* .. -> CUT: a per-voice term, MPE voices only */
+        ok &= mod_begin(t) && MOD(t).nv == 1u && MOD(t).vsrc[0] == MS_SLIDE && MOD(t).vdst[0] == MD_CUT && (MOD(t).vmpe & 1u);
+        mod_end(t);
+        memset(mpe_rt, 0, sizeof mpe_rt);
+        memset(mpe_ra, 0, sizeof mpe_ra);
+        ok &= !mod_begin(t) && !mpe_own[0];            /* (all on DEFAULT, no slot: nothing, as before) */
+        mpe_src_slide = 21u + 1u;                      /* SLIDE on CC21: CC74 no longer moves it */
+        queued(0xB2, 21, 99, 1);
+        ok &= midi_ch[2].cc74 == 99u;
+        queued(0xB2, 74, 10, 1);
+        ok &= midi_ch[2].cc74 == 99u;
+        mpe_src_slide = 0;
+        mpe_src_press = 1u;                            /* PRESS as poly aftertouch: channel pressure no longer does */
+        queued(0xA2, 60, 77, 1);
+        ok &= midi_ch[2].at == 77u;
+        queued(0xD2, 5, 0, 1);
+        ok &= midi_ch[2].at == 77u;
+        mpe_src_press = 2u + 2u;                       /* .. as CC2 */
+        queued(0xB2, 2, 33, 1);
+        ok &= midi_ch[2].at == 33u;
+        mpe_src_press = 0;
+        queued(0x82, 60, 0, 1);
+        bad += check("MPE: EDIT > GESTURES: GLIDE OFF / its share, SLIDE to a destination, SLIDE's CC, PRESS as poly AT or a CC", ok);
+    }
+
     /* MPE fork: the Seaboard plays the selected track; a held note ends on the track it started on */
     {
         track_t *t3 = &trk[2];
@@ -1348,11 +1394,11 @@ static int mpe_master_test(void)
 
     queued(0xE0, 127, 127, 1);                         /* the master's bend, full up: +2 st on every note */
     queued(0xE1, 127, 127, 1);                         /* and one note's own: +48 more on that one */
-    ok = mpe_voice_bend_q8(b) == 2 * 256 && mpe_voice_bend_q8(a) == 50 * 256;
+    ok = mpe_voice_bend_q8(b, 0u) == 2 * 256 && mpe_voice_bend_q8(a, 0u) == 50 * 256;
     queued(0xB0, 101, 0, 1); queued(0xB0, 100, 0, 1); queued(0xB0, 6, 12, 1);   /* the master's RPN 0: 12 st */
-    ok &= mpe_voice_bend_q8(b) == 12 * 256 && mpe_voice_bend_q8(a) == 60 * 256 && !midi_ch[1].rpn;
+    ok &= mpe_voice_bend_q8(b, 0u) == 12 * 256 && mpe_voice_bend_q8(a, 0u) == 60 * 256 && !midi_ch[1].rpn;
     queued(0xE0, 0, 64, 1); queued(0xE1, 0, 64, 1);
-    ok &= mpe_voice_bend_q8(a) == 0 && mpe_voice_bend_q8(b) == 0;
+    ok &= mpe_voice_bend_q8(a, 0u) == 0 && mpe_voice_bend_q8(b, 0u) == 0;
     bad += check("MPE master: its bend bends every note on top of each note's own (2 st, or its own RPN 0)", ok);
 
     queued(0xD0, 90, 0, 1);
@@ -1493,13 +1539,13 @@ static int mpe_test(void)
     /* a bend on ONE member channel bends only that channel's voices: the MPE default +48 st range (BEND RNG; a
      * Seaboard's), the other unchanged */
     queued(0xE1, 127, 127, 1);
-    ok = midi_ch[1].bend == 8191 && midi_ch[2].bend == 0 && mpe_voice_bend_q8(&trk[0].v[0]) == 48 * 256 &&
-         mpe_voice_bend_q8(&trk[0].v[1]) == 0 && mpe_bend == 48u;
+    ok = midi_ch[1].bend == 8191 && midi_ch[2].bend == 0 && mpe_voice_bend_q8(&trk[0].v[0], 0u) == 48 * 256 &&
+         mpe_voice_bend_q8(&trk[0].v[1], 0u) == 0 && mpe_bend == 48u;
     bad += check("MPE: a bend on one member channel bends only its own channel's voices (+48 st, the MPE default); the other note stays put", ok);
 
     /* RPN 0 sets that channel's bend range (12 st): the per-voice math follows, per channel */
     queued(0xB1, 101, 0, 1); queued(0xB1, 100, 0, 1); queued(0xB1, 6, 12, 1);
-    ok = midi_ch[1].semis == 12 && midi_ch[1].rpn && mpe_voice_bend_q8(&trk[0].v[0]) == 3072 && mpe_voice_bend_q8(&trk[0].v[1]) == 0;
+    ok = midi_ch[1].semis == 12 && midi_ch[1].rpn && mpe_voice_bend_q8(&trk[0].v[0], 0u) == 3072 && mpe_voice_bend_q8(&trk[0].v[1], 0u) == 0;
     bad += check("MPE: RPN 0 sets the channel's bend range (12 st), per channel, not shared", ok);
 
     /* MENU > MIDI > BEND RNG (T2 CHANNEL in MPE mode): every member channel's range, over their RPN 0; a later RPN 0
@@ -1510,10 +1556,10 @@ static int mpe_test(void)
         queued(0xE2, 127, 127, 1);
         ok = v == 48u && menu_n(MI_TCH2) == 97u && str_eq(menu_row_name(MI_TCH2), "BEND RNG") &&
              str_eq(menu_row_name(MI_TCH1), "BASE CH") && str_eq(menu_vname(MI_TCH2, 24), "24") &&
-             mpe_bend == 24u && !midi_ch[1].rpn && mpe_voice_bend_q8(&trk[0].v[0]) == 24 * 256 &&
-             mpe_voice_bend_q8(&trk[0].v[1]) == 24 * 256 && mch_get(1) != 24u;
+             mpe_bend == 24u && !midi_ch[1].rpn && mpe_voice_bend_q8(&trk[0].v[0], 0u) == 24 * 256 &&
+             mpe_voice_bend_q8(&trk[0].v[1], 0u) == 24 * 256 && mch_get(1) != 24u;
         queued(0xB1, 101, 0, 1); queued(0xB1, 100, 0, 1); queued(0xB1, 6, 12, 1);
-        ok &= mpe_voice_bend_q8(&trk[0].v[0]) == 3072 && mpe_voice_bend_q8(&trk[0].v[1]) == 24 * 256;
+        ok &= mpe_voice_bend_q8(&trk[0].v[0], 0u) == 3072 && mpe_voice_bend_q8(&trk[0].v[1], 0u) == 24 * 256;
         menu_put(MI_TCH2, 200);                        /* (clamped to 96) */
         ok &= mpe_bend == 96u;
         menu_put(MI_TCH2, 48);

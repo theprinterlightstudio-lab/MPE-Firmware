@@ -118,7 +118,7 @@ static void gest_knob(uint32_t slot, int32_t steps)
 static int gest_save_page(void)
 {
     const page_t *pg = cur_page();
-    return !ui.home && (pg->graph == GR_GEST || pg->fam == FAM_ARP || pg->fam == FAM_SCL);
+    return !ui.home && (pg->graph == GR_GEST || pg->graph == GR_GROUTE || pg->fam == FAM_ARP || pg->fam == FAM_SCL);
 }
 static void gest_save(void)
 {
@@ -140,6 +140,10 @@ static void gest_save(void)
     e[2] = t->user ? 0u : t->preset;
     e[3] = t->user;
     memcpy(e + 4, mpe_gest[tr], GEST_BYTES);
+    for (i = 0; i < GEST_N; i++) {                       /* (EDIT > GESTURES: where each goes, beside the entry) */
+        gest_rt[((uint32_t)k * GEST_N + i) * 2u] = mpe_rt[tr][i];
+        gest_rt[((uint32_t)k * GEST_N + i) * 2u + 1u] = (uint8_t)(mpe_ra[tr][i] + 128);
+    }
     e[GEST_TAB_KEPT] = 1u;
     for (i = 0; i < sizeof SND_KEEP; i++)
         e[GEST_TAB_KEPT + 1u + i] = (uint8_t)(clamp(motion_base_value(t, SND_KEEP[i]), -64, 127) + 64);

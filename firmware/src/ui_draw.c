@@ -1251,6 +1251,17 @@ static void draw_columns(void)
         draw_act_column(3, "CLEAR", act_ready() || act_col() != 4u ? VAL(3u) : T_DIM, ICON_CLEAR);
         return;
     }
+    if (cur_page()->graph == GR_GROUTE) {               /* MPE fork, EDIT > GESTURES: GESTURE TO AMOUNT SOURCE */
+        for (c = 0; c < 4u; c++) {
+            const char *lb, *u;
+            int32_t r;
+            uint32_t g = gr_sel % GEST_N;
+            gr_card(c, &lb, val, &u, &r);
+            draw_column(c, lb, val, u, c == 3u && g != GEST_SLIDE && g != GEST_PRESS ? T_DIM :
+                        c == 2u && mpe_rt[song.sel % NTRK][g] == GRT_OFF ? T_DIM : VAL(c), r, ICON_NONE);
+        }
+        return;
+    }
     if (gest_page(cur_page()->graph)) {                  /* MPE fork: START MIDDLE END SHAPE (ui_gest.c) */
         for (c = 0; c < 4u; c++) {
             const char *lb, *u;
@@ -1701,6 +1712,11 @@ static void ui_draw_page(uint32_t counting)
             grid64_full();
         else
             gest_full();
+        {                                               /* (no cards here: a card rolling as the page came is done) */
+            uint32_t c;
+            for (c = 0; c < 5u; c++)
+                ui.roll[c].from[0] = 0;
+        }
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
             str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
             ui.msg2[0] = 0;

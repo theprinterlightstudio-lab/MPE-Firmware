@@ -396,6 +396,8 @@ static uint8_t mpe_own[NTRK];
 #define MPE_OWN_PRES 1u
 #define MPE_OWN_SLIDE 2u
 #define MPE_OWN_LIFT 4u
+#define MPE_OWN_STRIKE 8u                    /* (MPE fork, EDIT > GESTURES: STRIKE / GLIDE routed elsewhere or OFF) */
+#define MPE_OWN_GLIDE 16u
 
 /* MPE fork, the gesture curves: each of STRIKE GLIDE SLIDE PRESS LIFT goes through a curve before it does anything
  * (its default expression, the matrix, FM6's low-pass, the pitch). Four points, values in 2 % steps (0..GEST_FULL):
@@ -439,6 +441,30 @@ static uint8_t mpe_gest_glob[GEST_BYTES];
 static const uint8_t SND_KEEP[14] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE, P_ASWING, P_APROB, P_AHOLD, P_AORDER,
                                      P_ROOT, P_SCALE, P_QUANT, P_TRANS, P_CHRD, P_VOIC};
 static uint8_t gest_tab[GEST_TAB_N * GEST_TAB_E] __attribute__((section(".pool")));
+/* MPE fork, EDIT > GESTURES (ui_groute.c): where each gesture of a sound goes. mpe_rt[part][g]: GRT_DEF its default
+ * expression (voice.c mpe_expr, the attack, the pitch), GRT_OFF nothing, GRT_DST + d the matrix destination d (mod.c
+ * MD_PITCH .. E8: as a slot of SRC = the gesture, mod.c mod_begin; the default off). mpe_ra[part][g]: DEFAULT's amount
+ * - 100 (% of the default: 0 = as ever), a destination's AMT (-64..64). All 0 = every gesture as before. SAVE keeps them
+ * with the sound (gest_rt, beside gest_tab's entry; settings PER6). mpe_src_slide: the CC SLIDE comes on + 1 (0: CC74);
+ * mpe_src_press: 0 channel pressure, 1 poly aftertouch, 2 + n CC n (the controller's: settings, mpe_more[1..2]) */
+enum { GRT_DEF, GRT_OFF, GRT_DST };
+#define GRT_MAX (GRT_DST + 19u)                      /* (MD_PITCH 1 .. E8 19) */
+static uint8_t mpe_rt[NTRK][GEST_N];
+static int8_t mpe_ra[NTRK][GEST_N];
+static uint8_t gest_rt[GEST_TAB_N * GEST_N * 2u] __attribute__((section(".pool")));
+static uint8_t mpe_src_slide, mpe_src_press;
+static inline uint32_t mpe_slide_cc(void) { return mpe_src_slide && mpe_src_slide <= 120u ? mpe_src_slide - 1u : 74u; }
+/* gesture g of part tr: its default expression's share in % (0: routed elsewhere or OFF) */
+static inline int32_t gr_pct(uint32_t tr, uint32_t g)
+{
+    return mpe_rt[tr % NTRK][g] == GRT_DEF ? 100 + mpe_ra[tr % NTRK][g] : 0;
+}
+static inline uint32_t gr_own(uint32_t tr)           /* the gestures not on DEFAULT (core.h MPE_OWN_*) */
+{
+    const uint8_t *r = mpe_rt[tr % NTRK];
+    return (r[GEST_STRIKE] ? MPE_OWN_STRIKE : 0u) | (r[GEST_GLIDE] ? MPE_OWN_GLIDE : 0u) |
+           (r[GEST_SLIDE] ? MPE_OWN_SLIDE : 0u) | (r[GEST_PRESS] ? MPE_OWN_PRES : 0u) | (r[GEST_LIFT] ? MPE_OWN_LIFT : 0u);
+}
 static int32_t gest_tab_find(uint32_t eng, uint32_t pre, uint32_t usr)
 {
     uint32_t i;

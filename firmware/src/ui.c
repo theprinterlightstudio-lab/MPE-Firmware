@@ -446,7 +446,7 @@ static int page_visible(uint32_t i)
         return ENGINES[TSEL->eng_req % NENGINES] == &ENG_ANALOG;
     if (PAGES[i].graph >= GR_FMOP && PAGES[i].graph <= GR_FMENV)
         return TSEL->eng_req % NENGINES == ENGI_FM6;
-    if (PAGES[i].graph == GR_GEST)                    /* MPE fork: the gesture curves, in MPE mode (ui_gest.c) */
+    if (PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_GROUTE)   /* MPE fork: the gestures, in MPE mode */
         return song.g[G_ROUTE] == ROUTE_MPE;
 #if FELUCCA_SLICE
     if (PAGES[i].graph == GR_SLICES)
@@ -1356,9 +1356,18 @@ static void gest_tab_load(track_t *t)
 {
     int32_t i = gest_tab_find(t->eng_req, t->preset, t->user);
     const uint8_t *e;
-    uint32_t k;
+    uint32_t k, tr = trk_index(t);
+    memset(mpe_rt[tr], 0, sizeof mpe_rt[tr]);           /* (EDIT > GESTURES: the defaults, unless SAVE gave it its own) */
+    memset(mpe_ra[tr], 0, sizeof mpe_ra[tr]);
     if (i < 0)
         return;
+    for (k = 0; k < GEST_N; k++) {
+        uint32_t r = gest_rt[((uint32_t)i * GEST_N + k) * 2u];
+        mpe_rt[tr][k] = (uint8_t)(r <= GRT_MAX ? r : GRT_DEF);
+        mpe_ra[tr][k] = (int8_t)clamp((int32_t)gest_rt[((uint32_t)i * GEST_N + k) * 2u + 1u] - 128, -100, 100);
+        if (mpe_rt[tr][k] == GRT_DEF && !gest_rt[((uint32_t)i * GEST_N + k) * 2u + 1u])
+            mpe_ra[tr][k] = 0;
+    }
     e = &gest_tab[(uint32_t)i * GEST_TAB_E];
     memcpy(mpe_gest[trk_index(t)], e + 4u, GEST_BYTES);
     if (e[GEST_TAB_KEPT] == 1u)

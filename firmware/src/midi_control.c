@@ -334,6 +334,16 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
 {
     midi_channel_t *c = midi_channel(ch);
     uint32_t i, mask;
+    if (song.g[G_ROUTE] == ROUTE_MPE && cc != 74u && cc < 120u) {   /* MPE fork, EDIT > GESTURES' SOURCE: another CC */
+        if (cc == mpe_slide_cc()) {                 /* for SLIDE (its timbre, as CC74), or for PRESS */
+            c->cc74 = (uint8_t)value;
+            return;
+        }
+        if (mpe_src_press >= 2u && cc == mpe_src_press - 2u) {
+            c->at = (uint8_t)value;
+            return;
+        }
+    }
     switch (cc) {
     case 1:
         c->wheel = (uint8_t)value;
@@ -377,7 +387,7 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t value)
         c->rpn_msb = c->rpn_lsb = 127;
         break;
     case 74:                                       /* MPE (step 6): the channel's timbre, per note; other modes keep the */
-        if (song.g[G_ROUTE] == ROUTE_MPE)          /* CC map's engine CUT (midi_cc_map) */
+        if (song.g[G_ROUTE] == ROUTE_MPE && mpe_slide_cc() == 74u)   /* CC map's engine CUT (midi_cc_map) */
             c->cc74 = (uint8_t)value;
         else
             midi_cc_map(midi_track(ch), cc, value);
@@ -523,9 +533,12 @@ static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint3
         mod_midi(midi_track(ch), st, d1, d2);
         midi_control(ch, d1, d2);
     } else if (st == 0xD0u) {
-        midi_channel(ch)->at = (uint8_t)d1;           /* MPE (step 5): the channel keeps its aftertouch, per voice */
+        if (song.g[G_ROUTE] != ROUTE_MPE || !mpe_src_press)   /* (MPE fork: PRESS's source, EDIT > GESTURES) */
+            midi_channel(ch)->at = (uint8_t)d1;       /* MPE (step 5): the channel keeps its aftertouch, per voice */
         if (song.g[G_ROUTE] != ROUTE_MPE)             /* non-MPE channels: the modulation matrix as ever */
             mod_midi(midi_track(ch), st, d1, d2);
+    } else if (st == 0xA0u && song.g[G_ROUTE] == ROUTE_MPE && mpe_src_press == 1u) {
+        midi_channel(ch)->at = (uint8_t)d2;           /* MPE fork: PRESS as poly aftertouch (the note's own channel) */
     }
     else if (st == 0xC0u && mpc_io)                /* Program Change: the main loop loads it (ui.c midi_pc_poll) */
         mpc_io[trk_index(midi_track(ch))] = (uint8_t)(0x80u | d1);
