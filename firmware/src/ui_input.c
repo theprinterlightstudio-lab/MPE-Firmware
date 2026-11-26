@@ -586,6 +586,10 @@ static int rec_tap(void)                                /* 1: the arming changed
         ui_message("STOP TO RECORD");
         return 0;
     }
+    if (grid64_page()) {                                /* MPE fork, SEQ > GRID: REC writes PITCH at the cursor */
+        grid64_write(g64.pitch);
+        return 0;
+    }
     if (!ui.home && cur_page()->graph == GR_SONG && !(song.rec & bit)) {
         ui_message("[SEQ] TO RECORD");
         return 0;
@@ -1043,6 +1047,10 @@ static void edit_param(uint32_t slot, int32_t steps)
     }
     if (fop_page(pg->graph)) {                           /* FM6's operators: KNOB 1 OP, 2..4 its bytes (ui_fm6op.c) */
         fop_knob(slot, steps);
+        return;
+    }
+    if (pg->graph == GR_GRID64) {                        /* MPE fork, SEQ > GRID: CURSOR PITCH VEL LEN (ui_grid64.c) */
+        grid64_knob(slot, steps);
         return;
     }
     if (pg->graph == GR_RECSET) {                        /* MPE fork, GLO > REC: CLICK COUNT-IN LEVEL (ui_layer.c) */
@@ -1768,6 +1776,9 @@ static void ui_input(void)
         song_keys(notes);
     } else if (song.grid) {
         grid_keys(notes);
+    } else if (grid64_page() && !chain_busy()) {      /* MPE fork, SEQ > GRID: a key writes its note (ui_grid64.c) */
+        if (notes)
+            grid64_keys(notes);
     } else if (song.seq_mode && cur_page()->graph == GR_ROLL) {   /* STEP */
         if (live_rec_sel() || !((song.rec >> song.sel) & 1u))   /* armed and playing: the keys record live, not
                                                          * into the cursor step too; not armed (1.2, #133): they

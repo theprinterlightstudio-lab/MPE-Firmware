@@ -15,6 +15,7 @@ static const uint8_t RL_ICON[3] = {ICON_TEMPO, ICON_TIME, ICON_LEVEL};   /* (MPE
 static int32_t graph_ht = 100;
 #include "ui_fm6op.c"                                /* EDIT > OPERATOR, OP ENV, OPERATOR 2: FM6's operators (their charts below) */
 #include "ui_gest.c"                                 /* MPE fork: GLO > STRIKE .. LIFT, the gestures' curves */
+#include "ui_grid64.c"                               /* MPE fork: SEQ > GRID, the 64 steps */
 
 /* Matches voice.c: attack is linear, decay and release are exponential
  * (env += (target - env) * k each tick, ~99 % after the set time). Time

@@ -2707,7 +2707,8 @@ static int test_page_cycles(void)
     ok = 1;
     for (i = 0; i < NPAGES; i++) {                       /* every page in a family its button reaches, and its LED */
         uint32_t f = PAGES[i].fam;
-        ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SEQTRK;
+        ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SEQTRK ||
+              PAGES[i].graph == GR_GRID64;
         ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_RECSET;   /* (1.2: GLO's only page; MPE fork: the curves) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK");   /* HOME's: MIXER CLOCK */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
@@ -2853,6 +2854,8 @@ static int test_product_ux(void)
             ok &= song.rec == 0 && !transport_req && msg_is("[SEQ] TO RECORD");
         else if (PAGES[i].graph == GR_ROLL)            /* #133: STEP's roll arms step recording, stopped */
             ok &= song.rec == 1 && !transport_req && ui.page == i && !ui.home;
+        else if (PAGES[i].graph == GR_GRID64)          /* MPE fork, SEQ > GRID: REC writes PITCH at the cursor */
+            ok &= song.rec == 0 && !transport_req && step_on(&TSEL->step[0]) && ui.page == i && !ui.home;
         else ok &= song.rec == 1 && transport_req == 1 && ui.page == i && !ui.home;
     }
     bad += check("REC stays on every page, SONG stopped asks for pattern recording (STEP: step recording, stopped)", ok);
@@ -6817,11 +6820,14 @@ static int test_seq_tools(void)
     ui_power_on();
     go_page(GR_ROLL); frame();
     press_seq(); frames(320);
-    ok = str_eq(cur_page()->title, "DETAIL") && msg_is("HOLD [SEQ] QUICK");   /* (1.5.1, #199) */
+    ok = str_eq(cur_page()->title, "GRID") && msg_is("HOLD [SEQ] QUICK");   /* (MPE fork: GRID after STEP) */
+    press_seq(); frames(320);
+    ok &= str_eq(cur_page()->title, "DETAIL");          /* (1.5.1, #199) */
     press_seq(); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && str_eq(cur_page()->title, "AUTOMATION");
     press_seq(); frames(320);
-    ok &= str_eq(cur_page()->title, "STEP");
+    ok &= str_eq(cur_page()->title, "STEP");             /* (TRACKS on the way: press_seq) */
+    press_seq(); frames(320);
     press_seq(); frames(320);
     press_seq(); frames(320);
     ok &= cur_page()->graph == GR_EVENTS;
@@ -7171,6 +7177,8 @@ static int test_layer_lock(void)
     go_page(GR_TRK); frame();
     press_seq(); frames(400);                          /* (1.2: SEQ, GLO's one page cycles no more) */
     ok = str_eq(cur_page()->title, "STEP") && !ui.lock;
+    press_seq(); frames(400);
+    ok &= str_eq(cur_page()->title, "GRID") && !ui.lock && !ui.layer;     /* (MPE fork) */
     press_seq(); frames(400);
     ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;   /* (1.5.1) */
     press_seq(); frames(400);
@@ -8407,6 +8415,27 @@ static int test_gest(void)
         ui_rec_prefs = 0; rp_apply();
         bad += check("GLO > REC: KNOB 1..3 CLICK COUNT-IN LEVEL, KNOB 4 + OCT+ CLEAR", ok);
     }
+    {   /* MPE fork, SEQ > GRID: KNOB 2 PITCH (heard), 3 VEL, 4 LEN; REC writes at the cursor and moves on by LEN */
+        uint32_t p0;
+        ui_power_on();
+        track_defaults_steps(TSEL);
+        ui.home = 0; ui.page = (uint8_t)gest_page_at("GRID"); page_entered(); ui.force = 1; frame();
+        ui.cursor = 0;
+        p0 = g64.pitch;
+        aud_note = 0;
+        turn(EN_K2, 2);
+        ok = g64.pitch == p0 + 2u && aud_note != 0u;
+        turn(EN_K4, 1);                                  /* LEN 2 or more */
+        ok &= g64.len >= 2u;
+        press(B_REC); frame();
+        ok &= step_on(&TSEL->step[0]) && TSEL->step[0].note[0] == p0 + 2u && TSEL->step[0].vel == g64.vel &&
+              TSEL->step[1].time == ST_TIE && ui.cursor == g64.len && !song.rec;
+        bad += check("SEQ > GRID: KNOB 2 PITCH heard, KNOB 4 LEN; REC writes it at the cursor, on by LEN", ok);
+        g64.len = 1;
+        g64.pitch = 60;
+        g64.vel = 100;
+        aud_note = 0;
+    }
     return bad;
 }
 /* MPE fork, MENU > LARGE XL (ui_xl.c), toned down: every screen LARGE's (bold), only a knob just turned on HOME or a
@@ -9191,14 +9220,16 @@ static int head_is(const char *s)
     int on = head_slot(b);
     return s ? on && b[0] == s[0] && b[1] == s[1] : !on;
 }
+/* (MPE fork: the letter after "TR1" on HOME, "n TR1" on a page: its columns from the text's end) */
+#define HS_X0 (4 + text_w(&AF_S, ui.home ? "TR1" : "1 TR1") + 3)
 static int test_head_slot(void)
 {
     int bad = 0, ok;
     ui_power_on();
     frames(50);
-    ok = head_is(0) && !head_ink_cols(23, 32);
+    ok = head_is(0) && !head_ink_cols(HS_X0, HS_X0 + 9);
     project_save(1); ui.msg_t = 0; frames(50);
-    ok &= head_is("B") && head_ink_cols(23, 32) > 4;
+    ok &= head_is("B") && head_ink_cols(HS_X0, HS_X0 + 9) > 4;
     bad += check("header: no letter at power-on; \"1 B\" after PROJECT SAVE to B", ok);
     trk[0].step[0].note[0] = 70; trk[0].step[0].n = 1; frames(50);
     ok = head_is("B*");
@@ -9229,7 +9260,7 @@ static int test_head_slot(void)
     song.sel = 1; ok &= head_is("-");
     song.sel = 0;
     ui_message("SAVED"); frames(20);
-    ok &= !head_ink_cols(23, 32);
+    ok &= !head_ink_cols(HS_X0, HS_X0 + 9);
     seq_stop(); ui.msg_t = 0; frames(50);
     bad += check("header: a song playing: its section's slot (\"1 B\", T2 \"-\"); a message hides it; STOP: \"A\"", ok &&
                  head_is("A"));

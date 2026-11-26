@@ -190,7 +190,7 @@ static int select_page(void)
     }
     go_title("SONG"); frame();
     turn(EN_SELECT, 1);
-    ok &= title_is("SONG");                             /* (GLO: one page) */
+    ok &= title_is("REC");                              /* (MPE fork: GLO > REC after SONG) */
     bad += check("  PAGE: EDIT's round is the engine's pages; a family of one page stays", ok);
 
     go_title("ENV"); frame();

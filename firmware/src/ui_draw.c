@@ -377,12 +377,31 @@ static void draw_head(void)
     ui.head_sig = sig;
     metro_x = -1;
     cv_begin(240, H_HEAD, T_BG);
-    cv_icon_mid(HEAD_TRK_X, H_HEAD / 2, 16, trk_icon(song.sel, 1), midi_lit(song.sel) ? T_TEXT : T_ACCENT, T_BG);   /* (1.5.5:
-                                                       * a MIDI IN note into it, #208: lit) */
+    {   /* MPE fork: the page's number in its family and the track, "2 TR1" (HOME: "TR1"), in place of the track's cushion,
+         * the track's colour (a MIDI IN note into it, #208: lit) */
+        char hd[12];
+        int32_t ib[4];
+        uint32_t i, n = 0;
+        hd[0] = 0;
+        if (!ui.home) {
+            for (i = 0; i <= ui.page && i < NPAGES; i++)
+                if (PAGES[i].fam == cur_page()->fam && page_visible(i))
+                    n++;
+            fmt_int(hd, (int32_t)n);
+            str_cpy(hd + str_len(hd), " ", 2);
+        }
+        str_cpy(hd + str_len(hd), "TR", 3);
+        fmt_int(hd + str_len(hd), (int32_t)song.sel + 1);
+        text_ink(&AF_S, hd, ib);
+        GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
+        rx = cv_text(HEAD_TRK_X - ib[0], HEAD_SY, &AF_S, hd, midi_lit(song.sel) ? T_TEXT : T_ACCENT);
+        if (rx < HEAD_REC_X)
+            rx = HEAD_REC_X;
+    }
     if (slot && (centre || !msg)) {                    /* the slot letter (not under a message centred: its room) */
         char l[2] = {sl[0], 0};
         GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
-        rx = cv_text(HEAD_SLOT_X, HEAD_MY, &AF_M, l, sl[0] == '-' ? T_MID : T_THEME);
+        rx = cv_text(rx + 3, HEAD_MY, &AF_M, l, sl[0] == '-' ? T_MID : T_THEME);
         if (sl[1])                                     /* edited since: the mark, up by the letter's top */
             rx = cv_text(rx, HEAD_MY, &AF_M, "*", T_MID);
         rx += 1;                                       /* (the REC mark's cell after it, its ink 3 px on) */
@@ -1668,11 +1687,15 @@ static void ui_draw_page(uint32_t counting)
     }
     cursor_fix();
     gest_poll();                                        /* MPE fork: GLOBAL's curves saved once they rest (ui_gest.c) */
-    if (!ui.home && gest_page(cur_page()->graph)) {     /* MPE fork: a curve page: the curve over the cards and the panel */
+    if ((!ui.home && gest_page(cur_page()->graph)) || grid64_page()) {   /* MPE fork: a curve page (SEQ > GRID): the curve
+                                                         * (the 64 steps) over the cards and the panel */
         if (ui.force)
             draw_frame();
         draw_head();
-        gest_full();
+        if (grid64_page())
+            grid64_full();
+        else
+            gest_full();
         if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
             str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
             ui.msg2[0] = 0;

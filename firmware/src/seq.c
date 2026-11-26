@@ -1054,6 +1054,7 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
  * at the track's GATE (seq_tick lets it go, stopped too). A SLIDE or TIE after it does not hold it. Nothing is recorded:
  * the step is only read */
 static volatile uint16_t aud_req;
+static volatile uint32_t aud_note;              /* MPE fork, SEQ > GRID's PITCH: track + 1 | note << 8 | vel << 16, heard once */
 static __attribute__((noinline)) void seq_audition(void)
 {
     uint32_t r = aud_req, i = (r & 0xFFu) - 1u, idx = r >> 8;
@@ -1455,6 +1456,23 @@ static void events_block(uint32_t n)
     }
     if (aud_req)
         seq_audition();                               /* (STEP PREVIEW: a step sounds, stopped) */
+    if (aud_note) {                                   /* MPE fork, SEQ > GRID: PITCH heard as a 1/16 at the track's GATE */
+        uint32_t r = aud_note, i = (r & 0xFFu) - 1u;
+        aud_note = 0;
+        if (!song.playing && !cin_left && i < NTRK) {
+            track_t *t = &trk[i];
+            step_t s;
+            uint16_t at = t->seq_idx;
+            memset(&s, 0, sizeof s);
+            s.note[0] = (uint8_t)(r >> 8);
+            s.n = 1;
+            s.time = ST_NOTE;
+            s.vel = (uint8_t)(r >> 16);
+            seq_step(t, &s, at, div_samples(2), SEQ_ROLLED);
+            t->seq_hold = 0;
+            t->rat_left = 0;
+        }
+    }
     chain_tick(seq_n);
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
