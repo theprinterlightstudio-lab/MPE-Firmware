@@ -949,7 +949,10 @@ static void draw_foot(void)
             x += cv_icon_in(x, 19 + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, ei, T_MID, T_BG) + 5;
         }
         x = cv_text_fit(x, 19, &AF_S, ename, T_THEME, T_BG, 80);
-        cv_free_text(x + 10, 19, &AF_S, pn, T_TEXT, T_BG, tx - 12 - (x + 10));
+        if (text_w(&AF_M, pn) <= tx - 12 - (x + 10))   /* MPE fork: the sound's name in M where it fits, its capitals */
+            cv_text_on(x + 10, 19 + AF_S_CAP_Y + AF_S_CAP_H - AF_M_CAP_Y - AF_M_CAP_H, &AF_M, pn, T_TEXT, T_BG);   /* on the line's foot */
+        else
+            cv_free_text(x + 10, 19, &AF_S, pn, T_TEXT, T_BG, tx - 12 - (x + 10));
         if (pi != ICON_NONE) {
             GFX_HOOK_ALIGN(0, 19 + AF_S_CAP_Y, 0, 19 + AF_S_CAP_Y + AF_S_CAP_H, AL_V,
                            "footer icons on the names' line");
