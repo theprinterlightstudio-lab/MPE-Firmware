@@ -592,7 +592,7 @@ static __attribute__((noinline)) void esync_coef(track_t *t)   /* (not inlined: 
 #define MPE_PRESS_FOLLOW 4096                           /* Q16: ~10 ms toward a higher sustain, at 1378 ticks/s */
 static int32_t mpe_sus(const voice_t *v, int32_t sus)   /* the sustain level (Q24) at the voice's pressure */
 {
-    int64_t pr = midi_ch[v->mch].at * 258;              /* Q15 */
+    int64_t pr = mpe_press_q15(midi_ch[v->mch].at);    /* Q15, on PRESS's curve */
     return (int32_t)((((int64_t)sus * (11469 + ((21298 * pr) >> 15))) >> 15) + ((((1 << 24) - sus) / 2 * pr) >> 15));
 }
 static int32_t mpe_rate(uint32_t r, uint32_t x)          /* STRIKE: the attack step r scaled by (64 + velocity) / 96 */
@@ -713,7 +713,7 @@ static int32_t mpe_voice_bend_q8(const voice_t *v)
  * LIFT the release); here:
  *   STRIKE -> CUT +20: a harder strike is brighter (always: VEL is no MPE gesture of its own)
  *   PRES   -> CUT +30: brighter as it is pressed; with its own envelopes (FM6, no ADSR to sustain) PRES -> AMP +40 too
- *   SLIDE  -> CUT +40: up the key opens it, down closes it, the centre (CC74 64) leaves it
+ *   SLIDE  -> CUT +40: away from the key's centre (CC74 64) either way opens it (SLIDE's V curve)
  * The same math as those matrix slots (mod.c mod_voice_add), so a slot of the same AMT sounds the same. The amplitude
  * goes into env_out as well: the next block ramps from it (mod.c mod_voice does the same) */
 #define MPE_STRIKE_CUT 20
@@ -725,7 +725,7 @@ static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own, uint32_t ownenv)
     const midi_channel_t *c = &midi_ch[v->mch];
     m->cutoff += (v->mvel * 258 * MPE_STRIKE_CUT) >> 7;
     if (!(own & MPE_OWN_PRES)) {
-        int32_t x = c->at * 258;
+        int32_t x = mpe_press_q15(c->at);
         m->cutoff += (x * MPE_PRES_CUT) >> 7;
         if (ownenv) {
             m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, MPE_PRES_AMP));
@@ -733,7 +733,7 @@ static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own, uint32_t ownenv)
         }
     }
     if (!(own & MPE_OWN_SLIDE))
-        m->cutoff += ((((int32_t)c->cc74 - 64) * 512) * MPE_SLIDE_CUT) >> 7;
+        m->cutoff += (mpe_slide_q15(c->cc74) * MPE_SLIDE_CUT) >> 7;
 }
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {

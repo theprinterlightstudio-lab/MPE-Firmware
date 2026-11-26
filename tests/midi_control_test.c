@@ -219,7 +219,9 @@ static int usb_burst_test(void)
     bad += check("the packet that does not fit is refused (left for the next poll)", !ep1_take(pkt, sizeof pkt) && mi_w - mi_r == 48u);
     for (e = 0; e < 8; e++)                          /* TRS MIDI meanwhile: its 8 slots are free */
         midi_in_event(0x0Bu | 0xB1u << 8 | 1u << 16 | e << 24);
-    bad += check("TRS MIDI into a ring full of USB still fits (no overflow)", !midi_in_overflow && mi_w - mi_r == 56u);
+    /* (MPE fork: the eight CC1 values of one channel merge into the latest, midi_coalesce) */
+    bad += check("TRS MIDI into a ring full of USB still fits (no overflow; a CC1 stream kept as its latest value)",
+                 !midi_in_overflow && mi_w - mi_r == 49u && midi_in_q[(mi_w - 1u) % MQ] == (0x0Bu | 0xB1u << 8 | 1u << 16 | 7u << 24));
     events_block(CTL);
     bad += check("the ring drains with no panic: the held note keeps sounding", gate_note(&trk[0], 48) && mi_r == mi_w);
     bad += check("the refused packet is taken once the ring has room", ep1_take(pkt, sizeof pkt) && mi_w - mi_r == 16u);
@@ -1037,7 +1039,7 @@ static int mpe_expr_test(void)
         ok = m1.cutoff == 0 && m1.amp1 == 32767;
         queued(0xD1, 127, 0, 1);
         m1 = m0; mpe_expr(&k, &m1, 0, 0);              /* PRES full: brighter; the level is the envelope's (env_tick) */
-        ok &= m1.amp1 == 32767 && m1.cutoff == (127 * 258 * MPE_PRES_CUT) >> 7;
+        ok &= m1.amp1 == 32767 && m1.cutoff == (mpe_press_q15(127) * MPE_PRES_CUT) >> 7;
         m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);   /* a PRES slot: none of it here */
         ok &= m1.amp1 == 32767 && m1.cutoff == 0;
         queued(0xD1, 0, 0, 1);
@@ -1051,14 +1053,14 @@ static int mpe_expr_test(void)
         bad += check("MPE default v2: STRIKE -> CUT +20 (a harder strike is brighter)", ok);
         queued(0xB1, 74, 127, 1);
         m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
-        ok = m1.cutoff == (63 * 512 * MPE_SLIDE_CUT) >> 7;
+        ok = m1.cutoff == (mpe_slide_q15(127) * MPE_SLIDE_CUT) >> 7 && m1.cutoff > 10000;
         queued(0xB1, 74, 0, 1);
         m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
-        ok &= m1.cutoff == (-64 * 512 * MPE_SLIDE_CUT) >> 7;
+        ok &= m1.cutoff == (mpe_slide_q15(0) * MPE_SLIDE_CUT) >> 7 && m1.cutoff > 10000;
         m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE, 0);
         ok &= m1.cutoff == 0;
         queued(0xB1, 74, 64, 1);
-        bad += check("MPE expression default: SLIDE -> CUT +40 (up opens, down closes, centre none); a SLIDE slot takes it", ok);
+        bad += check("MPE expression default: SLIDE -> CUT +40 on the V curve (either edge opens, centre none); a SLIDE slot takes it", ok);
     }
     {   /* the amplitude envelope of an MPE voice (env_tick): STRIKE the attack, PRESS the sustain, LIFT the release */
         voice_t k = *a, n;
@@ -1113,24 +1115,24 @@ static int mpe_expr_test(void)
     ok = mpe_own[0] == MPE_OWN_PRES && ma.amp1 > 32000 && mb.amp1 == 0;
     queued(0xD1, 64, 0, 1);
     ma = mpe_mod(t, a);
-    ok &= ma.amp1 > 15000 && ma.amp1 < 17500;
-    bad += check("MPE expression: PRES -> AMP, per note: each note's own pressure sets its level (127 full, 0 silent, 64 half)", ok);
+    ok &= ma.amp1 > 11800 && ma.amp1 < 13200;   /* (half pressure: 0.375, PRESS's soft curve) */
+    bad += check("MPE expression: PRES -> AMP, per note: each note's own pressure sets its level (127 full, 0 silent, 64 0.375)", ok);
 
     /* the same gesture to a second destination: PRES -> CUT too (louder AND brighter as you press) */
     t->p[P_M2SRC] = MS_PRES; t->p[P_M2DST] = MD_CUT; t->p[P_M2AMT] = 63;
     ma = mpe_mod(t, a); mb = mpe_mod(t, b);
-    ok = ma.cutoff > 0 && mb.cutoff == 0 && ma.amp1 > 15000 && mb.amp1 == 0;
+    ok = ma.cutoff > 0 && mb.cutoff == 0 && ma.amp1 > 11800 && mb.amp1 == 0;
     bad += check("MPE expression: one gesture drives several destinations, each with its own AMT (PRES -> AMP and -> CUT)", ok);
 
     /* SLIDE -> SHP, bipolar around CC74 64: up opens, down closes, the centre leaves it; takes SLIDE's fixed route */
     t->p[P_M3SRC] = MS_SLIDE; t->p[P_M3DST] = MD_SHP; t->p[P_M3AMT] = 63;
     queued(0xB1, 74, 127, 1); queued(0xB2, 74, 0, 1);
     ma = mpe_mod(t, a); mb = mpe_mod(t, b);
-    ok = mpe_own[0] == (MPE_OWN_PRES | MPE_OWN_SLIDE) && ma.shape > 0 && mb.shape < 0;
+    ok = mpe_own[0] == (MPE_OWN_PRES | MPE_OWN_SLIDE) && ma.shape > 7900 && mb.shape > 7900;
     queued(0xB2, 74, 64, 1);
     mb = mpe_mod(t, b);
     ok &= mb.shape == 0;
-    bad += check("MPE expression: SLIDE (CC74) per note, bipolar around 64 (up +, down -, centre 0); a SLIDE slot takes its fixed route", ok);
+    bad += check("MPE expression: SLIDE (CC74) per note on the V curve (either edge 1, centre 0); a SLIDE slot takes its fixed route", ok);
 
     /* LIFT: 0 while the note is held, its note-off's release velocity after; a note-on of velocity 0: 64 */
     ok = mod_mpe(t, a, MS_LIFT) == 0;
@@ -1150,6 +1152,47 @@ static int mpe_expr_test(void)
         ok = mod_mpe(t, &k, MS_PRES) == 50 * 258 && mod_mpe(t, &k, MS_SLIDE) == 0 && mod_mpe(t, &k, MS_LIFT) == 0;
         t->at = 0;
         bad += check("MPE expression: a note not from MPE takes the part's AT as PRES, SLIDE centred, LIFT 0", ok);
+    }
+    {   /* Equator's default 5D curves: PRESS slightly soft, SLIDE a V from the key's centre */
+        int32_t q, last = -1, mono = 1;
+        uint32_t i;
+        for (i = 0; i <= 127u; i++) { q = mpe_press_q15(i); mono &= q >= last; last = q; }
+        ok = mono && mpe_press_q15(0) == 0 && mpe_press_q15(127) > 32700 && mpe_press_q15(64) > 12200 && mpe_press_q15(64) < 12700;
+        for (last = 40000, i = 0; i <= 64u; i++) { q = mpe_slide_q15(i); mono &= q <= last; last = q; }
+        for (last = -1, i = 64; i <= 127u; i++) { q = mpe_slide_q15(i); mono &= q >= last; last = q; }
+        ok &= mono && mpe_slide_q15(64) == 0 && mpe_slide_q15(0) == 32767 && mpe_slide_q15(127) > 32700 &&
+              mpe_slide_q15(80) > 20000 && mpe_slide_q15(48) > 20000;   /* (a quarter of the way out: past 0.6) */
+        bad += check("MPE curves: PRESS slightly soft (64: 0.375), SLIDE a V (centre 0, edges 1, steep near the centre)", ok);
+    }
+    {   /* a Seaboard's stream into the ring: bend / pressure / CC74 for five fingers, never drained, the notes kept */
+        uint32_t i, f, w0, n;
+        mi_r = mi_w = 0; midi_in_overflow = 0;
+        for (f = 0; f < 5u; f++)
+            midi_enqueue((0x9u) | (0x91u + f) << 8 | (60u + f) << 16 | 100u << 24, 1);
+        for (i = 0; i < 400u; i++)
+            for (f = 0; f < 5u; f++) {
+                midi_enqueue(0xEu | (0xE1u + f) << 8 | (i & 127u) << 16 | 64u << 24, 1);
+                midi_enqueue(0xDu | (0xD1u + f) << 8 | (i & 127u) << 16, 1);
+                midi_enqueue(0xBu | (0xB1u + f) << 8 | 74u << 16 | (i & 127u) << 24, 1);
+            }
+        w0 = mi_w - mi_r;
+        ok = !midi_in_overflow && w0 < MQ;
+        for (n = 0, i = mi_r; i != mi_w; i++)          /* the five notes still first, in order */
+            n += ((midi_in_q[i % MQ] >> 8) & 0xF0u) == 0x90u;
+        ok &= n == 5u && ((midi_in_q[mi_r % MQ] >> 16) & 0x7Fu) == 60u;
+        for (f = 0; f < 5u; f++) {                     /* each stream's latest value is there */
+            uint32_t seen = 0;
+            for (i = mi_r; i != mi_w; i++) {
+                uint32_t q = midi_in_q[i % MQ];
+                seen |= q == (0xEu | (0xE1u + f) << 8 | (399u & 127u) << 16 | 64u << 24);
+            }
+            ok &= seen;
+        }
+        midi_enqueue(0x8u | 0x81u << 8 | 60u << 16, 1);   /* a note-off: kept after them */
+        midi_enqueue(0xEu | 0xE1u << 8 | 5u << 16 | 64u << 24, 1);
+        ok &= ((midi_in_q[(mi_w - 1u) % MQ] >> 8) & 0xFFu) == 0xE1u && ((midi_in_q[(mi_w - 2u) % MQ] >> 8) & 0xFFu) == 0x81u;
+        bad += check("MIDI in: an MPE controller's stream (5 fingers x bend / pressure / CC74) never overflows the ring; latest values kept, notes in order", ok);
+        mi_r = mi_w; midi_in_overflow = 0;
     }
     memset(&t->p[P_M1SRC], 0, 12 * sizeof t->p[0]);
     mpe_mod(t, a);

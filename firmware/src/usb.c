@@ -165,7 +165,8 @@ static uint32_t sx_out_q[SXQ];
 static volatile uint32_t so_w, so_r;
 #endif
 
-/* MIDI rings: 4-byte USB-MIDI event packets */
+/* MIDI rings: 4-byte USB-MIDI event packets (MPE fork: an MPE controller streams bend, pressure and CC74 for every
+ * finger, a Seaboard ~5 messages a millisecond with five fingers down: midi_coalesce keeps them in the ring) */
 #define MQ 64u
 static uint32_t midi_in_q[MQ], midi_out_q[MQ];
 static uint32_t midi_in_ms[MQ];
@@ -174,11 +175,40 @@ static volatile uint32_t fm1_ms;                    /* also declared by core.h; 
 static volatile uint32_t mi_w, mi_r, mo_w, mo_r;
 static volatile uint8_t midi_in_overflow;               /* audio ISR discards a broken stream and releases notes */
 
+/* MPE fork: a continuous controller (pitch bend, channel pressure, poly pressure, CC1 / CC11 / CC74) arriving while
+ * the ring is a quarter full replaces the newest one of its kind still waiting on its channel (same status, same
+ * key / CC), when no note of that channel is queued after it: only the latest value of a stream matters, and the
+ * ring no longer fills up (an overflow releases every note, seq.c). Not the oldest packet (the reader's). 1: merged */
+static int midi_coalesce(uint32_t pkt, uint32_t source)
+{
+    uint32_t st = (pkt >> 8) & 0xF0u, ch = (pkt >> 8) & 0x0Fu, d1 = (pkt >> 16) & 0x7Fu, j, w = mi_w, r = mi_r;
+    if (w - r < MQ / 4u ||
+        !(st == 0xE0u || st == 0xD0u || st == 0xA0u || (st == 0xB0u && (d1 == 1u || d1 == 11u || d1 == 74u))))
+        return 0;
+    for (j = w - 1u; j != r; j--) {
+        uint32_t q = midi_in_q[j % MQ], qs = (q >> 8) & 0xFFu;
+        if ((qs & 0x0Fu) != ch || qs >= 0xF0u)
+            continue;
+        if ((qs & 0xF0u) == 0x90u || (qs & 0xF0u) == 0x80u)
+            return 0;                                   /* a note of the channel after it: keep the order */
+        if (qs == ((pkt >> 8) & 0xFFu) && (st == 0xE0u || st == 0xD0u || ((q >> 16) & 0x7Fu) == d1)) {
+            midi_in_q[j % MQ] = pkt;
+            midi_in_ms[j % MQ] = fm1_ms;
+            midi_in_source[j % MQ] = (uint8_t)source;
+            RING_PUBLISH();
+            return mi_r - r <= j - r;                   /* (still waiting: the reader has not passed it) */
+        }
+    }
+    return 0;
+}
+
 static int midi_enqueue(uint32_t pkt, uint32_t source)
 {
     uint32_t at = mi_w % MQ;
     if (midi_in_overflow)
         return 0;
+    if (midi_coalesce(pkt, source))
+        return 1;
     if (mi_w - mi_r >= MQ) {
         midi_in_overflow = 1;
         return 0;

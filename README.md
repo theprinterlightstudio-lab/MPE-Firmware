@@ -41,7 +41,7 @@ destination, and several at once, each slot with its own amount:
 | Strike | `VEL` | the note-on velocity, 0..1 (it already sets the level) |
 | Press | `PRES` | the note's own channel aftertouch, 0..1 |
 | Glide | (pitch) | the per-note bend above |
-| Slide | `SLIDE` | the note's own CC74, bipolar around 64 (the centre is 0) |
+| Slide | `SLIDE` | the note's own CC74 on the V curve: 0 at the key's centre, 1 at either edge |
 | Lift | `LIFT` | the note's release velocity: 0 while held, how fast it was let go after |
 
 **Default expression.** With no slot set, every MPE note already plays the way most of ROLI Equator's factory
@@ -53,7 +53,17 @@ presets do (voice.c `env_tick` and `mpe_expr`):
   settles to 0.35 of SUS. Fully pressed it holds SUS plus half of the way to the top, so even a SUS 0 pluck
   sustains while pressed. It follows a press within about 10 ms. Pressing also brightens (`CUT +30`). Engines with
   their own envelopes (FM6) take Press as a level instead (`AMP +40`).
-- **Slide** brightens up the key and darkens down it (`CUT +40`); the centre leaves it.
+- **Slide** brightens as the finger moves away from the key's centre, either way (`CUT +40`).
+
+**Response curves** (Equator's default 5D Touch curves, applied to every MPE note before the sound reads it): Strike,
+Glide and Lift are linear; **Press** is slightly soft (half pressure reads as 0.375); **Slide** is a V from the key's
+centre (CC74 64 reads 0) rising steeply to 1 at either edge. The matrix's `PRES` and `SLIDE` sources read the curved
+values, so `SLIDE` is 0..1 (0 at the centre).
+
+**A dense MPE stream never overflows the MIDI input ring**: while the ring is a quarter full, a new pitch bend,
+channel pressure, poly pressure or CC1 / CC11 / CC74 replaces the newest one of its kind still waiting on its channel
+(never across a note of that channel). Before this, five fingers' bend, pressure and CC74 could fill the 64-message
+ring, and an overflow releases every note and recentres every channel's bend.
 - **Lift** sets the release: a fast lift rings twice as long as REL, a slow one is 1.5 times as short, and a
   note-off without release velocity plays REL as set.
 
