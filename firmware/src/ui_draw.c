@@ -943,7 +943,7 @@ static void draw_foot(void)
             str_cpy(ti + 4, ti + 10, sizeof ti - 4);    /* #93: "AUTOMATION 6/6" -> "AUTO 6/6" where the sound's name */
             tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);   /* would be cut (MENU > LARGE) */
         }
-        int32_t ly = big ? 16 : 19;                   /* MPE fork, the taller footer: the names' line 3 px up, no engine icon */
+        int32_t ly = big ? 14 : 19;                   /* MPE fork, the taller footer: the names' line 5 px up, no engine icon */
         x = 8;
         if (FELUCCA_ICONS && !big) {
             if (ei != ICON_NONE)
@@ -958,9 +958,9 @@ static void draw_foot(void)
             int32_t ch = nf == &AF_L ? AF_L_CAP_H : nf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H;
             int32_t cy = nf == &AF_L ? AF_L_CAP_Y : nf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y;
             if (nf == &AF_S)
-                cv_free_text(8, 34 + HALF_UP(21 - ch) - cy, &AF_S, pn, T_TEXT, T_BG, 224);
+                cv_free_text(8, 33 + HALF_UP(21 - ch) - cy, &AF_S, pn, T_TEXT, T_BG, 224);
             else
-                cv_text_on(8, 34 + HALF_UP(21 - ch) - cy, nf, pn, T_TEXT, T_BG);
+                cv_text_on(8, 33 + HALF_UP(21 - ch) - cy, nf, pn, T_TEXT, T_BG);
         } else if (text_w(&AF_M, pn) <= tx - 12 - (x + 10))   /* MPE fork: the sound's name in M where it fits, its capitals */
             cv_text_on(x + 10, 19 + AF_S_CAP_Y + AF_S_CAP_H - AF_M_CAP_Y - AF_M_CAP_H, &AF_M, pn, T_TEXT, T_BG);   /* on the line's foot */
         else
