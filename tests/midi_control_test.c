@@ -1035,77 +1035,58 @@ static int mpe_expr_test(void)
         memset(&m0, 0, sizeof m0);
         m0.amp1 = 32767;
         k.mvel = 0;
-        m1 = m0; mpe_expr(&k, &m1, 0, 0);              /* nothing struck, pressed or slid: no change (ADSR engine) */
-        ok = m1.cutoff == 0 && m1.amp1 == 32767;
+        m1 = m0; mpe_expr(&k, &m1, 0);                 /* nothing struck, pressed, slid or lifted: quieter */
+        ok = m1.cutoff == 0 && m1.amp1 > 12000 && m1.amp1 < 12600 && k.env_out == m1.amp1;
         queued(0xD1, 127, 0, 1);
-        m1 = m0; mpe_expr(&k, &m1, 0, 0);              /* PRES full: brighter; the level is the envelope's (env_tick) */
-        ok &= m1.amp1 == 32767 && m1.cutoff == (mpe_press_q15(127) * MPE_PRES_CUT) >> 7;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);   /* a PRES slot: none of it here */
+        m1 = m0; mpe_expr(&k, &m1, 0);                 /* PRES full: the whole level, brighter */
+        ok &= m1.amp1 > 32600 && m1.cutoff == (127 * 258 * MPE_PRES_CUT) >> 7;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);      /* a PRES slot: none of it here */
         ok &= m1.amp1 == 32767 && m1.cutoff == 0;
         queued(0xD1, 0, 0, 1);
-        m1 = m0; mpe_expr(&k, &m1, 0, 1);              /* own envelopes (FM6): PRES -> AMP +40, unpressed 0.375 */
-        ok &= m1.amp1 > 12000 && m1.amp1 < 12600 && k.env_out == m1.amp1;
-        bad += check("MPE default v2: PRES -> CUT +30; its level on the envelope (env_tick), or AMP +40 with an engine's own envelopes", ok);
+        bad += check("MPE default: PRES -> AMP +40 and CUT +30 (unpressed 0.375 of the level, pressed whole and brighter); a PRES slot takes it", ok);
         k.mvel = 127;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
         ok = m1.cutoff == (127 * 258 * MPE_STRIKE_CUT) >> 7;
         k.mvel = 0;
-        bad += check("MPE default v2: STRIKE -> CUT +20 (a harder strike is brighter)", ok);
+        bad += check("MPE default: STRIKE -> CUT +20 (a harder strike is brighter)", ok);
         queued(0xB1, 74, 127, 1);
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
-        ok = m1.cutoff == (mpe_slide_q15(127) * MPE_SLIDE_CUT) >> 7 && m1.cutoff > 10000;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        ok = m1.cutoff == (63 * 512 * MPE_SLIDE_CUT) >> 7;
         queued(0xB1, 74, 0, 1);
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES, 0);
-        ok &= m1.cutoff == (mpe_slide_q15(0) * MPE_SLIDE_CUT) >> 7 && m1.cutoff > 10000;
-        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE, 0);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        ok &= m1.cutoff == (-64 * 512 * MPE_SLIDE_CUT) >> 7;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE);
         ok &= m1.cutoff == 0;
         queued(0xB1, 74, 64, 1);
-        bad += check("MPE expression default: SLIDE -> CUT +40 on the V curve (either edge opens, centre none); a SLIDE slot takes it", ok);
+        bad += check("MPE default: SLIDE -> CUT +40 (up opens, down closes, centre none); a SLIDE slot takes it", ok);
+        midi_ch[1].lift = 100;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        ok = m1.cutoff == (100 * 258 * MPE_LIFT_CUT) >> 7 && m1.cutoff < 0;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_LIFT);
+        ok &= m1.cutoff == 0;
+        midi_ch[1].lift = 0;
+        bad += check("MPE default: LIFT -> CUT -30 (a fast lift darkens the release); a LIFT slot takes it", ok);
     }
-    {   /* the amplitude envelope of an MPE voice (env_tick): STRIKE the attack, PRESS the sustain, LIFT the release */
+    {   /* STRIKE plays the attack of an MPE voice's envelope; the sustain and the release as set */
         voice_t k = *a, n;
-        int32_t d1, d32, d127, sus, lo, hi, plain, r1, r64, r127, i;
+        int32_t d1, d32, d127, i, plain;
         t->p[P_ATK] = 60; t->p[P_DEC] = 40; t->p[P_SUS] = 64; t->p[P_REL] = 60;
         esync_coef(t);
-        mpe_own[0] = 0;
         k.stage = 1; k.env = 0; k.mvel = 127; env_tick(t, &k); d127 = k.env;
         k.stage = 1; k.env = 0; k.mvel = 32; env_tick(t, &k); d32 = k.env;
         k.stage = 1; k.env = 0; k.mvel = 1; env_tick(t, &k); d1 = k.env;
         n = k; n.mch = VOICE_MCH_NONE; n.stage = 1; n.env = 0; n.mvel = 127; env_tick(t, &n);
         ok = d32 == (int32_t)T_ESYNC(t)[0] && d127 > d32 * 197 / 100 && d127 < d32 * 201 / 100 &&
              d1 > d32 * 66 / 100 && d1 < d32 * 69 / 100 && n.env == d32;
-        bad += check("MPE default v2: STRIKE sets the attack (velocity 127 twice as fast as ATK, 32 as set, 1 two thirds); other notes as set", ok);
-
-        sus = 64 << 17;
-        k.stage = 2; k.env = sus;
         queued(0xD1, 0, 0, 1);
+        k.stage = 2; k.env = 1 << 24;                  /* the sustain: SUS whatever the pressure */
         for (i = 0; i < 6000; i++) env_tick(t, &k);
-        lo = k.env;
-        queued(0xD1, 127, 0, 1);
-        for (i = 0; i < 14; i++) env_tick(t, &k);      /* ~10 ms */
-        r1 = k.env;
-        for (i = 0; i < 6000; i++) env_tick(t, &k);
-        hi = k.env;
-        ok = lo > sus * 34 / 100 && lo < sus * 36 / 100 &&
-             hi > sus + ((1 << 24) - sus) / 2 - (1 << 17) && hi <= sus + ((1 << 24) - sus) / 2 + (1 << 12) &&
-             r1 - lo > (hi - lo) * 55 / 100;
-        mpe_own[0] = MPE_OWN_PRES;                     /* a PRES slot: SUS as set */
-        for (i = 0; i < 6000; i++) env_tick(t, &k);
-        ok &= k.env > sus - (1 << 12) && k.env < sus + (1 << 12);
-        mpe_own[0] = 0;
-        queued(0xD1, 0, 0, 1);
-        bad += check("MPE default v2: PRESS holds the sustain (unpressed 0.35 of SUS, pressed SUS + half the rest, follows a press in ~10 ms); a PRES slot: SUS", ok);
-
-        n = k; n.mch = VOICE_MCH_NONE; n.stage = 3; n.env = 1 << 23; env_tick(t, &n); plain = (1 << 23) - n.env;
-        k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 127; env_tick(t, &k); r127 = (1 << 23) - k.env;
-        k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 64; env_tick(t, &k); r64 = (1 << 23) - k.env;
-        k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 1; env_tick(t, &k); r1 = (1 << 23) - k.env;
-        ok = r64 == plain && r127 > plain * 49 / 100 && r127 < plain * 51 / 100 && r1 > plain * 148 / 100 && r1 < plain * 152 / 100;
-        mpe_own[0] = MPE_OWN_LIFT;
+        ok &= k.env > (64 << 17) - (1 << 12) && k.env < (64 << 17) + (1 << 12);
+        n = k; n.mch = VOICE_MCH_NONE; n.stage = 3; n.env = 1 << 23; env_tick(t, &n); plain = n.env;
         k.stage = 3; k.env = 1 << 23; midi_ch[1].lift = 127; env_tick(t, &k);
-        ok &= (1 << 23) - k.env == plain;
-        mpe_own[0] = 0; midi_ch[1].lift = 0;
-        bad += check("MPE default v2: LIFT sets the release (fast 127: twice as long, 64 as set, slow 1: 1.5x as short); a LIFT slot: as set", ok);
+        ok &= k.env == plain;                          /* the release: REL whatever the lift */
+        midi_ch[1].lift = 0;
+        bad += check("MPE default: STRIKE sets the attack (velocity 127 twice as fast as ATK, 32 as set, 1 two thirds); sustain and release as set", ok);
     }
 
     /* PRES -> AMP 64: each note's own pressure is its gain (one pressed fully, the other not at all) */
@@ -1115,24 +1096,24 @@ static int mpe_expr_test(void)
     ok = mpe_own[0] == MPE_OWN_PRES && ma.amp1 > 32000 && mb.amp1 == 0;
     queued(0xD1, 64, 0, 1);
     ma = mpe_mod(t, a);
-    ok &= ma.amp1 > 11800 && ma.amp1 < 13200;   /* (half pressure: 0.375, PRESS's soft curve) */
-    bad += check("MPE expression: PRES -> AMP, per note: each note's own pressure sets its level (127 full, 0 silent, 64 0.375)", ok);
+    ok &= ma.amp1 > 15000 && ma.amp1 < 17500;
+    bad += check("MPE expression: PRES -> AMP, per note: each note's own pressure sets its level (127 full, 0 silent, 64 half)", ok);
 
     /* the same gesture to a second destination: PRES -> CUT too (louder AND brighter as you press) */
     t->p[P_M2SRC] = MS_PRES; t->p[P_M2DST] = MD_CUT; t->p[P_M2AMT] = 63;
     ma = mpe_mod(t, a); mb = mpe_mod(t, b);
-    ok = ma.cutoff > 0 && mb.cutoff == 0 && ma.amp1 > 11800 && mb.amp1 == 0;
+    ok = ma.cutoff > 0 && mb.cutoff == 0 && ma.amp1 > 15000 && mb.amp1 == 0;
     bad += check("MPE expression: one gesture drives several destinations, each with its own AMT (PRES -> AMP and -> CUT)", ok);
 
     /* SLIDE -> SHP, bipolar around CC74 64: up opens, down closes, the centre leaves it; takes SLIDE's fixed route */
     t->p[P_M3SRC] = MS_SLIDE; t->p[P_M3DST] = MD_SHP; t->p[P_M3AMT] = 63;
     queued(0xB1, 74, 127, 1); queued(0xB2, 74, 0, 1);
     ma = mpe_mod(t, a); mb = mpe_mod(t, b);
-    ok = mpe_own[0] == (MPE_OWN_PRES | MPE_OWN_SLIDE) && ma.shape > 7900 && mb.shape > 7900;
+    ok = mpe_own[0] == (MPE_OWN_PRES | MPE_OWN_SLIDE) && ma.shape > 0 && mb.shape < 0;
     queued(0xB2, 74, 64, 1);
     mb = mpe_mod(t, b);
     ok &= mb.shape == 0;
-    bad += check("MPE expression: SLIDE (CC74) per note on the V curve (either edge 1, centre 0); a SLIDE slot takes its fixed route", ok);
+    bad += check("MPE expression: SLIDE (CC74) per note, bipolar around 64 (up +, down -, centre 0); a SLIDE slot takes its fixed route", ok);
 
     /* LIFT: 0 while the note is held, its note-off's release velocity after; a note-on of velocity 0: 64 */
     ok = mod_mpe(t, a, MS_LIFT) == 0;
@@ -1152,17 +1133,6 @@ static int mpe_expr_test(void)
         ok = mod_mpe(t, &k, MS_PRES) == 50 * 258 && mod_mpe(t, &k, MS_SLIDE) == 0 && mod_mpe(t, &k, MS_LIFT) == 0;
         t->at = 0;
         bad += check("MPE expression: a note not from MPE takes the part's AT as PRES, SLIDE centred, LIFT 0", ok);
-    }
-    {   /* Equator's default 5D curves: PRESS slightly soft, SLIDE a V from the key's centre */
-        int32_t q, last = -1, mono = 1;
-        uint32_t i;
-        for (i = 0; i <= 127u; i++) { q = mpe_press_q15(i); mono &= q >= last; last = q; }
-        ok = mono && mpe_press_q15(0) == 0 && mpe_press_q15(127) > 32700 && mpe_press_q15(64) > 12200 && mpe_press_q15(64) < 12700;
-        for (last = 40000, i = 0; i <= 64u; i++) { q = mpe_slide_q15(i); mono &= q <= last; last = q; }
-        for (last = -1, i = 64; i <= 127u; i++) { q = mpe_slide_q15(i); mono &= q >= last; last = q; }
-        ok &= mono && mpe_slide_q15(64) == 0 && mpe_slide_q15(0) == 32767 && mpe_slide_q15(127) > 32700 &&
-              mpe_slide_q15(80) > 20000 && mpe_slide_q15(48) > 20000;   /* (a quarter of the way out: past 0.6) */
-        bad += check("MPE curves: PRESS slightly soft (64: 0.375), SLIDE a V (centre 0, edges 1, steep near the centre)", ok);
     }
     {   /* a Seaboard's stream into the ring: bend / pressure / CC74 for five fingers, never drained, the notes kept */
         uint32_t i, f, w0, n;

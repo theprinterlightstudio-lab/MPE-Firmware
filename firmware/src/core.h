@@ -381,7 +381,7 @@ static midi_channel_t midi_ch[16];
  * mpe_bend: the member channels' bend range in semitones until a channel's own RPN 0 (MENU > MIDI > BEND RNG in MPE
  * mode, which replaces T2 CHANNEL there; live, as BASE CH; default 48, the MPE spec's). mpe_own[part]: the matrix
  * (mod.c mod_begin, each block) has a slot on PRES (bit 0) / SLIDE (bit 1) / LIFT (bit 2): that gesture then goes
- * only where the slots send it; without one it keeps its default expression (voice.c env_tick, mpe_expr; SLIDE also
+ * only where the slots send it; without one it keeps its default expression (voice.c mpe_expr; SLIDE also
  * eng_fm6.c's low-pass) */
 #ifndef MPE_VERSION
 #define MPE_VERSION "V1.0"           /* the MPE fork's own: the splash, MENU > ABOUT (FELUCCA_VERSION: the base) */
@@ -394,25 +394,6 @@ static uint8_t mpe_own[NTRK];
 #define MPE_OWN_PRES 1u
 #define MPE_OWN_SLIDE 2u
 #define MPE_OWN_LIFT 4u
-
-/* MPE response curves (Equator's default 5D Touch curves): an MPE note's gestures as the sound reads them, Q15 0..32767.
- * STRIKE, GLIDE and LIFT linear; PRESS slightly soft (y = (x + x^2) / 2: half pressure gives 0.375); SLIDE a V from the
- * key's centre (CC74 64: 0) rising steeply to 1 at either edge (y = 1 - (1 - d)^4, d the distance from the centre) */
-static int32_t mpe_press_q15(uint32_t at)
-{
-    int32_t x = (int32_t)(at > 127u ? 127u : at) * 258;
-    return (x + ((x * x) >> 15)) >> 1;
-}
-static int32_t mpe_slide_q15(uint32_t cc74)
-{
-    int32_t d = ((int32_t)cc74 - 64) * 512, u;
-    d = d < 0 ? -d : d;
-    if (!d)
-        return 0;                                       /* (the centre exactly) */
-    u = 32767 - (d > 32767 ? 32767 : d);
-    u = (u * u) >> 15;
-    return 32767 - ((u * u) >> 15);
-}
 
 static track_t trk[NTRK];        /* the instrument: four parts */
 static song_t song;

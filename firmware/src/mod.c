@@ -18,14 +18,12 @@
  *         (a smooth random line, one cycle behind S&H, continuous where S&H steps); bipolar
  *   Both are per track (one value for every voice) and cost no state but the one value kept per cycle.
  *   MPE (a Seaboard's 5D: STRIKE is VEL, GLIDE the per-note bend, voice.c), per voice, of the note's own MIDI channel:
- *   PRES  the note's pressure (channel aftertouch of its member channel) on PRESS's curve (core.h mpe_press_q15,
- *         slightly soft), 0..1; a note not from MPE: the part's AT
- *   SLIDE the note's CC74 (the key's Y) on SLIDE's V curve (core.h mpe_slide_q15): 0 at the key's centre (64),
- *         rising to 1 at either edge (Equator's default); a note not from MPE: 0
+ *   PRES  the note's pressure (channel aftertouch of its member channel), 0..1; a note not from MPE: the part's AT
+ *   SLIDE the note's CC74 (the key's Y), bipolar around 64 (the centre: 0); a note not from MPE: 0
  *   LIFT  the note's release velocity (its note-off's), 0..1: 0 while the note is held, then how fast it was let go
- *   An MPE note has a default expression without any slot (voice.c env_tick and mpe_expr, Equator-like: STRIKE the
- *   attack, PRES the sustain and CUT +30, SLIDE -> CUT +40, LIFT the release). A slot on PRES, SLIDE or LIFT takes
- *   that gesture from it (core.h
+ *   An MPE note has a default expression without any slot (voice.c mpe_expr: STRIKE the attack and CUT +20, PRES
+ *   -> AMP +40 and CUT +30, SLIDE -> CUT +40, LIFT -> CUT -30). A slot on PRES, SLIDE or LIFT takes that gesture
+ *   from it (core.h
  *   mpe_own): it then goes only where the slots send it, so one gesture can drive several destinations, each with
  *   its own AMT
  * Destinations:
@@ -69,7 +67,8 @@ _Static_assert(NELEM(N_MSRC) == MS_N && NELEM(N_MDST) == MD_N, "N_MSRC / N_MDST 
 _Static_assert(P_M2SRC == P_M1SRC + 3 && P_M4AMT == P_M1SRC + 11 && P_M4AMT + 1 == P_FM1_ATK, "matrix slots: 3 ids each");
 #define NMSLOT 4u
 #define MS_VOICE(s) (((s) >= MS_ENV && (s) <= MS_RAND) || (s) >= MS_PRES)   /* a value per voice */
-#define MS_BIPOLAR(s) ((s) == MS_LFO || (s) == MS_KEY || (s) == MS_RAND || (s) == MS_SH || (s) == MS_SLEW)
+#define MS_BIPOLAR(s) ((s) == MS_LFO || (s) == MS_KEY || (s) == MS_RAND || (s) == MS_SH || (s) == MS_SLEW || \
+                       (s) == MS_SLIDE)
 #define MD_ENGINE(d) ((d) >= MD_E1 && (d) < MD_E1 + 8)           /* E1..E8: P_E0..P_E7 */
 
 /* the track parameter of a per-block destination */
@@ -122,7 +121,7 @@ static int32_t mod_mpe(const track_t *t, const voice_t *v, uint32_t s)
     if (v->mch >= 16u)
         return s == MS_PRES ? t->at * 258 : 0;
     c = &midi_ch[v->mch];
-    return s == MS_PRES ? mpe_press_q15(c->at) : s == MS_SLIDE ? mpe_slide_q15(c->cc74) : c->lift * 258;
+    return s == MS_PRES ? c->at * 258 : s == MS_SLIDE ? ((int32_t)c->cc74 - 64) * 512 : c->lift * 258;
 }
 
 /* source s of the track: the per-track ones, the per-voice ones of the latest note-on */
