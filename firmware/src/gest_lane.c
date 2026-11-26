@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* MPE fork: the gestures recorded with a track (MPE mode). Each track has one expression lane, 4 samples a step: the
- * GLIDE (pitch bend), PRESS (aftertouch) and SLIDE (CC74) of the finger playing that track's newest Seaboard note.
+ * GLIDE (pitch bend), PRESS (aftertouch) and SLIDE (CC74) of the finger playing that track's newest Seaboard note, and
+ * its LIFT (release velocity) where it is let go; STRIKE is the step's own velocity (rec_note).
  * Recording (the track armed and playing): every quarter step, while that finger is down, its expression is written
  * over the sample (DUB and CC ONLY too: a gesture is a performance, as the knobs' motion); REPLACE empties the samples
  * it passes with no finger down. Playback: a step note starts on the track's own play channel (MCH_PLAY + track, core.h
@@ -12,7 +13,7 @@
 #define GL_N (NSTEP * GL_SUB)
 #define GL_EMPTY 0                                  /* (a sample holds the bend + GL_OFS: never 0) */
 #define GL_OFS 16384
-typedef struct { int16_t bend; uint8_t at, cc74; } glane_t;
+typedef struct { int16_t bend; uint8_t at, cc74, lift, rsv; } glane_t;
 static glane_t glane[NTRK][GL_N];
 static uint16_t glane_slot[NTRK];                   /* the sample the sequencer is on, + 1 (0: none yet) */
 static uint8_t glane_any[NTRK];                     /* the lane holds a sample */
@@ -33,7 +34,7 @@ static void glane_apply(uint32_t tr, const glane_t *g)
     c->bend = (int16_t)(g->bend - GL_OFS);
     c->at = g->at;
     c->cc74 = g->cc74;
-    c->lift = 0;
+    c->lift = g->lift;                              /* (0 but where the finger was let go) */
     c->rpn = glane_rng[tr][0];
     c->semis = glane_rng[tr][1];
     c->cents = glane_rng[tr][2];
@@ -76,9 +77,21 @@ static __attribute__((noinline)) void glane_tick(track_t *t)   /* (kept out of t
             g->bend = (int16_t)(c->bend + GL_OFS);
             g->at = c->at;
             g->cc74 = c->cc74;
+            g->lift = 0;
             glane_rng[tr][0] = c->rpn;
             glane_rng[tr][1] = c->semis;
             glane_rng[tr][2] = c->cents;
+            glane_any[tr] = 1;
+            return;
+        }
+        if (glane_fing[tr]) {                       /* the finger let go: its LIFT, once */
+            const midi_channel_t *c = &midi_ch[ch];
+            glane_t *g = &glane[tr][s];
+            g->bend = (int16_t)(c->bend + GL_OFS);
+            g->at = 0;
+            g->cc74 = c->cc74;
+            g->lift = c->lift;
+            glane_fing[tr] = 0;
             glane_any[tr] = 1;
             return;
         }

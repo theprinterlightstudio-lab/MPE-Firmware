@@ -1246,10 +1246,13 @@ static int mpe_rec_test(void)
     t->seq_idx = 2; t->seq_pos = 0; glane_slot[0] = 0;
     glane_tick(t);
     ok = glane_any[0] && glane[0][8].bend == 2048 + GL_OFS && glane[0][8].at == 77 && glane[0][8].cc74 == 100;
-    queued(0x82, 67, 0, 1);
+    queued(0x82, 67, 40, 1);                           /* (let go with LIFT 40) */
     glane_slot[0] = 0; t->seq_pos = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), 2) / 2u;
-    glane_tick(t);                                     /* (the finger up: nothing written) */
-    ok &= glane[0][10].bend == GL_EMPTY;
+    glane_tick(t);                                     /* (the finger up: its LIFT, once) */
+    ok &= glane[0][10].bend != GL_EMPTY && glane[0][10].lift == 40 && glane[0][8].lift == 0;
+    glane_slot[0] = 0; t->seq_pos = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), 2) * 3u / 4u;
+    glane_tick(t);                                     /* (then nothing) */
+    ok &= glane[0][11].bend == GL_EMPTY;
     seq_stop(); events_block(CTL);
     song.rec = 0;
     t->seq_idx = 2;
@@ -1260,7 +1263,10 @@ static int mpe_rec_test(void)
     song.g[G_ROUTE] = 0; t->seq_idx = 2;
     ok &= glane_mch(t) == VOICE_MCH_NONE;              /* (not MPE mode: none) */
     song.g[G_ROUTE] = ROUTE_MPE;
-    bad += check("MPE: armed, the finger's GLIDE / PRESS / SLIDE are recorded with the track and played back", ok);
+    t->seq_idx = 2; t->seq_pos = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), 2) / 2u; glane_slot[0] = 0;
+    song.playing = 1; glane_tick(t); song.playing = 0;
+    ok &= midi_ch[MCH_PLAY].lift == 40;                /* (played back: the LIFT where it was let go) */
+    bad += check("MPE: armed, the finger's GLIDE / PRESS / SLIDE / LIFT are recorded with the track and played back", ok);
     glane_clear(0);
     return bad;
 }
