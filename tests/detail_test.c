@@ -101,21 +101,23 @@ static int page_cycle(void)
     pattern(4);
     ok = str_eq(cur_page()->title, "STEP");
     press_seq(); frames(320);
+    ok &= str_eq(cur_page()->title, "GRID");           /* (MPE fork: SEQ > GRID after STEP) */
+    press_seq(); frames(320);
     ok &= str_eq(cur_page()->title, "DETAIL") && detail_on() && cur_page()->graph == GR_ROLL && ui.cursor == 4u &&
           song.seq_mode;
     press_seq(); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && !detail_on();
     press_seq(); frames(320);
     ok &= str_eq(cur_page()->title, "STEP") && !detail_on();
-    bad += check("SEQ: STEP -> DETAIL (the same cursor) -> AUTOMATION -> STEP", ok);
+    bad += check("SEQ: STEP -> GRID -> DETAIL (the same cursor) -> AUTOMATION -> STEP", ok);
     go_detail();
     {
         char ti[20];
         page_title(ti);
-        ok = str_eq(ti, "DETAIL 2/4");                 /* (MPE fork: SEQ > TRACKS the fourth) */
+        ok = str_eq(ti, "DETAIL 3/5");                 /* (MPE fork: GRID the second, TRACKS the fifth) */
     }
     ok &= help_page() && str_eq(help_page(), "[PRESETS]STEP[K1]CHANCE, 1:4, FILL");
-    bad += check("  its footer title DETAIL 2/4 (not the scale), its HELP hint", ok);
+    bad += check("  its footer title DETAIL 3/5 (not the scale), its HELP hint", ok);
     return bad;
 }
 

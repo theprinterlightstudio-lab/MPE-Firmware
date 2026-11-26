@@ -27,6 +27,7 @@ typedef struct {
     struct { uint8_t factory[16][32]; uint32_t user, filter; } favorites;
     uint8_t gest_tab[1408];                    /* PER5 (MPE fork): what SAVE gave sounds in place (core.h gest_tab) */
     uint8_t gest_glob[24];                     /* .. and the GLOBAL gesture curves (core.h mpe_gest_glob) */
+    uint8_t mpe_more[8];                       /* .. [0] GLO > REC's MODE (core.h rec_mode), the rest 0 */
 } persist_t;
 #define PERSIST_MAGIC 0x50455235u
 #ifdef GEST_TAB_N
@@ -37,7 +38,7 @@ _Static_assert(GEST_TAB_N * GEST_TAB_E == 1408u && GEST_BYTES == 24u, "PER5: the
 static int settings_import(persist_t *p, int n)
 {
     int current = n == (int)sizeof *p && p->magic == PERSIST_MAGIC;
-    int g = (int)(sizeof p->gest_tab + sizeof p->gest_glob);   /* (MPE fork: PER5's tail) */
+    int g = (int)(sizeof p->gest_tab + sizeof p->gest_glob + sizeof p->mpe_more);   /* (MPE fork: PER5's tail) */
     int old4 = n == (int)sizeof *p - g && p->magic == 0x50455234u;   /* (MPE fork: no table) */
     int old3 = (n == (int)(sizeof *p - sizeof p->favorites) - g || n == (int)(sizeof *p - sizeof p->favorites)) &&
                p->magic == 0x50455233u;
@@ -48,6 +49,7 @@ static int settings_import(persist_t *p, int n)
     if (!current) {
         memset(p->gest_tab, 0, sizeof p->gest_tab);
         memset(p->gest_glob, 0, sizeof p->gest_glob);
+        memset(p->mpe_more, 0, sizeof p->mpe_more);
     }
     if (old1) {
         panel_t old;
@@ -116,6 +118,7 @@ static int settings_import(persist_t *p, int n)
             mpe_gest_glob[i] = gest_byte_fit(i, p->gest_glob[i]);
         mpe_gest_glob[GEST_FLAGS] &= GEST_V;
         memcpy(gest_tab, p->gest_tab, sizeof gest_tab);
+        rec_mode = (uint8_t)(p->mpe_more[0] < RM_N ? p->mpe_more[0] : RM_OVERDUB);
         for (i = 0; i < GEST_TAB_N; i++)                 /* (an entry this firmware cannot read: dropped) */
             if (gest_tab[i * GEST_TAB_E] != 1u || gest_tab[i * GEST_TAB_E + 3u] > UP_SLOTS)
                 memset(&gest_tab[i * GEST_TAB_E], 0, GEST_TAB_E);
@@ -138,6 +141,8 @@ static void settings_export(persist_t *p)
 #ifdef GEST_TAB_N
     memcpy(p->gest_tab, gest_tab, sizeof p->gest_tab);   /* (MPE fork) */
     memcpy(p->gest_glob, mpe_gest_glob, sizeof p->gest_glob);
+    memset(p->mpe_more, 0, sizeof p->mpe_more);
+    p->mpe_more[0] = rec_mode;
 #endif
 #ifdef FELUCCA_FAVORITES
     memcpy(&p->favorites, &favorites, sizeof favorites);

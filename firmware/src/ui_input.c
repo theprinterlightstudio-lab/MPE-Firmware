@@ -1054,8 +1054,11 @@ static void edit_param(uint32_t slot, int32_t steps)
         return;
     }
     if (pg->graph == GR_RECSET) {                        /* MPE fork, GLO > REC: CLICK COUNT-IN LEVEL (ui_layer.c) */
-        if (slot < 3u) {
+        if (slot < 2u) {
             rec_set(slot, (uint32_t)clamp((int32_t)rp_get(RL_F[slot]) + (steps > 0 ? 1 : -1), 0, 2));
+            settings_later();
+        } else if (slot == 2u) {                         /* MODE: OVERDUB REPLACE CC ONLY */
+            rec_mode = (uint8_t)clamp((int32_t)rec_mode + (steps > 0 ? 1 : -1), 0, RM_N - 1);
             settings_later();
         }
         return;

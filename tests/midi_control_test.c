@@ -1212,6 +1212,26 @@ static int mpe_rec_test(void)
     queued(0x83, 69, 0, 1);
     seq_stop(); events_block(CTL);
     bad += check("MPE: not armed, a Seaboard note only plays", ok);
+
+    /* MPE fork, GLO > REC MODE: CC ONLY writes no note; REPLACE clears the steps the play head enters */
+    for (i = 0; i < 64u; i++)
+        step_clear(&t->step[i]);
+    rec_mode = RM_CC;
+    song.rec = 1; seq_start(); events_block(CTL);
+    queued(0x92, 67, 90, 1);
+    ok = !step_has(t, 67, 0) && voice_of(t, 67);
+    queued(0x82, 67, 0, 1);
+    seq_stop(); events_block(CTL);
+    t->step[5].note[0] = 50; t->step[5].n = 1; t->step[5].time = ST_NOTE;
+    rec_mode = RM_REPLACE;
+    seq_start();
+    t->seq_idx = 5;                                    /* (the play head entering step 5, armed: seq.c seq_enter) */
+    seq_enter(t, 0, 16);
+    ok &= !step_on(&t->step[5]);
+    seq_stop(); events_block(CTL);
+    song.rec = 0;
+    rec_mode = RM_OVERDUB;
+    bad += check("MPE: REC MODE CC ONLY writes no note; REPLACE clears the steps it passes while armed", ok);
     return bad;
 }
 /* MPE's master channel (the one below BASE CH: MIDI CH1): the whole MPE part's. Its bend bends every note on top of

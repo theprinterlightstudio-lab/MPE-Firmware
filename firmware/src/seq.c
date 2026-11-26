@@ -505,6 +505,8 @@ static __attribute__((noinline)) int32_t rec_nudge(int32_t off, uint32_t period)
  * notes of one step only). */
 static void rec_note(track_t *t, uint32_t note, uint32_t vel)
 {
+    if (rec_mode == RM_CC)                          /* MPE fork: CC ONLY, the notes stay as they are */
+        return;
     uint32_t len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u, idx = t->seq_idx % len, k;
     uint32_t period = div_samples((uint32_t)t->p[P_SDIV]), cur = step_samples(t, period, t->seq_idx);
     uint32_t next = t->seq_pos > cur / 2u, sounds;
@@ -512,6 +514,8 @@ static void rec_note(track_t *t, uint32_t note, uint32_t vel)
     step_t *s;
     if (next)
         idx = (idx + 1u) % len;
+    if (next)
+        rec_ahead[trk_index(t)] = (uint8_t)(idx + 1u); /* (MPE fork, REPLACE: entering it keeps this note) */
     s = &t->step[idx];
     /* the step's notes play later in this pass (it is the next one, not played early yet, or the one playing whose
      * nudge has not come yet): what sounds now must not play again there (rskip) */
@@ -1205,6 +1209,18 @@ static __attribute__((noinline)) void seq_enter(track_t *t, uint32_t top, uint32
 {
     if (!t->seq_idx)
         t->cond_loop = (uint8_t)(top || t->cond_loop + 1u >= COND_LOOPS ? 0u : t->cond_loop + 1u);
+    if (rec_mode == RM_REPLACE && rec_on(t) && !t->rh_n) {   /* MPE fork, REPLACE: the step entered is recorded anew */
+        uint32_t i = trk_index(t);
+        if (rec_ahead[i] != t->seq_idx + 1u) {
+            step_t *s = &t->step[t->seq_idx];
+            s->n = 0;
+            s->time = ST_REST;
+            s->flags = 0;
+            s->vel = 0;
+            s->hit = s->acc = 0;
+        }
+        rec_ahead[i] = 0;
+    }
     rec_hold(t, t->seq_idx, len);
 }
 

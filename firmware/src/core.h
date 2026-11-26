@@ -408,6 +408,12 @@ static uint8_t mpe_own[NTRK];
  * mpe_gest[part]: a sound's, stored with it (user presets: upreset.c, the record's unused bytes; projects: track 1's,
  * project.c); every older record holds 0 = every gesture GLOBAL. mpe_gest_glob: GLOBAL's (settings_persist.c, PER5).
  * The sound only matters for the MPE part (track 1) */
+/* MPE fork, GLO > REC's MODE (live recording, seq.c): OVERDUB a note joins what the step holds (as ever), REPLACE a
+ * step the play head enters while recording loses its notes first, CC ONLY notes are not written (knob moves, CCs
+ * and gestures are, as motion). Saved with the settings (settings_persist.c, PER5) */
+enum { RM_OVERDUB, RM_REPLACE, RM_CC, RM_N };
+static uint8_t rec_mode;
+static uint8_t rec_ahead[NTRK];                 /* (REPLACE: a note recorded into the next step early: idx + 1, kept) */
 enum { GEST_STRIKE, GEST_GLIDE, GEST_SLIDE, GEST_PRESS, GEST_LIFT, GEST_N };
 enum { GK_START, GK_P1, GK_P2, GK_END, GK_N };
 #define GEST_BYTES 24u

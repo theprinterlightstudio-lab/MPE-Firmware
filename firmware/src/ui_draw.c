@@ -1240,11 +1240,13 @@ static void draw_columns(void)
         }
         return;
     }
-    if (cur_page()->graph == GR_RECSET) {               /* MPE fork, GLO > REC: CLICK COUNT LEVEL, CLEAR */
-        for (c = 0; c < 3u; c++) {
+    if (cur_page()->graph == GR_RECSET) {               /* MPE fork, GLO > REC: CLICK COUNT MODE, CLEAR */
+        static const char *const RM_NAME[RM_N] = {"OVERDUB", "REPLACE", "CC ONLY"};
+        for (c = 0; c < 2u; c++) {
             uint32_t v = rp_get(RL_F[c]);
-            draw_column(c, RL_LABEL[c], rl_name(c, v), "", c < 2u && !v ? T_DIM : VAL(c), (int32_t)v * 500, RL_ICON[c]);
+            draw_column(c, RL_LABEL[c], rl_name(c, v), "", !v ? T_DIM : VAL(c), (int32_t)v * 500, RL_ICON[c]);
         }
+        draw_column(2, "MODE", RM_NAME[rec_mode % RM_N], "", VAL(2u), (int32_t)rec_mode * 500, ICON_X_REC);
         draw_act_column(3, "CLEAR", act_ready() || act_col() != 4u ? VAL(3u) : T_DIM, ICON_CLEAR);
         return;
     }
