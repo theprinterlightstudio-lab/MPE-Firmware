@@ -501,10 +501,10 @@ static const page_t PAGES[] = {
                                                              * (ui.c detail_on, ui_input.c sd_turn) */
     {"AUTOMATION", FAM_SEQ, SC_TRACK, GR_EVENTS, {0xFF, 0xFF, 0xFF, 0xFF}},  /* the locks, events, CHANCE and RATCH as a
                                                                              * list, PLAY and CLEAR (ui_events.c) */
-    {"TRACKS", FAM_SEQ, SC_GLOBAL, GR_SEQTRK, {0xFF, 0xFF, 0xFF, 0xFF}},   /* MPE fork: the page SEQ opens first (ui.c
-                                                                             * open_family), the four tracks' rows (16 steps
-                                                                             * each) and KNOB 1..4 their LEVEL, as HOME LEVELS
-                                                                             * (ui.c levels_view); a tap on: STEP .. */
+    {"TRACKS", FAM_SEQ, SC_TRK, GR_SEQTRK, {0, 1, 2, 3}},   /* MPE fork: the page SEQ opens first (ui_input.c), the four
+                                                             * tracks' rows (16 steps each, as HOME TRACKS) and KNOB 1..4
+                                                             * the selected one's LEVEL PAN REV MUTE, as the MIXER's (SC_TRK,
+                                                             * ALGORITHM picks the track); a tap on: STEP .. */
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
      * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},

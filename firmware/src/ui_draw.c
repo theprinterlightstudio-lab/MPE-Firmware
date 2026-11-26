@@ -994,7 +994,7 @@ static void draw_columns(void)
     char val[12];
     const char *unit;
     (void)motion_mask(song.sel, card_mot_mask);       /* (PLAY OFF: no scan) */
-    if (ui.home || seqtrk()) {                          /* (MPE fork: SEQ > TRACKS as HOME LEVELS) */
+    if (ui.home) {
         for (c = 0; c < 4u; c++) {
             int16_t *vp;
             const param_desc_t *d = home_param(c, &vp);

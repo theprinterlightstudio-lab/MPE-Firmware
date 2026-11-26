@@ -8372,19 +8372,23 @@ static int test_gest(void)
     memset(mpe_gest_glob, 0, sizeof mpe_gest_glob);
     bad += check("gestures: SELECT all the way left: GLOBAL again", ok);
 
-    {   /* MPE fork, SEQ > TRACKS: the SEQ button opens it first; KNOB 2 is T2's LEVEL; the keys play (no step entry) */
-        int16_t l2;
+    {   /* MPE fork, SEQ > TRACKS: the SEQ button opens it first; KNOB 1..4 the selected track's LEVEL PAN REV MUTE (the
+         * MIXER's); the keys play (no step entry) */
+        int16_t l, p;
         ui_power_on();
         go_home(); frame();
+        song.sel = 1;
         press(B_SEQ);
         ok = !ui.home && cur_page()->graph == GR_SEQTRK && !song.seq_mode;
-        l2 = trk[1].p[P_LEVEL];
-        turn(EN_K2, -3);
-        ok &= trk[1].p[P_LEVEL] < l2;
+        l = trk[1].p[P_LEVEL];
+        p = trk[1].p[P_PAN];
+        turn(EN_K1, -3);
+        turn(EN_K2, 3);
+        ok &= trk[1].p[P_LEVEL] < l && trk[1].p[P_PAN] > p;
         ui.force = 1; frame();
         frames(600); press(B_SEQ);
         ok &= cur_page()->graph == GR_ROLL && song.seq_mode;
-        bad += check("SEQ > TRACKS: SEQ opens it first, KNOB 1..4 the four tracks' LEVEL, a tap on: STEP", ok);
+        bad += check("SEQ > TRACKS: SEQ opens it first, KNOB 1..4 the selected track's LEVEL PAN REV MUTE, a tap on: STEP", ok);
     }
     return bad;
 }

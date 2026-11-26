@@ -109,7 +109,7 @@ static uint32_t leds_inv(void) { return settings_leds == LEDS_INV && ui_leds_inv
 enum { HV_SCOPE, HV_TRACKS, HV_LEVELS, HV_COUNT };
 static int home_tracks(void) { return ui_home_view == HV_TRACKS || ui_home_view == HV_LEVELS; }
 static int home_levels(void) { return ui_home_view == HV_LEVELS; }
-/* MPE fork: SEQ > TRACKS (the four tracks' rows, KNOB 1..4 their LEVEL: HOME LEVELS' view on a SEQ page) */
+/* MPE fork: SEQ > TRACKS (the four tracks' rows as HOME TRACKS; KNOB 1..4 the MIXER's, SC_TRK) */
 static int seqtrk(void);
 static int levels_view(void);
 enum { RP_CLICK, RP_LEVEL, RP_COUNTIN };
@@ -1768,7 +1768,7 @@ static uint32_t preset_visible(uint32_t cur, uint32_t total, uint32_t row)
 /* HOME: the track KNOB k edits (MENU > HOME LEVELS, 1.5: track k; else the selected one) and what: the engine's four
  * main parameters, or (LEVELS) the track's LEVEL, as the GLO layer's knobs */
 static int seqtrk(void) { return !ui.home && ui.page < NPAGES && PAGES[ui.page].graph == GR_SEQTRK; }
-static int levels_view(void) { return ui.home ? home_levels() : seqtrk(); }
+static int levels_view(void) { return ui.home && home_levels(); }
 static track_t *home_trk(uint32_t k) { return levels_view() ? &trk[k & 3u] : TSEL; }
 static const param_desc_t *home_param(uint32_t k, int16_t **vp)
 {
