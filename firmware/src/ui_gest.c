@@ -101,35 +101,37 @@ static void gest_knob(uint32_t slot, int32_t steps)
     }
 }
 
-/* SAVE tapped on a gesture page: the sound's curves kept for it in place (core.h gest_tab), whichever sound it is,
- * replacing what it had; a sound on GLOBAL only: its entry gone. The preset itself is not written */
+/* SAVE tapped on a gesture page, ARP, ARP 2, SCL or CHORD: the sound's curves and its ARP / SCL / CHORD kept for it
+ * in place (core.h gest_tab), whichever sound it is, replacing what it had. The preset itself is not written */
+static int gest_save_page(void)
+{
+    const page_t *pg = cur_page();
+    return !ui.home && (pg->graph == GR_GEST || pg->fam == FAM_ARP || pg->fam == FAM_SCL);
+}
 static void gest_save(void)
 {
     track_t *t = TSEL;
     uint32_t tr = song.sel % NTRK, i;
     int32_t k = gest_tab_find(t->eng_req, t->preset, t->user);
-    if (!(mpe_gest[tr][GEST_FLAGS] & 31u)) {
-        if (k >= 0)
-            memset(&gest_tab[(uint32_t)k * GEST_TAB_E], 0, GEST_TAB_E);
-        ui_message("CURVES: GLOBAL");
-    } else {
-        for (i = 0; k < 0 && i < GEST_TAB_N; i++)
-            if (gest_tab[i * GEST_TAB_E] != 1u)
-                k = (int32_t)i;
-        if (k < 0) {
-            ui_message("CURVES FULL");
-            return;
-        }
-        {
-            uint8_t *e = &gest_tab[(uint32_t)k * GEST_TAB_E];
-            e[0] = 1u;
-            e[1] = t->eng_req;
-            e[2] = t->user ? 0u : t->preset;
-            e[3] = t->user;
-            memcpy(e + 4, mpe_gest[tr], GEST_BYTES);
-        }
-        ui_message("CURVES SAVED");
+    uint8_t *e;
+    for (i = 0; k < 0 && i < GEST_TAB_N; i++)
+        if (gest_tab[i * GEST_TAB_E] != 1u)
+            k = (int32_t)i;
+    if (k < 0) {
+        ui_message("SOUND MEMORY FULL");
+        return;
     }
+    e = &gest_tab[(uint32_t)k * GEST_TAB_E];
+    memset(e, 0, GEST_TAB_E);
+    e[0] = 1u;
+    e[1] = t->eng_req;
+    e[2] = t->user ? 0u : t->preset;
+    e[3] = t->user;
+    memcpy(e + 4, mpe_gest[tr], GEST_BYTES);
+    e[GEST_TAB_KEPT] = 1u;
+    for (i = 0; i < sizeof SND_KEEP; i++)
+        e[GEST_TAB_KEPT + 1u + i] = (uint8_t)(clamp(motion_base_value(t, SND_KEEP[i]), -64, 127) + 64);
+    ui_message("SAVED WITH THE SOUND");
     gest_dirty = 0;
     settings_save();
 }

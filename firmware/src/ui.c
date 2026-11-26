@@ -1338,12 +1338,20 @@ static void fm4_load_preset(track_t *t, uint32_t k)
 #endif
 
 static void set_engine_of(track_t *t, uint32_t ei);
-/* MPE fork: the curves SAVE gave the sound track t now plays (core.h gest_tab), else what it has */
+/* MPE fork: what SAVE gave the sound track t now plays (core.h gest_tab): its curves, its ARP / SCL / CHORD; else what
+ * it has */
 static void gest_tab_load(track_t *t)
 {
     int32_t i = gest_tab_find(t->eng_req, t->preset, t->user);
-    if (i >= 0)
-        memcpy(mpe_gest[trk_index(t)], &gest_tab[(uint32_t)i * GEST_TAB_E + 4u], GEST_BYTES);
+    const uint8_t *e;
+    uint32_t k;
+    if (i < 0)
+        return;
+    e = &gest_tab[(uint32_t)i * GEST_TAB_E];
+    memcpy(mpe_gest[trk_index(t)], e + 4u, GEST_BYTES);
+    if (e[GEST_TAB_KEPT] == 1u)
+        for (k = 0; k < sizeof SND_KEEP; k++)
+            t->p[SND_KEEP[k]] = (int16_t)param_fit(&TP[SND_KEEP[k]], (int32_t)e[GEST_TAB_KEPT + 1u + k] - 64);
 }
 /* preset pi of the engine the track asked for: the sound only (not the steps, not param_kept) */
 static void apply_preset_to(track_t *t, uint32_t pi)

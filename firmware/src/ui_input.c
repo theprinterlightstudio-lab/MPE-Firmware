@@ -1611,8 +1611,8 @@ static void ui_input(void)
         ui_message("STOP TO UNDO");
     else if (save == BT_HOLD)                                /* SAVE held: undo the last sound load */
         undo_swap();
-    else if (save == BT_TAP && !ui.confirm && !ui.home && gest_page(cur_page()->graph))
-        gest_save();                                    /* MPE fork: the curves kept for this sound (ui_gest.c) */
+    else if (save == BT_TAP && !ui.confirm && gest_save_page())
+        gest_save();                                    /* MPE fork: curves, ARP, SCL kept for this sound (ui_gest.c) */
     else if (save == BT_TAP && !ui.confirm)             /* SAVE acts on release (a hold is the undo) */
         open_family(FAM_SAVE);
     if (ui.confirm) {                                   /* OCT- cancels, OCT+ does it; nothing else reacts */

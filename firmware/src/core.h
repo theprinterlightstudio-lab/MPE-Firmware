@@ -416,13 +416,18 @@ enum { GK_START, GK_MID, GK_END };
 #define GEST_START_MAX 47
 static uint8_t mpe_gest[NTRK][GEST_BYTES];
 static uint8_t mpe_gest_glob[GEST_BYTES];
-/* the curves SAVE gave a sound in place (GLO > STRIKE .. LIFT, a tap of SAVE: ui_gest.c gest_save), whichever sound it is:
- * a factory preset (engine, preset) or a user preset (its slot), without writing the preset itself. GEST_TAB_N entries of
- * 20 bytes: [0] 1 used, [1] the engine, [2] the factory preset, [3] the user preset's slot + 1 (0: a factory one), [4..19]
- * the curves (the layout above). Kept with the settings (settings_persist.c, PER5); loading that sound again takes them
- * (gest_tab_load: a factory preset, a user preset, a Program Change of either) */
+/* what SAVE gave a sound in place (a tap of SAVE on GLO > STRIKE .. LIFT, ARP, ARP 2, SCL or CHORD: ui_gest.c
+ * gest_save), whichever sound it is: a factory preset (engine, preset) or a user preset (its slot), without writing the
+ * preset itself. GEST_TAB_N entries of GEST_TAB_E bytes: [0] 1 used, [1] the engine, [2] the factory preset, [3] the user
+ * preset's slot + 1 (0: a factory one), [4..19] the curves (the layout above), [20] 1: [21..34] hold the track settings
+ * SND_KEEP (each + 64: ARP, ARP 2, SCL, CHORD), which a sound load otherwise leaves alone (ui.c param_kept). Kept with
+ * the settings (settings_persist.c, PER5); loading that sound again takes them (gest_tab_load: a factory preset, a user
+ * preset, a Program Change of either) */
 #define GEST_TAB_N 32u
-#define GEST_TAB_E 20u
+#define GEST_TAB_E 36u
+#define GEST_TAB_KEPT 20u
+static const uint8_t SND_KEEP[14] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE, P_ASWING, P_APROB, P_AHOLD, P_AORDER,
+                                     P_ROOT, P_SCALE, P_QUANT, P_TRANS, P_CHRD, P_VOIC};
 static uint8_t gest_tab[GEST_TAB_N * GEST_TAB_E];
 static int32_t gest_tab_find(uint32_t eng, uint32_t pre, uint32_t usr)
 {

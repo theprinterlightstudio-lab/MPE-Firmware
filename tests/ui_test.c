@@ -8317,6 +8317,27 @@ static int test_gest(void)
             memset(gest_tab, 0, sizeof gest_tab);
             bad += check("gestures: SAVE on a curve page keeps the curves for the sound in place (a factory one too), "
                          "loading it brings them back, kept with the settings", ok);
+            {   /* ARP and SCL too, from their pages */
+                int16_t arp;
+                apply_preset_to(&trk[0], 2);
+                ui.home = 0; ui.page = (uint8_t)gest_page_at("ARP"); page_entered(); frame();
+                arp = (int16_t)(trk[0].p[P_AMODE] == 0 ? 1 : 0);
+                trk[0].p[P_AMODE] = arp;
+                trk[0].p[P_TRANS] = 5;
+                press(B_SAVE); frames(10);
+                ok = cur_page()->fam == FAM_ARP;
+                trk[0].p[P_AMODE] = (int16_t)!arp;
+                trk[0].p[P_TRANS] = 0;
+                apply_preset_to(&trk[0], 3);                 /* another sound: ARP / SCL left alone */
+                ok &= trk[0].p[P_AMODE] == !arp && trk[0].p[P_TRANS] == 0;
+                apply_preset_to(&trk[0], 2);                 /* back: its own */
+                ok &= trk[0].p[P_AMODE] == arp && trk[0].p[P_TRANS] == 5;
+                trk[0].p[P_AMODE] = 0;
+                trk[0].p[P_TRANS] = 0;
+                memset(gest_tab, 0, sizeof gest_tab);
+                bad += check("sound memory: SAVE on ARP keeps ARP and SCL with the sound in place, its load brings them "
+                             "back; another sound leaves them", ok);
+            }
         }
     }
     {   /* the project: track 1's */

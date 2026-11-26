@@ -26,11 +26,11 @@ typedef struct {
     panel_t panel;
     uint32_t bold;
     struct { uint8_t factory[16][32]; uint32_t user, filter; } favorites;
-    uint8_t gest_tab[640];                     /* PER5 (MPE fork): the curves SAVE gave sounds in place (core.h gest_tab) */
+    uint8_t gest_tab[1152];                    /* PER5 (MPE fork): what SAVE gave sounds in place (core.h gest_tab) */
 } persist_t;
 #define PERSIST_MAGIC 0x50455235u
 #ifdef GEST_TAB_N
-_Static_assert(GEST_TAB_N * GEST_TAB_E == 640u, "PER5: the gesture table");
+_Static_assert(GEST_TAB_N * GEST_TAB_E == 1152u, "PER5: the sounds' table");
 #endif
 
 /* Normalize in place; 1 = current, 2 = migrated, 0 = invalid. */
