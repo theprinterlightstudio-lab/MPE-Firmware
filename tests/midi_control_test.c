@@ -1023,10 +1023,42 @@ static int mpe_expr_test(void)
     if (!ok)
         return bad;
 
-    /* no slot: the gestures keep their fixed route (both brighten the note) */
+    /* no slot: the gestures keep their default expression (voice.c mpe_expr, Equator-like) */
     memset(&t->p[P_M1SRC], 0, 12 * sizeof t->p[0]);
     mpe_mod(t, a);
-    bad += check("MPE expression: without a PRES / SLIDE slot both keep their fixed route (mpe_own 0)", mpe_own[0] == 0u);
+    bad += check("MPE expression: without a PRES / SLIDE / LIFT slot each keeps its default (mpe_own 0)", mpe_own[0] == 0u);
+    {
+        vmod_t m0, m1;
+        voice_t k = *a;
+        memset(&m0, 0, sizeof m0);
+        m0.amp1 = 32767;
+        m1 = m0; mpe_expr(&k, &m1, 0);                 /* nothing pressed, slid or lifted: quieter, as it was */
+        ok = m1.cutoff == 0 && m1.amp1 > 12000 && m1.amp1 < 12600 && k.env_out == m1.amp1;
+        queued(0xD1, 127, 0, 1);
+        m1 = m0; mpe_expr(&k, &m1, 0);                 /* PRES full: the whole level, brighter */
+        ok &= m1.amp1 > 32600 && m1.cutoff == (127 * 258 * MPE_PRES_CUT) >> 7;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);      /* a PRES slot: none of it here */
+        ok &= m1.amp1 == 32767 && m1.cutoff == 0;
+        bad += check("MPE expression default: PRES -> AMP +40 and CUT +30 (unpressed 0.375 of the level, pressed whole and brighter)", ok);
+        queued(0xD1, 0, 0, 1);
+        queued(0xB1, 74, 127, 1);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        ok = m1.cutoff == (63 * 512 * MPE_SLIDE_CUT) >> 7;
+        queued(0xB1, 74, 0, 1);
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        ok &= m1.cutoff == (-64 * 512 * MPE_SLIDE_CUT) >> 7;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_SLIDE);
+        ok &= m1.cutoff == 0;
+        queued(0xB1, 74, 64, 1);
+        bad += check("MPE expression default: SLIDE -> CUT +40 (up opens, down closes, centre none); a SLIDE slot takes it", ok);
+        midi_ch[1].lift = 100;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES);
+        ok = m1.cutoff == (100 * 258 * MPE_LIFT_CUT) >> 7 && m1.cutoff < 0;
+        m1 = m0; mpe_expr(&k, &m1, MPE_OWN_PRES | MPE_OWN_LIFT);
+        ok &= m1.cutoff == 0;
+        midi_ch[1].lift = 0;
+        bad += check("MPE expression default: LIFT -> CUT -30 (a fast lift darkens the release); a LIFT slot takes it", ok);
+    }
 
     /* PRES -> AMP 64: each note's own pressure is its gain (one pressed fully, the other not at all) */
     t->p[P_M1SRC] = MS_PRES; t->p[P_M1DST] = MD_AMP; t->p[P_M1AMT] = 64;

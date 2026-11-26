@@ -380,14 +380,16 @@ static midi_channel_t midi_ch[16];
 /* MPE expression (Seaboard 5D: STRIKE = VEL, PRESS, GLIDE = bend, SLIDE = CC74, LIFT = release velocity).
  * mpe_bend: the member channels' bend range in semitones until a channel's own RPN 0 (MENU > MIDI > BEND RNG in MPE
  * mode, which replaces T2 CHANNEL there; live, as BASE CH; default 48, the MPE spec's). mpe_own[part]: the matrix
- * (mod.c mod_begin, each block) has a slot on PRES (bit 0) / SLIDE (bit 1): that gesture then goes only where the
- * slots send it; without one it keeps its fixed route (both brighten the voice: voice.c, eng_fm6.c's low-pass) */
+ * (mod.c mod_begin, each block) has a slot on PRES (bit 0) / SLIDE (bit 1) / LIFT (bit 2): that gesture then goes
+ * only where the slots send it; without one it keeps its default expression (voice.c mpe_expr; SLIDE also
+ * eng_fm6.c's low-pass) */
 #define MPE_BEND_DEF 48u
 #define MPE_BEND_MAX 96u
 static uint8_t mpe_bend = MPE_BEND_DEF;
 static uint8_t mpe_own[NTRK];
 #define MPE_OWN_PRES 1u
 #define MPE_OWN_SLIDE 2u
+#define MPE_OWN_LIFT 4u
 
 static track_t trk[NTRK];        /* the instrument: four parts */
 static song_t song;

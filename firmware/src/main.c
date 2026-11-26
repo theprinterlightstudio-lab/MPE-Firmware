@@ -210,7 +210,8 @@ static void fm1_main(void)
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
-    autosave_boot(boot_clean);                /* (1.2) the last session's music, under the splash */
+    if (!autosave_boot(boot_clean))           /* (1.2) the last session's music, under the splash; */
+        song.g[G_ROUTE] = ROUTE_MPE;          /* MPE fork: without one, MIDI IN starts in MPE (a saved one keeps its own) */
     for (ms = 0; ms < 400u; ms += 10u) {      /* the splash; the pot followed (MIDI IN plays under it) */
         fm1_delay_ms(10);
         master_poll();

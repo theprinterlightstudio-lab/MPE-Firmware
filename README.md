@@ -44,15 +44,20 @@ destination, and several at once, each slot with its own amount:
 | Slide | `SLIDE` | the note's own CC74, bipolar around 64 (the centre is 0) |
 | Lift | `LIFT` | the note's release velocity: 0 while held, how fast it was let go after |
 
-A slot on `PRES` (or `SLIDE`) takes that gesture away from its fixed brightness route, so it goes only where the slots
-send it. Without such a slot the fixed route stays, so existing sounds behave as before. A note not played from MPE
-reads `PRES` as the part's aftertouch, `SLIDE` as the centre and `LIFT` as 0.
+**Default expression.** With no slot set, every MPE note already plays like ROLI's Equator (the same math as these
+slots, voice.c `mpe_expr`):
 
-Starting points that feel like ROLI's Equator:
-
-- `PRES → AMP +40` and `PRES → CUT +30`: notes swell louder and brighter as you press.
-- `SLIDE → CUT +40` (or `SLIDE → E1..E8`, an engine parameter such as a wave or timbre control): up the key opens the sound.
+- `PRES → AMP +40` and `PRES → CUT +30`: notes swell louder and brighter as you press (an unpressed note plays at
+  about 0.375 of its level).
+- `SLIDE → CUT +40`: up the key opens the sound, down closes it, the centre leaves it.
 - `LIFT → CUT −30`: a fast lift darkens the release tail.
+
+A slot on `PRES`, `SLIDE` or `LIFT` replaces that gesture's default, so it goes only where the slots send it (for
+example `SLIDE → E1..E8`, an engine parameter such as a wave or timbre control). A note not played from MPE reads
+`PRES` as the part's aftertouch, `SLIDE` as the centre and `LIFT` as 0, and has no default expression.
+
+**MIDI IN starts in MPE** in this fork when there is no saved session to restore at power-on (a first boot, or
+`RESTORE LAST` off). A restored session or a loaded project keeps the MIDI IN it was saved with.
 
 Notes pass 1:1 to the MPE part — chord, arp and live recording are bypassed. **Reset All Controllers** (CC121)
 and any route or BASE CH change that moves a channel out of the zone release its notes and recentre its

@@ -21,9 +21,10 @@
  *   PRES  the note's pressure (channel aftertouch of its member channel), 0..1; a note not from MPE: the part's AT
  *   SLIDE the note's CC74 (the key's Y), bipolar around 64 (the centre: 0); a note not from MPE: 0
  *   LIFT  the note's release velocity (its note-off's), 0..1: 0 while the note is held, then how fast it was let go
- *   A slot on PRES or SLIDE takes that gesture from its fixed route (both brighten the note: voice.c, eng_fm6.c;
- *   core.h mpe_own): it then goes only where the slots send it, so one gesture can drive several destinations,
- *   each with its own AMT (PRES -> AMP and PRES -> CUT: louder and brighter as you press)
+ *   An MPE note has a default expression without any slot (voice.c mpe_expr, Equator-like: PRES -> AMP +40 and
+ *   CUT +30, SLIDE -> CUT +40, LIFT -> CUT -30). A slot on PRES, SLIDE or LIFT takes that gesture from it (core.h
+ *   mpe_own): it then goes only where the slots send it, so one gesture can drive several destinations, each with
+ *   its own AMT
  * Destinations:
  *   per voice (vmod_t, like the fixed routings):
  *     PITCH  AMT 63 at a full source = +-11.8 semitones (as LFO DEST PIT)
@@ -194,7 +195,8 @@ static uint32_t mod_own(const int16_t *p)
     uint32_t k, own = 0;
     for (k = 0; k < NMSLOT; k++)
         if (p[P_M1DST + 3u * k] && p[P_M1AMT + 3u * k])
-            own |= p[P_M1SRC + 3u * k] == MS_PRES ? MPE_OWN_PRES : p[P_M1SRC + 3u * k] == MS_SLIDE ? MPE_OWN_SLIDE : 0u;
+            own |= p[P_M1SRC + 3u * k] == MS_PRES ? MPE_OWN_PRES : p[P_M1SRC + 3u * k] == MS_SLIDE ? MPE_OWN_SLIDE :
+                   p[P_M1SRC + 3u * k] == MS_LIFT ? MPE_OWN_LIFT : 0u;
     return own;
 }
 

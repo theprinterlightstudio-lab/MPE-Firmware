@@ -672,6 +672,31 @@ static int32_t mpe_voice_bend_q8(const voice_t *v)
     int32_t range = c->rpn ? ((int32_t)c->semis * 100 + c->cents) * 256 / 100 : (int32_t)mpe_bend * 256;
     return (int32_t)c->bend * range / (c->bend < 0 ? 8192 : 8191);
 }
+/* MPE: an MPE voice's default expression, Equator-like (ROLI's synth for the Seaboard's 5D), each gesture unless a
+ * matrix slot takes it (core.h mpe_own; then it goes only where the slots send it):
+ *   PRES  -> AMP +40 and CUT +30: the note swells louder and brighter as it is pressed (unpressed: 0.375 of its level)
+ *   SLIDE -> CUT +40: up the key opens it, down closes it, the centre (CC74 64) leaves it
+ *   LIFT  -> CUT -30: a fast lift darkens the release tail
+ * The same math as those matrix slots (mod.c mod_voice_add), so a slot of the same AMT sounds the same. The amplitude
+ * goes into env_out as well: the next block ramps from it (mod.c mod_voice does the same) */
+#define MPE_PRES_AMP 40
+#define MPE_PRES_CUT 30
+#define MPE_SLIDE_CUT 40
+#define MPE_LIFT_CUT (-30)
+static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own)
+{
+    const midi_channel_t *c = &midi_ch[v->mch];
+    if (!(own & MPE_OWN_PRES)) {
+        int32_t x = c->at * 258;
+        m->cutoff += (x * MPE_PRES_CUT) >> 7;
+        m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, MPE_PRES_AMP));
+        v->env_out = m->amp1;
+    }
+    if (!(own & MPE_OWN_SLIDE))
+        m->cutoff += ((((int32_t)c->cc74 - 64) * 512) * MPE_SLIDE_CUT) >> 7;
+    if (!(own & MPE_OWN_LIFT))
+        m->cutoff += (c->lift * 258 * MPE_LIFT_CUT) >> 7;
+}
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
     const engine_t *e = ENGINES[t->engine];
@@ -764,12 +789,8 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
                 m.inc += (uint32_t)((int32_t)(m.inc >> 12) * m.fine);
         }
         m.cutoff = ((lfo * p[P_LD_FLT]) >> 7) + ((m.envq15 * p[P_ED_FLT]) >> 7);
-        if (v->mch != VOICE_MCH_NONE) {                 /* MPE: per-note brightness (step 5 aftertouch, step 6 CC74), */
-            if (!(mpe_own[ti] & MPE_OWN_PRES))          /* each unless a matrix slot takes that gesture (mod.c PRES, */
-                m.cutoff += (int32_t)midi_ch[v->mch].at << 7;   /* SLIDE: then it goes where the slots send it) */
-            if (!(mpe_own[ti] & MPE_OWN_SLIDE))
-                m.cutoff += (int32_t)(midi_ch[v->mch].cc74 - 64) << 7;
-        }
+        if (v->mch != VOICE_MCH_NONE)                   /* MPE: the gestures' default expression (mpe_expr) */
+            mpe_expr(v, &m, mpe_own[ti]);
         if (v->vel > 110)                               /* accent opens the filter with the env */
             m.cutoff += (m.envq15 * 24) >> 7;
         m.shape = (64 << 8) + ((lfo * p[P_LD_SHP]) >> 7) + ((m.envq15 * p[P_ED_SHP]) >> 7);

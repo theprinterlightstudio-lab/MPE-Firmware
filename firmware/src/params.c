@@ -203,7 +203,8 @@ static const param_desc_t GP[G_COUNT] = {
     [G_MIDI] = PE("MIDI", N_MIDI_INPUT, 0),
     [G_SYNC] = PE("SYNC", N_DASH, 0),
     /* MIDI IN's routing, edited on MENU > MIDI > MIDI IN (1.2: menu_items.c MI_MIDIIN; up to 1.1.5 GLO > SYSTEM ROUT),
-     * stored with the project as before. (was "--": stored 0 = CH1-4, as MIDI IN always was) */
+     * stored with the project as before. (was "--": stored 0 = CH1-4, as MIDI IN always was; MPE fork: a power-on
+     * without a saved session starts in MPE, main.c) */
     [G_ROUTE] = PE("ROUT", N_ROUTE, 0),
     [G_INFO] = PD("CPU", F_INT, 0, 0, 0),
     [G_SLOT] = PD("SLOT", F_INT, 1, 4, 1),
