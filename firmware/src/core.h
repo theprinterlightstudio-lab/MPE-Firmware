@@ -375,7 +375,8 @@ typedef struct {
     uint8_t rpn;                             /* MPE: RPN 0 has set semis / cents (else the MENU's BEND RNG, mpe_bend) */
     uint8_t lift;                            /* MPE (LIFT): the last note-off's release velocity, 0 while a note sounds */
 } midi_channel_t;
-static midi_channel_t midi_ch[16];
+#define MCH_PLAY 16u                 /* MPE fork: 16 + track, a track's recorded gestures (gest_lane.c), as a channel */
+static midi_channel_t midi_ch[16 + NTRK];
 
 /* MPE expression (Seaboard 5D: STRIKE = VEL, PRESS, GLIDE = bend, SLIDE = CC74, LIFT = release velocity).
  * mpe_bend: the member channels' bend range in semitones until a channel's own RPN 0 (MENU > MIDI > BEND RNG in MPE

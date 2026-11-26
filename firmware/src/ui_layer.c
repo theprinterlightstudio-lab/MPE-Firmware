@@ -437,10 +437,11 @@ static void rec_clear(void)
         ui_message("STOP TO EDIT");
         return;
     }
-    if (seq_is_empty(t) && !motion_count(t)) {
+    if (seq_is_empty(t) && !motion_count(t) && !glane_any[trk_index(t)]) {
         ui_message("NOTHING TO CLEAR");
         return;
     }
+    glane_clear(trk_index(t));                          /* (MPE fork: its recorded gestures) */
     undo.keep = 0;
     load_begin(t, UNDO_PAT);
     track_defaults_steps(t);

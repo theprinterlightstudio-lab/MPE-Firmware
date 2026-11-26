@@ -591,7 +591,7 @@ static int32_t env_tick(track_t *t, voice_t *v)
 {
     const int16_t *p = t->p;
     int32_t sus = (int32_t)p[P_SUS] << 17;              /* Q24 */
-    uint32_t mpe = v->mch < 16u;
+    uint32_t mpe = v->mch < MCH_PLAY + NTRK;
     switch (v->stage) {
     case 1:                                             /* ATK's step (esync_coef: the table's, or ENV SYNC's) */
         v->env += mpe ? mpe_rate(T_ESYNC(t)[0], v->mvel) : (int32_t)T_ESYNC(t)[0];   /* (MPE: STRIKE) */
@@ -680,7 +680,7 @@ static int32_t mpe_voice_bend_q8(const voice_t *v)
     int32_t range = c->rpn ? ((int32_t)c->semis * 100 + c->cents) * 256 / 100 : (int32_t)mpe_bend * 256;
     int32_t cb = gest_curve_bi(0, GEST_GLIDE, (int32_t)c->bend * 4) / 4;   /* (MPE fork: GLIDE through its curve) */
     int32_t b = cb * range / (cb < 0 ? 8192 : 8191);
-    if (mpe_base_get() && v->mch >= mpe_base_get()) {   /* + the zone's master channel's bend (its RPN 0, else 2 st) */
+    if (mpe_base_get() && v->mch >= mpe_base_get() && v->mch < 16u) {   /* + the zone's master channel's bend (its RPN 0, else 2 st) */
         const midi_channel_t *m = &midi_ch[mpe_base_get() - 1u];
         int32_t r0 = m->rpn ? ((int32_t)m->semis * 100 + m->cents) * 256 / 100 : 2 * 256;
         if (m->bend)

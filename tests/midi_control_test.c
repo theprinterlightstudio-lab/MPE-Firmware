@@ -1232,6 +1232,36 @@ static int mpe_rec_test(void)
     song.rec = 0;
     rec_mode = RM_OVERDUB;
     bad += check("MPE: REC MODE CC ONLY writes no note; REPLACE clears the steps it passes while armed", ok);
+
+    /* MPE fork, gest_lane.c: armed, the finger's GLIDE / PRESS / SLIDE written 4 times a step; played back, the step's
+     * note starts on the track's play channel, which takes the samples as the sequencer passes them */
+    for (i = 0; i < 64u; i++)
+        step_clear(&t->step[i]);
+    glane_clear(0);
+    song.rec = 1; seq_start(); events_block(CTL);
+    queued(0x92, 67, 90, 1);                           /* a finger on channel 3, bent up, pressed, slid */
+    queued(0xE2, 0x00, 0x50, 1);                       /* (bend +2048) */
+    queued(0xD2, 77, 0, 1);
+    queued(0xB2, 74, 100, 1);
+    t->seq_idx = 2; t->seq_pos = 0; glane_slot[0] = 0;
+    glane_tick(t);
+    ok = glane_any[0] && glane[0][8].bend == 2048 + GL_OFS && glane[0][8].at == 77 && glane[0][8].cc74 == 100;
+    queued(0x82, 67, 0, 1);
+    glane_slot[0] = 0; t->seq_pos = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), 2) / 2u;
+    glane_tick(t);                                     /* (the finger up: nothing written) */
+    ok &= glane[0][10].bend == GL_EMPTY;
+    seq_stop(); events_block(CTL);
+    song.rec = 0;
+    t->seq_idx = 2;
+    ok &= glane_mch(t) == MCH_PLAY && midi_ch[MCH_PLAY].bend == 2048 && midi_ch[MCH_PLAY].at == 77 &&
+          midi_ch[MCH_PLAY].cc74 == 100;
+    t->seq_idx = 3;
+    ok &= glane_mch(t) == VOICE_MCH_NONE;              /* (a step with no sample: a plain step note) */
+    song.g[G_ROUTE] = 0; t->seq_idx = 2;
+    ok &= glane_mch(t) == VOICE_MCH_NONE;              /* (not MPE mode: none) */
+    song.g[G_ROUTE] = ROUTE_MPE;
+    bad += check("MPE: armed, the finger's GLIDE / PRESS / SLIDE are recorded with the track and played back", ok);
+    glane_clear(0);
     return bad;
 }
 /* MPE's master channel (the one below BASE CH: MIDI CH1): the whole MPE part's. Its bend bends every note on top of

@@ -118,7 +118,7 @@ static int32_t mod_sh(const track_t *t) { return t->lfo_rnd ? (int32_t)(t->lfo_r
 static int32_t mod_mpe(const track_t *t, const voice_t *v, uint32_t s)
 {
     const midi_channel_t *c;
-    if (v->mch >= 16u)
+    if (v->mch >= MCH_PLAY + NTRK)
         return s == MS_PRES ? t->at * 258 : 0;
     c = &midi_ch[v->mch];
     {   /* (MPE fork: each through its curve, core.h gest_curve) */

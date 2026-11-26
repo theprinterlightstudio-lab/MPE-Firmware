@@ -232,6 +232,10 @@ static void arp_remove(track_t *t, uint32_t note)
 static void rec_note(track_t *t, uint32_t note, uint32_t vel);
 static void rec_release(track_t *t, uint32_t note);
 static int rec_on(const track_t *t) { return ((song.rec >> trk_index(t)) & 1u) && song.playing && !chain.running; }
+static void glane_finger(const track_t *t, uint32_t mch);   /* (gest_lane.c) */
+static uint32_t glane_mch(const track_t *t);
+static void glane_tick(track_t *t);
+static void glane_clear(uint32_t tr);
 
 #include "motion.c"
 
@@ -671,6 +675,7 @@ static void input_on_mch(track_t *t, uint32_t note, uint32_t vel, uint32_t mch)
     last_note = (uint8_t)note;
     if (cin_left)
         cin_keep(t, note, vel);
+    glane_finger(t, mch);                           /* (the gestures recorded: this finger's) */
     if (rec_on(t) && !t->p[P_AMODE])
         rec_note(t, note, vel);
     if (t->p[P_AMODE]) {
@@ -1034,9 +1039,12 @@ static __attribute__((noinline)) void seq_step(track_t *t, const step_t *s, uint
     t->slide_glide = (uint8_t)slide_in;
     if (!slide_in)
         seq_release(t);
-    for (i = 0; i < m; i++)
-        if (!((sk >> i) & 1u))
-            trk_note_on(t, nn[i], vv[i], VOICE_MCH_NONE);   /* a sequence step note: no MPE channel */
+    {
+        uint32_t gm = glane_mch(t);                 /* MPE fork: its recorded gestures, else no MPE channel */
+        for (i = 0; i < m; i++)
+            if (!((sk >> i) & 1u))
+                trk_note_on(t, nn[i], vv[i], gm);
+    }
     if (slide_in)                                   /* release what is not held over */
         for (i = 0; i < t->seq_n; i++) {
             for (j = 0; j < m && nn[j] != t->seq_notes[i]; j++)
@@ -1256,6 +1264,7 @@ static void seq_tick(track_t *t, uint32_t n)
     }
     if (t->rat_left)
         seq_ratchet(t, period);
+    glane_tick(t);
 }
 
 /* MIDI in: the track a channel plays (0..15): G_ROUTE CH1-4 (0) channels 1..4 their parts (5..16 never get
@@ -1292,6 +1301,7 @@ static track_t *midi_track(uint32_t ch)
 }
 
 #include "midi_control.c"
+#include "gest_lane.c"
 #include "midi_clock.c"
 
 /* the count-in: its first beat now (accented) */
