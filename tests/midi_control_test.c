@@ -1267,6 +1267,26 @@ static int mpe_rec_test(void)
     song.playing = 1; glane_tick(t); song.playing = 0;
     ok &= midi_ch[MCH_PLAY].lift == 40;                /* (played back: the LIFT where it was let go) */
     bad += check("MPE: armed, the finger's GLIDE / PRESS / SLIDE / LIFT are recorded with the track and played back", ok);
+
+    /* REC MODE DUB: a MOD WHEEL move on the master channel during the take goes with it too; played back there */
+    glane_clear(0);
+    rec_mode = RM_OVERDUB;
+    t->mw = 0;
+    song.rec = 1; seq_start(); events_block(CTL);
+    t->seq_idx = 4; t->seq_pos = 0; glane_slot[0] = 0;
+    glane_tick(t);                                     /* (the take's start: nothing moved yet) */
+    ok = !(glane_cc[0][16].set);
+    queued(0xB0, 1, 90, 1);                            /* CC1 on the master channel */
+    t->seq_pos = step_samples(t, div_samples((uint32_t)t->p[P_SDIV]), 4) / 2u;
+    glane_tick(t);
+    ok &= (glane_cc[0][18].set & GC_MW) && glane_cc[0][18].mw == 90;
+    seq_stop(); events_block(CTL);
+    song.rec = 0;
+    t->mw = 0;
+    song.playing = 1; glane_slot[0] = 0; glane_tick(t); song.playing = 0;
+    ok &= t->mw == 90;
+    t->mw = 0;
+    bad += check("MPE: REC MODE DUB: the MOD WHEEL / EXPRESSION / master pressure moved in a take are recorded and played", ok);
     glane_clear(0);
     return bad;
 }
