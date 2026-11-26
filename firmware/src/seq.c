@@ -1290,8 +1290,9 @@ static uint8_t midi_route;                 /* the G_ROUTE events_block last saw 
 #define MIDI_ROUTE_AGAIN 0xFFu
 static int32_t midi_slot(uint32_t ch)      /* the track channel ch plays, -1 none (and with SEL) */
 {
-    if (song.g[G_ROUTE] == ROUTE_MPE)
-        return ch >= mpe_base ? 0 : -1;
+    if (song.g[G_ROUTE] == ROUTE_MPE)               /* MPE fork: the selected track (the Seaboard follows SELECT; a held
+                                                     * note ends on the track it started on: midi_notes) */
+        return ch >= mpe_base ? (int32_t)(song.sel % NPART) : -1;
     int32_t b = midi_base(), omni = -1;
     uint32_t i;
     if (b != -2)

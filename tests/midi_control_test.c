@@ -1251,6 +1251,24 @@ static int mpe_rec_test(void)
     song.rec = 0;
     bad += check("MPE: REC MODE PERF: one pass, at the last step REC disarms and the loop plays on", ok);
 
+    /* MPE fork: the Seaboard plays the selected track; a held note ends on the track it started on */
+    {
+        track_t *t3 = &trk[2];
+        t3->eng_req = t3->engine = 0u;
+        t3->p[P_VOICE] = V_POLY;
+        t3->p[P_AMODE] = 0;
+        song.sel = 2;
+        queued(0x94, 64, 90, 1);
+        ok = voice_of(t3, 64) && voice_of(t3, 64)->mch == 4u && !voice_of(t, 64);
+        song.sel = 0;                                  /* SELECT moves on while the note is held */
+        queued(0x84, 64, 0, 1);
+        ok &= !gate_note(t3, 64);
+        queued(0x94, 65, 90, 1);
+        ok &= voice_of(t, 65) != 0;
+        queued(0x84, 65, 0, 1);
+        bad += check("MPE: the Seaboard follows the selected track; a held note ends where it started", ok);
+    }
+
     /* MPE fork, gest_lane.c: armed, the finger's GLIDE / PRESS / SLIDE written 4 times a step; played back, the step's
      * note starts on the track's play channel, which takes the samples as the sequencer passes them */
     for (i = 0; i < 64u; i++)

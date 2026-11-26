@@ -436,7 +436,7 @@ static void __attribute__((noinline)) midi_route_block(void)
 static const uint8_t MPE_MASTER_CC[][2] = {{107, 0}, {109, 1}, {111, 2}, {113, 74}, {114, 71}};
 static void __attribute__((noinline)) mpe_master(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
-    track_t *t = &trk[0];
+    track_t *t = &trk[song.sel % NPART];               /* (MPE fork: the selected track's) */
     uint32_t i;
     if (st == 0xE0u) {
         midi_channel(ch)->bend = (int16_t)((int32_t)(d1 | (d2 << 7)) - 8192);
@@ -500,9 +500,9 @@ static volatile uint8_t *const mpc_io;
 static void __attribute__((noinline)) midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
     if (song.g[G_ROUTE] == ROUTE_MPE && mpe_base && ch == mpe_base - 1u) {
-        if (st == 0xC0u) {                         /* the Seaboard's Program Change: the MPE part's (trk[0]) sound */
+        if (st == 0xC0u) {                         /* the Seaboard's Program Change: the selected track's sound */
             if (mpc_io)
-                mpc_io[0] = (uint8_t)(0x80u | d1);
+                mpc_io[song.sel % NTRK] = (uint8_t)(0x80u | d1);
             return;
         }
         mpe_master(st, ch, d1, d2);                /* MPE: the zone's master channel (the one below BASE CH) */

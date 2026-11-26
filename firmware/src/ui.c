@@ -1522,9 +1522,9 @@ static void midi_pc_poll(void)                       /* main loop (ui_input) */
         v = ui.mpc[k];
         ui.mpc[k] = 0;
         fm1_irq_on();
-        if (k == 0u && song.g[G_ROUTE] == ROUTE_MPE && (v & 127u) < UP_SLOTS && up_used(v & 127u)) {
+        if (song.g[G_ROUTE] == ROUTE_MPE && (v & 127u) < UP_SLOTS && up_used(v & 127u)) {
             uint8_t sel = song.sel;                  /* MPE fork: in MPE mode program 1..32 is user preset U01..U32 (its */
-            song.sel = 0;                            /* gesture curves too) on the MPE part; an empty slot: as below */
+            song.sel = (uint8_t)k;                   /* gesture curves too) on the track; an empty slot: as below */
             up_load(v & 127u);
             song.sel = sel;
         } else

@@ -438,7 +438,7 @@ static uint8_t mpe_gest_glob[GEST_BYTES];
 #define GEST_TAB_KEPT 28u
 static const uint8_t SND_KEEP[14] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE, P_ASWING, P_APROB, P_AHOLD, P_AORDER,
                                      P_ROOT, P_SCALE, P_QUANT, P_TRANS, P_CHRD, P_VOIC};
-static uint8_t gest_tab[GEST_TAB_N * GEST_TAB_E];
+static uint8_t gest_tab[GEST_TAB_N * GEST_TAB_E] __attribute__((section(".pool")));
 static int32_t gest_tab_find(uint32_t eng, uint32_t pre, uint32_t usr)
 {
     uint32_t i;

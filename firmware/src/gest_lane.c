@@ -17,14 +17,14 @@
 #define GL_EMPTY 0                                  /* (a sample holds the bend + GL_OFS: never 0) */
 #define GL_OFS 16384
 typedef struct { int16_t bend; uint8_t at, cc74, lift, rsv; } glane_t;
-static glane_t glane[NTRK][GL_N];
+static glane_t glane[NTRK][GL_N] __attribute__((section(".pool")));   /* (the pool: zeroed at boot, empty) */
 static uint16_t glane_slot[NTRK];                   /* the sample the sequencer is on, + 1 (0: none yet) */
 static uint8_t glane_any[NTRK];                     /* the lane holds a sample */
 static uint8_t glane_fing[NTRK];                    /* the finger's channel + 1 (0: none) */
 static uint8_t glane_rng[NTRK][3];                  /* the recorded finger's bend range: rpn, semis, cents */
 enum { GC_AT = 1, GC_MW = 2, GC_EX = 4 };
 typedef struct { uint8_t at, mw, ex_off, set; } glane_cc_t;  /* set: which of the three the sample holds */
-static glane_cc_t glane_cc[NTRK][GL_N];
+static glane_cc_t glane_cc[NTRK][GL_N] __attribute__((section(".pool")));
 static uint8_t glane_cc_last[NTRK][3], glane_cc_touch[NTRK];   /* (a take: the controls moved in it) */
 
 static void glane_clear(uint32_t tr)
