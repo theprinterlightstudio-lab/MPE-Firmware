@@ -2246,7 +2246,7 @@ static void draw_graph(void)
         draw_tracks();
         return;
     }
-    if (ui.home && home_tracks()) {                  /* MENU > HOME TRACKS (1.3) */
+    if ((ui.home && home_tracks()) || seqtrk()) {   /* MENU > HOME TRACKS (1.3); MPE fork: SEQ > TRACKS */
         draw_home_tracks();
         return;
     }

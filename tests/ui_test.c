@@ -264,6 +264,15 @@ static void press(uint32_t label)                 /* a tap: down, a frame, up, a
     frame();
 }
 static void frames(uint32_t ms) { uint32_t i; for (i = 0; i < ms / 16u; i++) frame(); }
+/* MPE fork: SEQ opens SEQ > TRACKS first; the tests that want STEP tap it on (a slow second tap: the next page) */
+static void press_seq(void)
+{
+    press(B_SEQ);
+    if (!ui.home && cur_page()->graph == GR_SEQTRK) {
+        frames(600);
+        press(B_SEQ);
+    }
+}
 static void btn_down(uint32_t label) { fm1_in.buttons |= 1u << panel.btn[label]; host_pressed |= 1u << panel.btn[label]; }
 static void btn_up(uint32_t label) { fm1_in.buttons &= ~(1u << panel.btn[label]); }
 static void hold(uint32_t label)                  /* held 0.8 s, then let go */
@@ -2698,7 +2707,7 @@ static int test_page_cycles(void)
     ok = 1;
     for (i = 0; i < NPAGES; i++) {                       /* every page in a family its button reaches, and its LED */
         uint32_t f = PAGES[i].fam;
-        ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS;
+        ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SEQTRK;
         ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST;   /* (1.2: GLO's only page; MPE fork: the curves) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK");   /* HOME's: MIXER CLOCK */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
@@ -6806,24 +6815,24 @@ static int test_seq_tools(void)
     bad += check("1.2: SEQ held opens SEQ TOOLS on every page and HOME (no SONG, the page stays)", ok);
     ui_power_on();
     go_page(GR_ROLL); frame();
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok = str_eq(cur_page()->title, "DETAIL") && msg_is("HOLD [SEQ] QUICK");   /* (1.5.1, #199) */
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && str_eq(cur_page()->title, "AUTOMATION");
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok &= str_eq(cur_page()->title, "STEP");
-    press(B_SEQ); frames(320);
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
+    press_seq(); frames(320);
     ok &= cur_page()->graph == GR_EVENTS;
     bad += check("1.2: a tap on STEP: DETAIL (1.5.1), AUTOMATION, then STEP again (three SEQ pages; the hint until the layer "
                  "was opened)", ok);
     go_title("ENV"); frame();
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok = cur_page()->graph == GR_EVENTS;                /* (the SEQ page shown last) */
     go_home(); frame();
     for (k = 0; k < NPAGES; k++)                        /* a remembered page that is no SEQ page any more: STEP */
         if (PAGES[k].graph == GR_SONG) ui.fam_last[FAM_SEQ] = (uint8_t)k;
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok &= cur_page()->graph == GR_ROLL;
     bad += check("  from elsewhere the SEQ page shown last; one remembered that left SEQ: STEP", ok);
 
@@ -7001,11 +7010,11 @@ static int test_seq_tools(void)
     tl_melody();
     go_page(GR_ROLL); frame();
     pg = ui.page;
-    press(B_SEQ); frames(64); press(B_SEQ); frames(500);
+    press_seq(); frames(64); press_seq(); frames(500);
     ok = ui.lock == LAYER_SEQ && ui.layer == LAYER_SEQ && ui.page == pg;
     tl_key(1);
     ok &= TSEL->step[6].note[0] == 60;
-    press(B_SEQ); frames(16);
+    press_seq(); frames(16);
     ok &= !ui.lock && !ui.layer && ui.page == pg;
     bad += check("  double tapped on STEP: locked over STEP, the keys act; a tap closes it", ok);
     chain.running = 1;
@@ -7159,13 +7168,13 @@ static int test_layer_lock(void)
     /* unchanged: a single tap, two slow taps, a tap and a peek, a tap and a combo, PLAY / REC in the lock */
     ui_power_on();
     go_page(GR_TRK); frame();
-    press(B_SEQ); frames(400);                          /* (1.2: SEQ, GLO's one page cycles no more) */
+    press_seq(); frames(400);                          /* (1.2: SEQ, GLO's one page cycles no more) */
     ok = str_eq(cur_page()->title, "STEP") && !ui.lock;
-    press(B_SEQ); frames(400);
+    press_seq(); frames(400);
     ok &= str_eq(cur_page()->title, "DETAIL") && !ui.lock && !ui.layer;   /* (1.5.1) */
-    press(B_SEQ); frames(400);
+    press_seq(); frames(400);
     ok &= str_eq(cur_page()->title, "AUTOMATION") && !ui.lock && !ui.layer;
-    press(B_SEQ);
+    press_seq();
     btn_down(B_SEQ); frames(500);
     ok &= ui.layer == LAYER_SEQ && !ui.lock;
     btn_up(B_SEQ); frame();
@@ -8362,6 +8371,21 @@ static int test_gest(void)
     memset(mpe_gest, 0, sizeof mpe_gest);
     memset(mpe_gest_glob, 0, sizeof mpe_gest_glob);
     bad += check("gestures: SELECT all the way left: GLOBAL again", ok);
+
+    {   /* MPE fork, SEQ > TRACKS: the SEQ button opens it first; KNOB 2 is T2's LEVEL; the keys play (no step entry) */
+        int16_t l2;
+        ui_power_on();
+        go_home(); frame();
+        press(B_SEQ);
+        ok = !ui.home && cur_page()->graph == GR_SEQTRK && !song.seq_mode;
+        l2 = trk[1].p[P_LEVEL];
+        turn(EN_K2, -3);
+        ok &= trk[1].p[P_LEVEL] < l2;
+        ui.force = 1; frame();
+        frames(600); press(B_SEQ);
+        ok &= cur_page()->graph == GR_ROLL && song.seq_mode;
+        bad += check("SEQ > TRACKS: SEQ opens it first, KNOB 1..4 the four tracks' LEVEL, a tap on: STEP", ok);
+    }
     return bad;
 }
 /* MPE fork, MENU > LARGE XL (ui_xl.c), toned down: every screen LARGE's (bold), only a knob just turned on HOME or a

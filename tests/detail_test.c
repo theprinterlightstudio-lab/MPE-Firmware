@@ -100,12 +100,12 @@ static int page_cycle(void)
     int bad = 0, ok;
     pattern(4);
     ok = str_eq(cur_page()->title, "STEP");
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok &= str_eq(cur_page()->title, "DETAIL") && detail_on() && cur_page()->graph == GR_ROLL && ui.cursor == 4u &&
           song.seq_mode;
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok &= cur_page()->graph == GR_EVENTS && !detail_on();
-    press(B_SEQ); frames(320);
+    press_seq(); frames(320);
     ok &= str_eq(cur_page()->title, "STEP") && !detail_on();
     bad += check("SEQ: STEP -> DETAIL (the same cursor) -> AUTOMATION -> STEP", ok);
     go_detail();

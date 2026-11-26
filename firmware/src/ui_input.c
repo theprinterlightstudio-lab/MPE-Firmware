@@ -72,8 +72,8 @@ static int mom_turn(uint32_t k, int32_t s)
     const param_desc_t *d;
     int16_t *vp = 0;
     uint32_t i, g;
-    const track_t *t = ui.home ? home_trk(k) : TSEL;     /* (HOME LEVELS: KNOB k is track k's) */
-    if (ui.home) {
+    const track_t *t = ui.home || seqtrk() ? home_trk(k) : TSEL;   /* (HOME LEVELS, SEQ > TRACKS: KNOB k is track k's) */
+    if (ui.home || seqtrk()) {
         d = home_param(k, &vp);
     } else if (pg->scope == SC_TRK && !lock_held()) {  /* MIXER (#195): the selected track's LEVEL PAN REV MUTE */
         static const uint8_t MIX_ID[4] = {P_LEVEL, P_PAN, P_REV, P_MUTE};   /* (tracks_edit's knobs) */
@@ -1372,6 +1372,13 @@ static int page_tap(uint32_t b)
     }
     for (f = FAM_HOME + 1u; f < FAM_COUNT; f++)        /* (GLO SEQ SAVE ..: HOME is ui_input's, home_tap) */
         if (FAM_BTN[f] == b && b != B_HOME) {
+            if (f == FAM_SEQ && (ui.home || cur_page()->fam != FAM_SEQ)) {   /* MPE fork: the SEQ button opens */
+                uint32_t i = ui.fam_last[FAM_SEQ], k;   /* TRACKS first (then the page SEQ showed last) */
+                if (!(i && i < NPAGES && PAGES[i].fam == FAM_SEQ))
+                    for (k = 0; k < NPAGES; k++)
+                        if (PAGES[k].graph == GR_SEQTRK)
+                            ui.fam_last[FAM_SEQ] = (uint8_t)k;
+            }
             open_family(f);
             return 0;
         }
@@ -1801,14 +1808,14 @@ static void ui_input(void)
             ui.hot_t = 40;
             continue;
         }
-        if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
+        if (ui.home || seqtrk() || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_PATS) && k == 0u)
             || pg->graph == GR_SONG || (pg->graph == GR_SLICES && k < 2u) || fop_page(pg->graph)) {   /* (not an empty
                                                                                                           * column) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40;
         }
-        if (ui.home) {
+        if (ui.home || seqtrk()) {                     /* (MPE fork: SEQ > TRACKS, T1..T4 LEVEL) */
             int16_t *vp;
             const param_desc_t *d = home_param(k, &vp);
             *vp = (int16_t)param_turn(d, *vp, accel(EN_K1 + k, s, d->fmt == F_ENUM ? 0 : d->max - d->min));

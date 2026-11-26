@@ -189,6 +189,8 @@ static uint32_t proj_bits_get(const uint8_t *b, uint32_t at, uint32_t n)
 static void proj_gest_pack(uint8_t *b, const uint8_t *g)
 {
     uint32_t k, j, at = 0;
+    if (!(g[GEST_FLAGS] & 31u))
+        return;                                     /* (every gesture GLOBAL: nothing, as a project before) */
     for (k = 0; k < GEST_N; k++)
         for (j = 0; j < GK_N; j++) {
             uint32_t v = (uint32_t)gest_get(g, k, j);

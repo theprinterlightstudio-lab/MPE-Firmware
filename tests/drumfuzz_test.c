@@ -118,7 +118,7 @@ static void to_grid(void)
     if (trk[3].eng_req != ENGI_DRUM && rnd(3) == 0)
         set_engine_of(&trk[3], ENGI_DRUM);
     for (n = 0; n < 6u && !grid_on(); n++)
-        fz_press(B_SEQ);
+        fz_press_seq();
 }
 
 static void fz_play(void);
