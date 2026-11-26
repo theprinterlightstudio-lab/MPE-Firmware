@@ -166,30 +166,60 @@ _Static_assert(sizeof(project_v5_t) == 3352u && sizeof(project_v6_t) == 3388u, "
  * channels make, else CH1-4), which is all a firmware before 1.5.5 reads (these bytes it never did): a TRACK project plays
  * there as that block. Every project before has them 0: channels 1..4, MIDI IN as its G_ROUTE says */
 #define PROJ_MIDI_OFF (PROJ_FM6_OFF - 3u)
-/* MPE fork: track 1's (the MPE part's) gesture curves (core.h mpe_gest), 12 of the 13 spare bytes before MIDI IN TRACK's:
- * the 15 values (2 % steps + 1, 0 the default) 6 bits each, LE from bit 0, then the 6 flag bits (bits 90..95). Every project
- * before holds 0 there: every gesture GLOBAL. Firmware without the curves never reads them */
-#define PROJ_GEST_N 12u
+/* MPE fork: track 1's (the MPE part's) gesture curves (core.h mpe_gest), the 13 spare bytes before MIDI IN TRACK's:
+ * per gesture START in 4 bits (6 % steps) and P1 P2 END in 5 (~3 %), LE from bit 0, then the 6 flag bits (bits 95..100),
+ * bits 101..103 = 5 (a project before has 0 there: no curves, every gesture GLOBAL). A user preset and the settings
+ * keep them in 2 % steps; a project the nearest of these */
+#define PROJ_GEST_N 13u
 #define PROJ_GEST_OFF (PROJ_MIDI_OFF - PROJ_GEST_N)
+static void proj_bits_put(uint8_t *b, uint32_t at, uint32_t n, uint32_t v)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        if ((v >> i) & 1u)
+            b[PROJ_GEST_OFF + (at + i) / 8u] |= (uint8_t)(1u << ((at + i) % 8u));
+}
+static uint32_t proj_bits_get(const uint8_t *b, uint32_t at, uint32_t n)
+{
+    uint32_t i, v = 0;
+    for (i = 0; i < n; i++)
+        v |= (uint32_t)((b[PROJ_GEST_OFF + (at + i) / 8u] >> ((at + i) % 8u)) & 1u) << i;
+    return v;
+}
 static void proj_gest_pack(uint8_t *b, const uint8_t *g)
 {
-    uint32_t i, bit;
-    for (i = 0; i < GEST_BYTES; i++) {
-        uint32_t v = i < GEST_FLAGS ? (g[i] > GEST_FULL + 1 ? 0u : g[i]) : g[GEST_FLAGS] & 63u;
-        for (bit = 0; bit < 6u; bit++)
-            if ((v >> bit) & 1u)
-                b[PROJ_GEST_OFF + (6u * i + bit) / 8u] |= (uint8_t)(1u << ((6u * i + bit) % 8u));
-    }
+    uint32_t k, j, at = 0;
+    for (k = 0; k < GEST_N; k++)
+        for (j = 0; j < GK_N; j++) {
+            uint32_t v = (uint32_t)gest_get(g, k, j);
+            if (j == GK_START) {
+                proj_bits_put(b, at, 4, (v * 15u + 23u) / GEST_START_MAX > 15u ? 15u : (v * 15u + 23u) / GEST_START_MAX);
+                at += 4;
+            } else {
+                proj_bits_put(b, at, 5, (v * 31u + 25u) / GEST_FULL);
+                at += 5;
+            }
+        }
+    proj_bits_put(b, at, 6, g[GEST_FLAGS] & 63u);
+    proj_bits_put(b, at + 6u, 3, 5u);
 }
 static void proj_gest_unpack(uint8_t *g, const uint8_t *b)
 {
-    uint32_t i, bit;
-    for (i = 0; i < GEST_BYTES; i++) {
-        uint32_t v = 0;
-        for (bit = 0; bit < 6u; bit++)
-            v |= (uint32_t)((b[PROJ_GEST_OFF + (6u * i + bit) / 8u] >> ((6u * i + bit) % 8u)) & 1u) << bit;
-        g[i] = (uint8_t)(i < GEST_FLAGS ? (v > (i % 3u == GK_START ? GEST_START_MAX + 1u : GEST_FULL + 1u) ? 0u : v) : v);
-    }
+    uint32_t k, j, at = 0;
+    memset(g, 0, GEST_BYTES);
+    if (proj_bits_get(b, 101, 3) != 5u)
+        return;
+    for (k = 0; k < GEST_N; k++)
+        for (j = 0; j < GK_N; j++) {
+            if (j == GK_START) {
+                gest_put(g, k, j, (int32_t)(proj_bits_get(b, at, 4) * GEST_START_MAX / 15u));
+                at += 4;
+            } else {
+                gest_put(g, k, j, (int32_t)((proj_bits_get(b, at, 5) * GEST_FULL + 15u) / 31u));
+                at += 5;
+            }
+        }
+    g[GEST_FLAGS] = (uint8_t)proj_bits_get(b, at, 6);
 }
 typedef union { uint32_t align; uint8_t raw[PROJ_STORE_SIZE]; } project_store_t;
 _Static_assert(G_COUNT == 27u, "FUN7 globals retain original IDs");

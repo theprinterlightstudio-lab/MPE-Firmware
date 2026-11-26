@@ -397,35 +397,35 @@ static uint8_t mpe_own[NTRK];
 #define MPE_OWN_LIFT 4u
 
 /* MPE fork, the gesture curves: each of STRIKE GLIDE SLIDE PRESS LIFT goes through a curve before it does anything
- * (its default expression, the matrix, FM6's low-pass, the pitch). Values in 2 % steps (0..GEST_FULL). A curve: START
- * (0..94 %, the input below it gives 0;
- * GLIDE / SLIDE: a zone round the centre), MIDDLE (the output at half the travel after START, 0..100 %: 50 straight,
- * more soft, less hard) and END (the output at full travel, 0..100 %): a quadratic through the three. SLIDE may be a V
- * (both ways up from the centre). 16 bytes, the same layout for a sound's own and the GLOBAL default:
- *   [3g + k] gesture g's START / MIDDLE / END + 1 (0: the default, 0 / 50 / 100 %: straight, as before the curves)
- *   [15] bits 0..4 gesture g has its own curve (a sound's; else GLOBAL's), bit 5 SLIDE is a V
+ * (its default expression, the matrix, FM6's low-pass, the pitch). Four points, values in 2 % steps (0..GEST_FULL):
+ * START (0..94 %: the input where the curve leaves the bottom; GLIDE / SLIDE: a zone round the centre), then the
+ * output at a third (P1), two thirds (P2) and the whole (END) of the travel after START: a smooth curve through them
+ * (cubic Hermite, Catmull-Rom slopes). SLIDE may be a V (both ways up from the centre). GEST_BYTES bytes, the same
+ * layout for a sound's own and the GLOBAL default:
+ *   [4g + k] gesture g's START / P1 / P2 / END + 1 (0: the default, 0 / 34 / 66 / 100 %: straight, as before)
+ *   [GEST_FLAGS] bits 0..4 gesture g has its own curve (a sound's; else GLOBAL's), bit 5 SLIDE is a V
  * mpe_gest[part]: a sound's, stored with it (user presets: upreset.c, the record's unused bytes; projects: track 1's,
- * project.c); every older record holds 0 = every gesture GLOBAL. mpe_gest_glob: GLOBAL's (settings_persist.c, in
- * favorites.factory[ENGI_DIGITAL][16..31], bytes no firmware used). The sound only matters for the MPE part (track 1) */
+ * project.c); every older record holds 0 = every gesture GLOBAL. mpe_gest_glob: GLOBAL's (settings_persist.c, PER5).
+ * The sound only matters for the MPE part (track 1) */
 enum { GEST_STRIKE, GEST_GLIDE, GEST_SLIDE, GEST_PRESS, GEST_LIFT, GEST_N };
-enum { GK_START, GK_MID, GK_END };
-#define GEST_BYTES 16u
-#define GEST_FLAGS 15u
+enum { GK_START, GK_P1, GK_P2, GK_END, GK_N };
+#define GEST_BYTES 24u
+#define GEST_FLAGS 20u
 #define GEST_V 0x20u
-#define GEST_FULL 50                     /* 100 %: the values are 2 % steps (a project packs each in 6 bits) */
+#define GEST_FULL 50                     /* 100 %: the values are 2 % steps */
 #define GEST_START_MAX 47
 static uint8_t mpe_gest[NTRK][GEST_BYTES];
 static uint8_t mpe_gest_glob[GEST_BYTES];
 /* what SAVE gave a sound in place (a tap of SAVE on GLO > STRIKE .. LIFT, ARP, ARP 2, SCL or CHORD: ui_gest.c
  * gest_save), whichever sound it is: a factory preset (engine, preset) or a user preset (its slot), without writing the
  * preset itself. GEST_TAB_N entries of GEST_TAB_E bytes: [0] 1 used, [1] the engine, [2] the factory preset, [3] the user
- * preset's slot + 1 (0: a factory one), [4..19] the curves (the layout above), [20] 1: [21..34] hold the track settings
+ * preset's slot + 1 (0: a factory one), [4..27] the curves (the layout above), [28] 1: [29..42] hold the track settings
  * SND_KEEP (each + 64: ARP, ARP 2, SCL, CHORD), which a sound load otherwise leaves alone (ui.c param_kept). Kept with
  * the settings (settings_persist.c, PER5); loading that sound again takes them (gest_tab_load: a factory preset, a user
  * preset, a Program Change of either) */
 #define GEST_TAB_N 32u
-#define GEST_TAB_E 36u
-#define GEST_TAB_KEPT 20u
+#define GEST_TAB_E 44u
+#define GEST_TAB_KEPT 28u
 static const uint8_t SND_KEEP[14] = {P_AMODE, P_ARATE, P_AOCT, P_AGATE, P_ASWING, P_APROB, P_AHOLD, P_AORDER,
                                      P_ROOT, P_SCALE, P_QUANT, P_TRANS, P_CHRD, P_VOIC};
 static uint8_t gest_tab[GEST_TAB_N * GEST_TAB_E];
@@ -439,16 +439,22 @@ static int32_t gest_tab_find(uint32_t eng, uint32_t pre, uint32_t usr)
     }
     return -1;
 }
-static inline int32_t gest_def(uint32_t k) { return k == GK_START ? 0 : k == GK_MID ? GEST_FULL / 2 : GEST_FULL; }
+static inline int32_t gest_def(uint32_t k) { return k == GK_START ? 0 : k == GK_P1 ? 17 : k == GK_P2 ? 33 : GEST_FULL; }
+static inline int32_t gest_max(uint32_t k) { return k == GK_START ? GEST_START_MAX : GEST_FULL; }
+/* byte i of a curve block holding v: a value it may hold (stored + 1, 0 the default; the flags their 6 bits) */
+static inline uint8_t gest_byte_fit(uint32_t i, uint32_t v)
+{
+    return i == GEST_FLAGS ? (uint8_t)(v & 63u) : i < GEST_FLAGS && v <= (uint32_t)gest_max(i % GK_N) + 1u ? (uint8_t)v : 0u;
+}
 static inline int32_t gest_get(const uint8_t *b, uint32_t g, uint32_t k)
 {
-    uint32_t x = b[3u * (g % GEST_N) + k % 3u];
-    return x ? (int32_t)x - 1 : gest_def(k);
+    uint32_t x = b[GK_N * (g % GEST_N) + k % GK_N];
+    return x ? (int32_t)x - 1 : gest_def(k % GK_N);
 }
 static inline void gest_put(uint8_t *b, uint32_t g, uint32_t k, int32_t v)
 {
-    int32_t hi = k == GK_START ? GEST_START_MAX : GEST_FULL;
-    b[3u * (g % GEST_N) + k % 3u] = (uint8_t)((v < 0 ? 0 : v > hi ? hi : v) + 1);
+    int32_t hi = gest_max(k % GK_N);
+    b[GK_N * (g % GEST_N) + k % GK_N] = (uint8_t)((v < 0 ? 0 : v > hi ? hi : v) + 1);
 }
 static inline int gest_own(uint32_t tr, uint32_t g) { return (mpe_gest[tr % NTRK][GEST_FLAGS] >> g) & 1u; }
 /* the curve gesture g of part tr plays (its own or GLOBAL's) */
@@ -457,17 +463,34 @@ static inline const uint8_t *gest_src(uint32_t tr, uint32_t g) { return gest_own
 static int32_t gest_curve(uint32_t tr, uint32_t g, int32_t x)
 {
     const uint8_t *b = gest_src(tr, g);
-    int32_t s = gest_get(b, g, GK_START), m = gest_get(b, g, GK_MID), e = gest_get(b, g, GK_END), t, c, y;
-    if (!s && m == GEST_FULL / 2 && e == GEST_FULL)
+    int32_t s = gest_get(b, g, GK_START), p[4], m[4], t, i, u, u2, u3, y;
+    p[0] = 0;
+    p[1] = gest_get(b, g, GK_P1);
+    p[2] = gest_get(b, g, GK_P2);
+    p[3] = gest_get(b, g, GK_END);
+    if (!s && p[1] == 17 && p[2] == 33 && p[3] == GEST_FULL)
         return x;                                       /* (straight: as before the curves) */
     x = x < 0 ? 0 : x > 32767 ? 32767 : x;
     s = s * 32767 / GEST_FULL;
     if (x <= s)
         return 0;
-    t = (int32_t)(((int64_t)(x - s) << 15) / (32767 - s));   /* 0..32768 */
-    c = (4 * m - e) * 32767 / (2 * GEST_FULL);         /* the control point: y(1/2) = MIDDLE */
-    y = (int32_t)(((int64_t)2 * t * (32768 - t) >> 15) * c >> 15) +
-        (int32_t)(((int64_t)t * t >> 15) * (e * 32767 / GEST_FULL) >> 15);
+    for (i = 0; i < 4; i++)
+        p[i] = p[i] * 32767 / GEST_FULL;
+    m[0] = p[1] - p[0];                                 /* slopes per third (Catmull-Rom; the ends one-sided) */
+    m[1] = (p[2] - p[0]) / 2;
+    m[2] = (p[3] - p[1]) / 2;
+    m[3] = p[3] - p[2];
+    t = (int32_t)(((int64_t)(x - s) * 3 << 15) / (32767 - s));   /* 0..3 x 32768 */
+    i = t >> 15;
+    if (i > 2) {
+        i = 2;
+        u = 32768;
+    } else
+        u = t & 32767;
+    u2 = (int32_t)((int64_t)u * u >> 15);
+    u3 = (int32_t)((int64_t)u2 * u >> 15);
+    y = (int32_t)(((int64_t)(2 * u3 - 3 * u2 + 32768) * p[i] + (int64_t)(u3 - 2 * u2 + u) * m[i] +
+                   (int64_t)(-2 * u3 + 3 * u2) * p[i + 1] + (int64_t)(u3 - u2) * m[i + 1]) >> 15);
     return y < 0 ? 0 : y > 32767 ? 32767 : y;
 }
 /* a bipolar gesture (GLIDE, SLIDE): x -32768..32767 through its curve both ways from the centre; SLIDE as a V: up both

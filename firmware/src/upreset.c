@@ -87,11 +87,8 @@ static void up_gest_of(const up_rec_t *r, uint8_t *g)
     memset(g, 0, GEST_BYTES);
     if (r->ver < 4u || r->np > UP_GEST_AT)
         return;
-    for (i = 0; i < GEST_FLAGS; i++) {
-        uint32_t v = r->packed[UP_GEST_AT + i];
-        g[i] = (uint8_t)(v > (i % 3u == GK_START ? GEST_START_MAX + 1u : GEST_FULL + 1u) ? 0u : v);
-    }
-    g[GEST_FLAGS] = (uint8_t)(r->packed[UP_GEST_AT + GEST_FLAGS] & 63u);
+    for (i = 0; i < GEST_BYTES; i++)
+        g[i] = gest_byte_fit(i, r->packed[UP_GEST_AT + i]);
 }
 #include "category.c"
 static uint32_t up_cat_of(const up_rec_t *r)

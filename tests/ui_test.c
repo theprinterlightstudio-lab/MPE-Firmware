@@ -8263,16 +8263,16 @@ static int test_gest(void)
     song.sel = 0;
     ui.home = 0; ui.page = (uint8_t)gest_page_at("PRESS"); page_entered(); ui.force = 1; frame();
     ok = gest_cur() == GEST_PRESS && !gest_own(0, GEST_PRESS);
-    turn(EN_K1, 5);                                     /* KNOB 4 on GLOBAL: KNOB 1 edits GLOBAL's START */
+    turn(EN_K1, 5);                                     /* SELECT on GLOBAL: KNOB 1 edits GLOBAL's START */
     ok &= gest_get(mpe_gest_glob, GEST_PRESS, GK_START) > 0 && !gest_own(0, GEST_PRESS) && gest_dirty;
-    turn(EN_K4, 1);                                     /* the sound's own: LINEAR, then SOFT */
+    turn(EN_SELECT, 1);                                 /* the sound's own: LINEAR, then SOFT */
     ok &= gest_own(0, GEST_PRESS) && gest_shape_of(GEST_PRESS) == GS_LINEAR;
-    turn(EN_K4, 1);
-    ok &= gest_shape_of(GEST_PRESS) == GS_SOFT && gest_get(mpe_gest[0], GEST_PRESS, GK_MID) == 35;
-    turn(EN_K3, -3);                                    /* fine-tuned: CUSTOM */
+    turn(EN_SELECT, 1);
+    ok &= gest_shape_of(GEST_PRESS) == GS_SOFT && gest_get(mpe_gest[0], GEST_PRESS, GK_P1) == 27;
+    turn(EN_K4, -3);                                    /* fine-tuned: CUSTOM */
     ok &= gest_shape_of(GEST_PRESS) == GS_N && gest_get(mpe_gest[0], GEST_PRESS, GK_END) < GEST_FULL;
-    ui.force = 1; frame();                              /* (drawn: the cards and the curve) */
-    bad += check("gestures: KNOB 4 GLOBAL (KNOB 1..3 edit it) or the sound's own shape, KNOB 1..3 fine-tune it", ok);
+    ui.force = 1; frame();                              /* (drawn: the curve) */
+    bad += check("gestures: SELECT GLOBAL (KNOB 1..4 edit it) or the sound's own shape, KNOB 1..4 its four points", ok);
 
     {   /* SAVE to a user preset, a factory preset clears them, the user preset brings them back */
         uint8_t was[GEST_BYTES];
@@ -8303,7 +8303,7 @@ static int test_gest(void)
             memset(gest_tab, 0, sizeof gest_tab);
             apply_preset_to(&trk[0], 2);
             ui.home = 0; ui.page = (uint8_t)gest_page_at("PRESS"); page_entered(); frame();
-            turn(EN_K4, 1); turn(EN_K4, 1);                  /* SOFT */
+            turn(EN_SELECT, 1); turn(EN_SELECT, 1);          /* SOFT */
             memcpy(mine, mpe_gest[0], GEST_BYTES);
             press(B_SAVE); frames(10);
             ok = gest_tab_find(trk[0].eng_req, 2, 0) >= 0 && trk[0].user == 0u && cur_page()->graph == GR_GEST;
@@ -8347,15 +8347,21 @@ static int test_gest(void)
         memcpy(was, mpe_gest[0], GEST_BYTES);
         project_capture(&p);
         ok = !memcmp(p.gest, was, GEST_BYTES) && proj_pack(&st, &p) && proj_unpack(&q, st.raw, PROJ_STORE_SIZE) &&
-             !memcmp(q.gest, was, GEST_BYTES);
+             q.gest[GEST_FLAGS] == was[GEST_FLAGS];
+        {   /* (a project: the nearest of its coarser steps) */
+            uint32_t g, k;
+            for (g = 0; g < GEST_N; g++)
+                for (k = 0; k < GK_N; k++)
+                    ok &= abs(gest_get(q.gest, g, k) - gest_get(was, g, k)) <= 2;
+        }
         bad += check("gestures: the project keeps track 1's curves", ok);
     }
     for (i = 0; i < 3u; i++)
-        turn(EN_K4, -1);
+        turn(EN_SELECT, -1);
     ok = !gest_own(0, GEST_PRESS);
     memset(mpe_gest, 0, sizeof mpe_gest);
     memset(mpe_gest_glob, 0, sizeof mpe_gest_glob);
-    bad += check("gestures: KNOB 4 all the way left: GLOBAL again", ok);
+    bad += check("gestures: SELECT all the way left: GLOBAL again", ok);
     return bad;
 }
 /* MPE fork, MENU > LARGE XL (ui_xl.c), toned down: every screen LARGE's (bold), only a knob just turned on HOME or a

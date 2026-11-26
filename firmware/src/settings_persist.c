@@ -18,7 +18,6 @@
  * firmware keeps the bytes as saved and shows the built-in palette in persist_t.palette.
  * [15][14..23]: the FX layer's key map (1.2, ui_layer.c fx_keys: 16 white keys x 5 bits, perform.c perf_map_of; 0 = the
  * key's default, an unknown code too: kept as saved, a later firmware's effect survives a round trip here).
- * [ENGI_DIGITAL][16..31] (engine 1 is retired, its 8 stars in byte 0): the MPE fork's GLOBAL gesture curves (core.h).
  * MENU's flags (ui.c PREF_*) are append-only bits whose 0 is the default: BPM LOCK (16) is clear in every older setting
  * = unlocked, LARGE (32) = OFF, RESTORE LAST OFF (128, 1.2) = ON, read as saved (nothing to migrate, so importing twice changes nothing). */
 typedef struct {
@@ -26,26 +25,30 @@ typedef struct {
     panel_t panel;
     uint32_t bold;
     struct { uint8_t factory[16][32]; uint32_t user, filter; } favorites;
-    uint8_t gest_tab[1152];                    /* PER5 (MPE fork): what SAVE gave sounds in place (core.h gest_tab) */
+    uint8_t gest_tab[1408];                    /* PER5 (MPE fork): what SAVE gave sounds in place (core.h gest_tab) */
+    uint8_t gest_glob[24];                     /* .. and the GLOBAL gesture curves (core.h mpe_gest_glob) */
 } persist_t;
 #define PERSIST_MAGIC 0x50455235u
 #ifdef GEST_TAB_N
-_Static_assert(GEST_TAB_N * GEST_TAB_E == 1152u, "PER5: the sounds' table");
+_Static_assert(GEST_TAB_N * GEST_TAB_E == 1408u && GEST_BYTES == 24u, "PER5: the sounds' table, the curves");
 #endif
 
 /* Normalize in place; 1 = current, 2 = migrated, 0 = invalid. */
 static int settings_import(persist_t *p, int n)
 {
     int current = n == (int)sizeof *p && p->magic == PERSIST_MAGIC;
-    int old4 = n == (int)(sizeof *p - sizeof p->gest_tab) && p->magic == 0x50455234u;   /* (MPE fork: no table) */
-    int g = (int)sizeof p->gest_tab;           /* (an older record read at PER5's size: its tail the table's room) */
+    int g = (int)(sizeof p->gest_tab + sizeof p->gest_glob);   /* (MPE fork: PER5's tail) */
+    int old4 = n == (int)sizeof *p - g && p->magic == 0x50455234u;   /* (MPE fork: no table) */
     int old3 = (n == (int)(sizeof *p - sizeof p->favorites) - g || n == (int)(sizeof *p - sizeof p->favorites)) &&
                p->magic == 0x50455233u;
     int old2 = (n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold) - g ||
                 n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold)) && p->magic == 0x50455232u;
     int old1 = n == (int)(8u + sizeof(panel_t)) && p->magic == 0x50455231u;
     if (!(current || old4 || old3 || old2 || old1)) return 0;
-    if (!current) memset(p->gest_tab, 0, sizeof p->gest_tab);
+    if (!current) {
+        memset(p->gest_tab, 0, sizeof p->gest_tab);
+        memset(p->gest_glob, 0, sizeof p->gest_glob);
+    }
     if (old1) {
         panel_t old;
         memcpy(&old, (uint8_t *)p + 8, sizeof old);
@@ -107,12 +110,11 @@ static int settings_import(persist_t *p, int n)
 #endif
 #endif
 #ifdef GEST_BYTES                                   /* (a build without core.h's curves: none) */
-    {   /* MPE fork: the GLOBAL gesture curves (core.h mpe_gest_glob) in [ENGI_DIGITAL][16..31]: a value out of range = the default */
-        const uint8_t *g = &p->favorites.factory[ENGI_DIGITAL][16];
+    {   /* MPE fork: the GLOBAL gesture curves (core.h mpe_gest_glob), the sounds' table: a value out of range = the default */
         uint32_t i;
-        for (i = 0; i < GEST_FLAGS; i++)
-            mpe_gest_glob[i] = g[i] > (i % 3u == GK_START ? GEST_START_MAX + 1u : GEST_FULL + 1u) ? 0u : g[i];
-        mpe_gest_glob[GEST_FLAGS] = (uint8_t)(g[GEST_FLAGS] & GEST_V);
+        for (i = 0; i < GEST_BYTES; i++)
+            mpe_gest_glob[i] = gest_byte_fit(i, p->gest_glob[i]);
+        mpe_gest_glob[GEST_FLAGS] &= GEST_V;
         memcpy(gest_tab, p->gest_tab, sizeof gest_tab);
         for (i = 0; i < GEST_TAB_N; i++)                 /* (an entry this firmware cannot read: dropped) */
             if (gest_tab[i * GEST_TAB_E] != 1u || gest_tab[i * GEST_TAB_E + 3u] > UP_SLOTS)
@@ -135,11 +137,9 @@ static void settings_export(persist_t *p)
     p->bold = hold_to_stored(p->bold, settings_hold);
 #ifdef GEST_TAB_N
     memcpy(p->gest_tab, gest_tab, sizeof p->gest_tab);   /* (MPE fork) */
+    memcpy(p->gest_glob, mpe_gest_glob, sizeof p->gest_glob);
 #endif
 #ifdef FELUCCA_FAVORITES
     memcpy(&p->favorites, &favorites, sizeof favorites);
-#ifdef GEST_BYTES
-    memcpy(&p->favorites.factory[ENGI_DIGITAL][16], mpe_gest_glob, GEST_BYTES);   /* (MPE fork: the GLOBAL curves) */
-#endif
 #endif
 }

@@ -1303,16 +1303,20 @@ static int gest_test(void)
 
     gest_put(mpe_gest_glob, GEST_PRESS, GK_START, 10);  /* GLOBAL: a 20 % dead zone */
     ok = gest_curve(0, GEST_PRESS, 32767 / 10) == 0 && gest_curve(0, GEST_PRESS, 32767) >= 32700;
-    y = gest_curve(0, GEST_PRESS, 32767 / 5 + (32767 - 32767 / 5) / 2);   /* half way after START: 50 % */
-    ok &= y > 16000 && y < 16800;
+    y = gest_curve(0, GEST_PRESS, 32767 / 5 + (32767 - 32767 / 5) / 2);   /* half way after START: ~50 % */
+    ok &= y > 15800 && y < 17000;
     mpe_gest[0][GEST_FLAGS] = 1u << GEST_PRESS;           /* the sound's own: straight again (its defaults) */
     ok &= gest_curve(0, GEST_PRESS, 32767 / 10) == 32767 / 10;
-    gest_put(mpe_gest[0], GEST_PRESS, GK_MID, 35);       /* MIDDLE 70 %: soft */
-    y = gest_curve(0, GEST_PRESS, 16384);
-    ok &= y > 22500 && y < 23400;
+    gest_put(mpe_gest[0], GEST_PRESS, GK_P1, 30);        /* P1 60 % at a third: through it */
+    y = gest_curve(0, GEST_PRESS, 32767 / 3);
+    ok &= y > 19300 && y < 20000;
+    gest_put(mpe_gest[0], GEST_PRESS, GK_P2, 40);        /* P2 80 % at two thirds */
+    y = gest_curve(0, GEST_PRESS, 2 * 32767 / 3);
+    ok &= y > 25900 && y < 26600;
     gest_put(mpe_gest[0], GEST_PRESS, GK_END, 25);       /* END 50 % */
     ok &= gest_curve(0, GEST_PRESS, 32767) > 16200 && gest_curve(0, GEST_PRESS, 32767) < 16600;
-    bad += check("gestures: START a dead zone, MIDDLE the bend, END the amount; the sound's own or GLOBAL's", ok);
+    bad += check("gestures: START a dead zone, P1 P2 END the output a third, two thirds, all the way; the sound's own or "
+                 "GLOBAL's", ok);
 
     mpe_gest[0][GEST_FLAGS] |= 1u << GEST_SLIDE;
     gest_put(mpe_gest[0], GEST_SLIDE, GK_START, 5);      /* a 10 % zone round the centre */
