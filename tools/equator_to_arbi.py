@@ -163,6 +163,7 @@ def main():
     ap.add_argument("--desc", default="build/host/desc.json")
     ap.add_argument("--report")
     ap.add_argument("--all", action="store_true", help="the sample-based presets too (their oscillators only)")
+    ap.add_argument("--names", action="store_true", help="name each sound after its Equator preset (personal use)")
     a = ap.parse_args()
     keys, pe0, engines = keys_from(a.desc)
     now = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -177,6 +178,10 @@ def main():
         kind = kind_of(path.stem)
         count[kind] += 1
         name = f"{kind} {count[kind]}"
+        if a.names:                                     # (your own library, for your own use: its preset's name)
+            base = re.sub(r"[^A-Z0-9 +&-]", "", path.stem.upper()).strip()[:16].strip() or name
+            count["#" + base] += 1
+            name = base if count["#" + base] == 1 else f"{base[:14]} {count['#' + base]}"
         info["as"] = name
         rows.append(info)
         patches.append({"name": name, "engine": 0, "engineName": engines[0], "params": [v[k] for k in keys],
