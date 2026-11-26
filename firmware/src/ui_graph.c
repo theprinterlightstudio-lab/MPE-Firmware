@@ -1822,7 +1822,8 @@ static void home_track_row(uint32_t c)
     uint16_t ca = sel || mute ? cn : T_ACCENT, cs = sel ? half : T_RAISE;   /* accented; a stub */
     uint16_t cp = sel ? ux_mix(T_THEME, T_INK, 20) : T_RAISE, cpl = sel ? T_INK : mute ? T_MID : T_TEXT;   /* playing */
     char b[16];
-    pg = song.playing ? t->seq_idx / 16u : sel ? ui.cursor / 16u : 0u;
+    pg = seqtrk() ? ui.bank : song.playing ? t->seq_idx / 16u : sel ? ui.cursor / 16u : 0u;   /* (MPE fork: SEQ > TRACKS:
+                                                                                                * ALGORITHM's page) */
     if (pg >= np)
         pg = np - 1u;
     p0 = pg * 16u;

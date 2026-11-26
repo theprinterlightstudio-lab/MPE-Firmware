@@ -980,6 +980,14 @@ static void edit_param(uint32_t slot, int32_t steps)
         return;
     }
     if (pg->scope == SC_TRK) {
+        if (seqtrk() && slot == 3u) {                     /* MPE fork, SEQ > TRACKS: KNOB 4 the track's LEN */
+            int16_t *vp = &TSEL->p[P_SLEN];
+            *vp = (int16_t)param_turn(&TP[P_SLEN], *vp, accel(EN_K4, steps, TP[P_SLEN].max - TP[P_SLEN].min));
+            motion_capture(TSEL, P_SLEN, *vp);
+            if (ui.bank * 16u >= (uint32_t)*vp)
+                ui.bank = (uint8_t)(((uint32_t)*vp - 1u) / 16u);
+            return;
+        }
         tracks_edit(slot, steps);
         return;
     }
@@ -1766,11 +1774,22 @@ static void ui_input(void)
     kq |= lay;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0)
         presets_turn(s);
-    if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page */
-        track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+    if (!lay && (s = panel_enc(EN_ALGO)) != 0) {   /* ALGORITHM: the selected track, on every page */
+        if (seqtrk()) {                                 /* MPE fork, SEQ > TRACKS: the 16 steps shown, next / previous */
+            uint32_t k, len = 1;
+            for (k = 0; k < NTRK; k++)
+                if ((uint32_t)trk[k].p[P_SLEN] > len)
+                    len = (uint32_t)trk[k].p[P_SLEN];
+            ui.bank = (uint8_t)clamp((int32_t)ui.bank + (s > 0 ? 1 : -1), 0, (int32_t)((len - 1u) / 16u));
+            ui.force = 1;
+        } else
+            track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+    }
     if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo; */
         if (!glo && !lay && !ui.home && gest_page(cur_page()->graph)) {
             gest_knob(4, s);                            /* MPE fork: a curve page: SELECT picks the shape (ui_gest.c) */
+        } else if (!glo && !lay && seqtrk()) {         /* MPE fork, SEQ > TRACKS: SELECT the track */
+            track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
         } else if (!glo && sel_mode() >= SEL_MODW) {         /* MENU > SELECT MODW / VEL (1.5.6, #84): it plays */
             sel_play(sel_mode(), s);
         } else if (!glo && sel_mode() == SEL_PAGE) {   /* MENU > SELECT PAGE (1.5.5, #188): the pages, a detent

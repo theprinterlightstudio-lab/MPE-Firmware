@@ -8477,7 +8477,7 @@ static int test_large(void)
     ok &= lg_px(30, LG_Y_GRAPH - 2) == T_BG && off[(LG_Y_GRAPH - 2) * 240 + 30] == swap16(T_SURF);   /* a gap in the panel */
     ok &= lg_px(30, LG_Y_GRAPH + 1) == T_SURF;
     for (c = 0; c < 4u; c++)                                      /* each column's K pill, over its knob */
-        ok &= lg_px(CARD_X(c) + 8, Y_LABEL + LG_MY + LG_MH / 2) == T_KEY;
+        ok &= lg_px(CARD_X(c) + 6, Y_LABEL + LG_MY + LG_MH / 2) == T_KEY;   /* (MPE fork: the pill narrower) */
     ok &= foot_y() == LG_Y_FOOT && memcmp(off + LG_Y_FOOT * 240, host_screen + LG_Y_FOOT * 240, 240u * (240u - LG_Y_FOOT) * sizeof *off);
     bad += check("#15 LARGE ON: HOME's cards tall (a K1..K4 pill over each column), the scope a strip, (MPE fork) the "
                  "footer taller", ok);

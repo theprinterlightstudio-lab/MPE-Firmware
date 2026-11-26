@@ -565,10 +565,10 @@ static uint32_t span_face(uint32_t c, const card_span_t *sp, const char *label)
 #endif
 #define LG_MY 3                                         /* the K pill: rows 3..20 (MPE fork: the lines closer) */
 #define LG_MH 18
-#define LG_LY 20                                        /* the label's line: M capitals rows 24..34 */
-#define LG_VB 39                                        /* the value's band: L capitals rows 39..59 */
-#define LG_UY 61                                        /* the unit's line (S capitals rows 64..72) */
-#define LG_GY 78                                        /* the gauge, 3 px */
+#define LG_LY 22                                        /* the label's line: M capitals rows 26..36 */
+#define LG_VB 41                                        /* the value's band: L capitals rows 41..61 */
+#define LG_UY 63                                        /* the unit's line (S capitals rows 66..74) */
+#define LG_GY 80                                        /* the gauge, 3 px */
 static void draw_column_tall(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
                              uint32_t icon, int hot, int mot, int32_t kid, const card_span_t *sp)
 {
@@ -576,12 +576,12 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
     const aafont_t *lf = &AF_M, *vf = &AF_L;
     int32_t ly = LG_LY, vy, lw = 0, mw;
     char k[3] = {'K', (char)('1' + c), 0};
-    uint32_t ic = mot ? ICON_X_MOTION : icon, isz = 16u;
+    uint32_t ic = mot ? ICON_X_MOTION : icon, isz = 24u;   /* (MPE fork: the icon 24 px where it has one, else 16) */
     cv_begin(COL_W, LG_CARD_H, T_BG);
     cv_rrect(0, 0, COL_W, LG_CARD_H, 4, T_SURF, T_BG);
     {   /* the knob: "K1" .. "K4" on a pill */
         uint16_t fill = hot ? T_ACCENT : label[0] || val[0] ? T_KEY : T_DIM;
-        mw = ink_w(&AF_M, k) + 10;
+        mw = ink_w(&AF_M, k) + 6;                       /* (MPE fork: 6, room for a 24 px icon) */
         cv_rrect(5, LG_MY, mw, LG_MH, 5, fill, T_SURF);
         GFX_HOOK_ALIGN(5, LG_MY, 5 + mw, LG_MY + LG_MH, AL_HV, "large card knob pill");
         cv_text_in(5, LG_MY + CAP_IN(M, LG_MH), mw, &AF_M, k, T_INK, fill);
@@ -591,8 +591,10 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
         return;
     }
     if (FELUCCA_ICONS && ic != ICON_NONE && label[0] && (ic - ICON_TRK < NTRK || icon_cell(&isz, ic) >= 0)) {
-        GFX_HOOK_ALIGN(0, LG_MY, 0, LG_MY + LG_MH, AL_V, "large card icon on its pill's line");
-        cv_icon_in(COL_W - 5 - 16, LG_MY, 16, LG_MH, 16, ic, mot ? (hot ? T_ACCENT : T_THEME) : lc, T_SURF);
+        uint32_t sz = ic - ICON_TRK < NTRK || isz != 24u ? 16u : 24u;
+        int32_t x0 = 5 + mw + 1, ih = sz == 24u ? 24 : LG_MH, iy = sz == 24u ? 0 : LG_MY;
+        GFX_HOOK_ALIGN(0, iy, 0, iy + ih, AL_V, "large card icon on its pill's line");
+        cv_icon_in(x0, iy, COL_W - 2 - x0, ih, sz, ic, mot ? (hot ? T_ACCENT : T_THEME) : lc, T_SURF);
     }
     if (label[0]) {
         if ((lw = ink_w(lf, label)) > COL_W - 6) {      /* M too wide: S, on the same capitals' middle */
@@ -1137,6 +1139,13 @@ static void draw_columns(void)
         card_mot_of(&TSEL->p[P_REV]);
         card_span_of(&TP[P_REV]);
         draw_column(2, "REV", val, unit, VAL(2u), RATIO(&TP[P_REV], t->p[P_REV]), ICON_AUTO);
+        if (seqtrk()) {                                 /* MPE fork, SEQ > TRACKS: KNOB 4 the track's LEN */
+            param_format(&TP[P_SLEN], t->p[P_SLEN], val, &unit);
+            card_mot_of(&TSEL->p[P_SLEN]);
+            card_span_of(&TP[P_SLEN]);
+            draw_column(3, "LEN", val, unit, VAL(3u), RATIO(&TP[P_SLEN], t->p[P_SLEN]), param_icon(&TP[P_SLEN], t->p[P_SLEN]));
+            return;
+        }
         draw_column(3, "MUTE", t->p[P_MUTE] ? "ON" : "OFF", "", t->p[P_MUTE] ? T_ACCENT : VAL(3u), -1, ICON_AUTO);
         return;
     }
