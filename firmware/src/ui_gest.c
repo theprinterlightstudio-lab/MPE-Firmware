@@ -149,10 +149,11 @@ static void graph_gest(uint16_t c)
 {
     uint32_t g = gest_cur(), tr = song.sel % NTRK, bi = g == GEST_GLIDE || g == GEST_SLIDE, i;
     const uint8_t *b = gest_src(tr, g);
-    int32_t x0 = 20, x1 = 222, top = 10 * graph_ht / 100, bot = 92 * graph_ht / 100, px = 0, py = 0;
+    int32_t x0 = 20, x1 = 222, top = graph_ht >= 100 ? 10 : 4, bot = 92 * graph_ht / 100, px = 0, py = 0;
     int32_t v = bi && (b[GEST_FLAGS] & GEST_V) && g == GEST_SLIDE, mid = bi && !v ? (top + bot) / 2 : bot;
     int32_t s = gest_get(b, g, GK_START), m = gest_get(b, g, GK_MID), e = gest_get(b, g, GK_END);
-    cv_text(PANEL_X0, 4 - GOY, &AF_S, gest_own(tr, g) ? "THIS SOUND" : "GLOBAL: ALL SOUNDS", T_MID);
+    if (graph_ht >= 100)                             /* (MENU > LARGE's strip: the curve alone; KNOB 4 says whose) */
+        cv_text(PANEL_X0, 4 - GOY, &AF_S, gest_own(tr, g) ? "THIS SOUND" : "GLOBAL: ALL SOUNDS", T_MID);
     cv_rect(x0, mid, x1 - x0 + 1, 1, T_RAISE);       /* the zero line */
     cv_rect(bi ? (x0 + x1) / 2 : x0, top, 1, bot - top + 1, T_RAISE);   /* the input's rest */
     for (i = 0; i <= 100u; i++) {
