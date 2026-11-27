@@ -184,6 +184,7 @@ static void fm1_main(void)
     panel_init();
     felucca_init();
     master_boot();
+    kv_apply();                               /* MPE fork: GLO > KEYS VELOCITY ON: the analog key scan (keyvel.c) */
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
 #if FELUCCA_CPU2
     if (!bootguard.failed && (ui_prefs2 & (PREF_CPU2_ON >> 16))) {
@@ -245,7 +246,13 @@ static void fm1_main(void)
         }
 #endif
         {
+#ifdef KV_ON_TARGET
+            int32_t b = kv_batt();                      /* battery: slow IIR (MPE fork: the key scan's slot, keyvel.c) */
+            if (b < 0)
+                b = fm1_adc_read(FM1_ADC_BATT);
+#else
             int32_t b = fm1_adc_read(FM1_ADC_BATT);     /* battery: slow IIR */
+#endif
             if (b > 0)
                 song.batt_raw = song.batt_raw ? song.batt_raw + (b - song.batt_raw) / 32 : b;
         }

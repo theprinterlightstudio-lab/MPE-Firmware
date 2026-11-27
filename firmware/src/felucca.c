@@ -58,6 +58,7 @@
 #define C1_RUN(fn, arg) fm1_cpu1_run(fn, arg)
 #define C1_WAIT() fm1_cpu1_wait()
 #endif
+#include "keyvel_hooks.h"      /* MPE fork: the keys' analog readings to keyvel.c */
 #include "fm1_input.h"
 #include "fm1_timer.h"
 #include "fm1_audio.h"
@@ -86,6 +87,7 @@
 #include "midi_uart.c"
 #endif
 #include "song_chain.c"
+#include "keyvel.c"             /* MPE fork: velocity from the keys (keysense.c: erik37's sense.c) */
 #include "seq.c"
 #include "audio.c"
 

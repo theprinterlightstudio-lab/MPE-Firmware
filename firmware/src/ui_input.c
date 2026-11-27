@@ -575,6 +575,10 @@ static uint32_t song_leds(void)
     return 0;
 }
 
+#ifndef KV_ON_TARGET
+static void kv_apply(void) {}                           /* (MPE fork: the host tests have no analog keys, keyvel.c) */
+#endif
+
 /* REC tap on every page: arm / disarm recording on the selected track without navigating; arming while stopped
  * starts the transport too (live recording), except on STEP's piano roll (1.2, Discussion #133): there it arms step
  * recording and the transport stays stopped: the keys write the cursor step (seq_entry), PLAY then records live.
@@ -1049,6 +1053,19 @@ static void edit_param(uint32_t slot, int32_t steps)
     }
     if (pg->graph == GR_GRID64) {                        /* MPE fork, SEQ > GRID: CURSOR PITCH VEL LEN (ui_grid64.c) */
         grid64_knob(slot, steps);
+        return;
+    }
+    if (pg->graph == GR_KEYS) {                          /* MPE fork, GLO > KEYS: VELOCITY CURVE FIXED (keyvel.c) */
+        if (slot == 0u)
+            kv_on = steps > 0;
+        else if (slot == 1u)
+            kv_curve = (int8_t)clamp(kv_curve + (steps > 0 ? 1 : -1), -5, 5);
+        else if (slot == 2u)
+            kb_vel = (uint8_t)clamp((int32_t)kb_vel + accel(EN_K3, steps, 126), 1, 127);
+        if (slot < 2u) {
+            kv_apply();
+            settings_later();
+        }
         return;
     }
     if (pg->graph == GR_GROUTE) {                        /* MPE fork, EDIT > GESTURES (ui_groute.c) */

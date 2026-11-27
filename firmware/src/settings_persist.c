@@ -28,7 +28,8 @@ typedef struct {
     uint8_t gest_tab[1408];                    /* PER5 (MPE fork): what SAVE gave sounds in place (core.h gest_tab) */
     uint8_t gest_glob[24];                     /* .. and the GLOBAL gesture curves (core.h mpe_gest_glob) */
     uint8_t mpe_more[8];                       /* .. [0] GLO > REC's MODE (core.h rec_mode), [1] SLIDE's CC + 1, [2] PRESS's
-                                                * source (core.h mpe_src_*), the rest 0 */
+                                                * source (core.h mpe_src_*), [3] GLO > KEYS VELOCITY (0 ON, 1 OFF), [4] its
+                                                * CURVE + 6 (0: 0), the rest 0 */
     uint8_t gest_rt[320];                      /* PER6 (MPE fork): EDIT > GESTURES' routes, beside each gest_tab entry */
 } persist_t;
 #define PERSIST_MAGIC 0x50455236u
@@ -127,6 +128,8 @@ static int settings_import(persist_t *p, int n)
         rec_mode = (uint8_t)(p->mpe_more[0] < RM_N ? p->mpe_more[0] : RM_OVERDUB);
         mpe_src_slide = (uint8_t)(p->mpe_more[1] <= 120u ? p->mpe_more[1] : 0u);
         mpe_src_press = (uint8_t)(p->mpe_more[2] <= 121u ? p->mpe_more[2] : 0u);
+        kv_on = p->mpe_more[3] != 1u;                   /* (GLO > KEYS: 0 = ON, the default; 1 OFF) */
+        kv_curve = (int8_t)(p->mpe_more[4] >= 1u && p->mpe_more[4] <= 11u ? (int32_t)p->mpe_more[4] - 6 : 0);
         memcpy(gest_rt, p->gest_rt, sizeof gest_rt);
         for (i = 0; i < GEST_TAB_N; i++)                 /* (an entry this firmware cannot read: dropped) */
             if (gest_tab[i * GEST_TAB_E] != 1u || gest_tab[i * GEST_TAB_E + 3u] > UP_SLOTS)
@@ -154,6 +157,8 @@ static void settings_export(persist_t *p)
     p->mpe_more[0] = rec_mode;
     p->mpe_more[1] = mpe_src_slide;
     p->mpe_more[2] = mpe_src_press;
+    p->mpe_more[3] = kv_on ? 0u : 1u;
+    p->mpe_more[4] = (uint8_t)(kv_curve + 6);
     memcpy(p->gest_rt, gest_rt, sizeof p->gest_rt);
 #endif
 #ifdef FELUCCA_FAVORITES

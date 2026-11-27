@@ -769,9 +769,9 @@ static __attribute__((noinline)) void perf_key_remap(void)
 
 /* key k plays kb_note[k] on track t: its chord (chord.c; the note alone with CHRD OFF). A note another key
  * holds already sounds: it is not started again (nor sent to MIDI OUT); the key keeps its notes */
-static void key_on(uint32_t k, track_t *t)
+static void key_on(uint32_t k, track_t *t, uint32_t vel)   /* (MPE fork: vel, the key's own, keyvel.c) */
 {
-    uint32_t n = chord_build(t, kb_note[k], kb_chord[k]), i, mc = trk_midi_ch(trk_index(t)), vel = kb_vel;
+    uint32_t n = chord_build(t, kb_note[k], kb_chord[k]), i, mc = trk_midi_ch(trk_index(t));
     kb_chn[k] = 0;
     in_key = (uint8_t)(k + 1u);                     /* (the arp keeps the key: arp_add) */
     for (i = 0; i < n; i++) {
@@ -820,7 +820,7 @@ static __attribute__((noinline)) void kb_lat(uint32_t k)
 
 static void keyboard_block(void)
 {
-    uint32_t cur = fm1_in.notes, ch, k;
+    uint32_t cur = fm1_in.notes, ch, k, wait = 0;   /* (wait: keys whose velocity has not come yet, keyvel.c) */
     uint32_t lay, fx, mute;
     ch = cur ^ kb_prev;                          /* keys also sound while entering steps */
     if (perf_remap)
@@ -861,7 +861,16 @@ static void keyboard_block(void)
                 kb_note[k] = (uint8_t)kb_map(&trk[kb_trk[k]], k);
             if (kb_note[k] == KB_SILENT)
                 continue;
-            key_on(k, &trk[kb_trk[k]]);
+            {
+                uint32_t vel = kb_vel;
+#ifdef KV_ON_TARGET
+                if (!(vel = kv_key_vel(k, kb_vel))) {
+                    wait |= 1u << k;                  /* (its velocity in a few ms: this key again next block) */
+                    continue;
+                }
+#endif
+                key_on(k, &trk[kb_trk[k]], vel);
+            }
 #ifdef FM1_INPUT_LAT
             kb_lat(k);
 #endif
@@ -871,12 +880,15 @@ static void keyboard_block(void)
                 perf_key_press(k, 0);
                 continue;
             }
+#ifdef KV_ON_TARGET
+            kv_key_up(k);
+#endif
             if (kb_note[k] == KB_SILENT)
                 continue;
             key_off(k, &trk[kb_trk[k] % NTRK]);
         }
     }
-    kb_prev = cur;
+    kb_prev = cur & ~wait;
 }
 
 /* -------------------------------------------------------- sequencer --- */

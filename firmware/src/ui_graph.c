@@ -2359,6 +2359,11 @@ static void draw_graph(void)
         case GR_GEST:
             graph_gest(c);
             break;
+        case GR_KEYS:                                /* MPE fork, GLO > KEYS */
+            cv_oy = 0;
+            panel_note(kv_on ? "VELOCITY FROM THE KEYS" : "EVERY KEY AT FIXED", kv_on ? "CURVE: - SOFTER, + HARDER" :
+                       "KNOB 1: VELOCITY ON", 0);
+            break;
         case GR_GROUTE:                              /* MPE fork, EDIT > GESTURES */
             cv_oy = 0;
             graph_groute();

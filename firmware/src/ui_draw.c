@@ -1240,6 +1240,17 @@ static void draw_columns(void)
         }
         return;
     }
+    if (cur_page()->graph == GR_KEYS) {                 /* MPE fork, GLO > KEYS: VELOCITY CURVE FIXED (keyvel.c) */
+        char b[8];
+        draw_column(0, "VELOCITY", kv_on ? "ON" : "OFF", "", kv_on ? VAL(0u) : T_DIM, kv_on ? 1000 : 0, ICON_NONE);
+        b[0] = kv_curve > 0 ? '+' : 0;
+        fmt_int(b + (kv_curve > 0), kv_curve);
+        draw_column(1, "CURVE", b, "", kv_on ? VAL(1u) : T_DIM, (kv_curve + 5) * 100, ICON_NONE);
+        fmt_int(b, kb_vel);
+        draw_column(2, "FIXED", b, "", VAL(2u), (int32_t)kb_vel * 1000 / 127, ICON_NONE);
+        draw_column(3, "", "", "", T_DIM, 0, ICON_NONE);
+        return;
+    }
     if (cur_page()->graph == GR_RECSET) {               /* MPE fork, GLO > REC: CLICK COUNT MODE, CLEAR */
         static const char *const RM_NAME[RM_N] = {"DUB", "REPLACE", "CC ONLY", "PERF"};
         for (c = 0; c < 2u; c++) {                      /* (CLICK: ON is REC's, only while armed; MENU's ON: ALWAYS) */

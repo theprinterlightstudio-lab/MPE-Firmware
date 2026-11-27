@@ -7,7 +7,13 @@
 static int32_t master_knob = 512 * 16;
 static void master_poll(void)
 {
+#ifdef KV_ON_TARGET
+    int32_t a = kv_pot();                               /* (MPE fork: the key scan has the converter, keyvel.c) */
+    if (a < 0)
+        a = fm1_adc_read(FM1_ADC_MASTER);
+#else
     int32_t a = fm1_adc_read(FM1_ADC_MASTER);
+#endif
     if (a >= 0) {
         master_knob += (a * 16 - master_knob) / 8;
         song.master_q12 = master_of_pot((uint32_t)(master_knob / 16));

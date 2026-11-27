@@ -2708,7 +2708,8 @@ static int test_page_cycles(void)
         uint32_t f = PAGES[i].fam;
         ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SEQTRK ||
               PAGES[i].graph == GR_GRID64;
-        ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_RECSET;   /* (1.2: GLO's only page; MPE fork: the curves) */
+        ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_RECSET ||
+              PAGES[i].graph == GR_KEYS;   /* (1.2: GLO's only page; MPE fork: the curves, REC, KEYS) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK");   /* HOME's: MIXER CLOCK */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
         ui_power_on(); ui.home = 0; ui.page = (uint8_t)i; page_entered();

@@ -416,6 +416,9 @@ static uint8_t mpe_own[NTRK];
  * and gestures are, as motion). Saved with the settings (settings_persist.c, PER5) */
 enum { RM_OVERDUB, RM_REPLACE, RM_CC, RM_PERF, RM_N };   /* PERF: as DUB, one pass: at the last step REC disarms */
 static uint8_t rec_mode;
+static uint8_t kv_on;                        /* MPE fork, GLO > KEYS: VELOCITY from the keys ON (keyvel.c), its CURVE -5..+5 */
+static int8_t kv_curve;
+static void kv_apply(void);                  /* (keyvel.c on the FM-1; the host tests: ui_input.c's, nothing) */
 static uint8_t perf_took;                    /* PERF: the tracks armed past their first step (seq.c seq_enter) */
 static volatile uint8_t perf_end;            /* PERF: a take just ended (the UI says so) */
 static uint8_t rec_ahead[NTRK];                 /* (REPLACE: a note recorded into the next step early: idx + 1, kept) */
