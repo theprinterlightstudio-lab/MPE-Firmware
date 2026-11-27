@@ -36,13 +36,13 @@ dv_bell_run 52
 dv_cym_run 67
 dv_out 35
 dv_metal_mix 16
-slicer_track 557
+slicer_track 556
 slice_render 436
 slc_rev 120
-fm1_alnk0_irq 8543
-fm1_timer5_irq 34159
+fm1_alnk0_irq 10594
+fm1_timer5_irq 35293
 click_render 30
-mod_begin 221
+mod_begin 224
 mod_voice 45
 mod_end 6
 perf_begin 28

@@ -1242,7 +1242,7 @@ static void draw_columns(void)
     }
     if (cur_page()->graph == GR_KEYS) {                 /* MPE fork, GLO > KEYS: VELOCITY CURVE FIXED (keyvel.c) */
         char b[8];
-        draw_column(0, "VELOCITY", kv_on ? "ON" : "OFF", "", kv_on ? VAL(0u) : T_DIM, kv_on ? 1000 : 0, ICON_NONE);
+        draw_column(0, "VEL", kv_on ? "ON" : "OFF", "", kv_on ? VAL(0u) : T_DIM, kv_on ? 1000 : 0, ICON_NONE);
         b[0] = kv_curve > 0 ? '+' : 0;
         fmt_int(b + (kv_curve > 0), kv_curve);
         draw_column(1, "CURVE", b, "", kv_on ? VAL(1u) : T_DIM, (kv_curve + 5) * 100, ICON_NONE);

@@ -17,18 +17,18 @@ static volatile uint8_t kv_live;                       /* the analog scan runs (
 static uint8_t kv_vel[SN_NKEYS];                       /* a landed key's velocity, until its note takes it */
 static uint32_t kv_t[SN_NKEYS];                        /* a press seen by the digital scan: when (ms | 1), 0 none */
 
-static void kv_sample(uint32_t key, uint32_t v, int driven)
+static __attribute__((noinline)) void kv_sample(uint32_t key, uint32_t v, int driven)
 {
     if (kv_live && key < SN_NKEYS)
         sense_sample(key, v, fm1_ticks(), driven);
 }
-static int kv_drive(uint32_t key) { return kv_live && sense_want_drive(key); }
-static void kv_probe(uint32_t key, uint32_t v, uint32_t pressed)
+static __attribute__((noinline)) int kv_drive(uint32_t key) { return kv_live && sense_want_drive(key); }
+static __attribute__((noinline)) void kv_probe(uint32_t key, uint32_t v, uint32_t pressed)
 {
     if (kv_live && key < SN_NKEYS)
         sense_probe(key, v, pressed);
 }
-static int kv_led_ok(uint32_t key) { return !kv_live || key >= SN_NKEYS || sn_key[key].st == SN_OPEN; }
+static __attribute__((noinline)) int kv_led_ok(uint32_t key) { return !kv_live || key >= SN_NKEYS || sn_key[key].st == SN_OPEN; }
 
 /* the analog keys: those on rows PA7 / PA8 (bit k: key k) */
 static uint32_t kv_analog_mask(void)
@@ -94,7 +94,7 @@ static int32_t kv_pot(void) { return kv_live ? (int32_t)fm1_an.master : -1; }
 static int32_t kv_batt(void) { return kv_live ? (int32_t)fm1_an.batt : -1; }
 
 /* seq.c keyboard_block, key k just pressed (the digital scan): its velocity; 0 = not yet (try again next block) */
-static uint32_t kv_key_vel(uint32_t k, uint32_t fixed)
+static __attribute__((noinline)) uint32_t kv_key_vel(uint32_t k, uint32_t fixed)
 {
     sense_ev_t e;
     while (sense_take(&e))                             /* the landings since: each key's velocity */
@@ -117,7 +117,7 @@ static uint32_t kv_key_vel(uint32_t k, uint32_t fixed)
     kv_t[k] = 0;
     return fixed;                                      /* (missed: as OFF) */
 }
-static void kv_key_up(uint32_t k)
+static __attribute__((noinline)) void kv_key_up(uint32_t k)
 {
     if (k < SN_NKEYS) {
         kv_vel[k] = 0;
