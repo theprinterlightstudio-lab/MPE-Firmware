@@ -909,15 +909,20 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
 #if FELUCCA_BIGSCREEN
 /* MPE fork, Big Screen (bigscreen.c): a viewer's hello taken before the editor; the queued messages sent while the USB
  * SysEx queue has room for a whole one; a redraw of everything when one is due */
+/* MIDI came in over USB in the last BS_MIDI_MS: the player plays (a Seaboard through FM Buddy, its host shares the cable
+ * with the screen's stream): the screen yields, BS_RATE_PLAY bytes a ms, no whole redraw at full speed */
+#define BS_MIDI_MS 150u
+#define BS_RATE_PLAY 2u
+static int bs_midi_busy(void) { return mi_w && fm1_ms - midi_in_ms[(mi_w - 1u) % MQ] < BS_MIDI_MS; }
 static void bs_send_some(uint32_t most)
 {
     static uint8_t m[BS_MSG + 8u];
     static uint32_t t0, budget;
-    uint32_t n;
-    budget += (fm1_ms - t0) * BS_RATE;               /* (BS_RATE bytes a ms; a whole redraw: as fast as it goes) */
+    uint32_t n, busy = (uint32_t)bs_midi_busy();
+    budget += (fm1_ms - t0) * (busy ? BS_RATE_PLAY : BS_RATE);   /* (a whole redraw, nobody playing: as fast as it goes) */
     t0 = fm1_ms;
     budget = budget > 2u * BS_MSG ? 2u * BS_MSG : budget;
-    while (most-- && (bs.full || budget >= BS_MSG) && !sx_busy && SXQ - (so_w - so_r) >= BS_MSG / 3u + 2u &&
+    while (most-- && ((bs.full && !busy) || budget >= BS_MSG) && !sx_busy && SXQ - (so_w - so_r) >= BS_MSG / 3u + 2u &&
            (n = bs_next(fm1_ms, m)) != 0u) {
         (void)ota_wire_send(m, n);
         budget = budget > n ? budget - n : 0u;
@@ -927,6 +932,8 @@ static void bs_drain(void)
 {
     static uint8_t m[BS_MSG + 8u];
     uint32_t n, t0 = fm1_ms;
+    if (bs_midi_busy())
+        return;                                            /* (playing: what does not fit is redrawn later, paced) */
     while (bs.qw - bs.qr > BS_Q / 2u && fm1_ms - t0 < 300u && (n = bs_next(fm1_ms, m)) != 0u)
         if (ota_wire_send(m, n))
             break;                                         /* (the cable is gone: the rest is dropped) */
