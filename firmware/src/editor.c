@@ -911,8 +911,8 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
  * SysEx queue has room for a whole one; a redraw of everything when one is due */
 /* MIDI came in over USB in the last BS_MIDI_MS: the player plays (a Seaboard through FM Buddy, its host shares the cable
  * with the screen's stream): the screen yields, BS_RATE_PLAY bytes a ms, no whole redraw at full speed */
-#define BS_MIDI_MS 150u
-#define BS_RATE_PLAY 2u
+#define BS_MIDI_MS 400u                 /* (a Seaboard held still sends little: the screen waits a while longer) */
+#define BS_RATE_PLAY 1u                 /* (1 KB/s: the screen barely moves while you play) */
 static int bs_midi_busy(void) { return mi_w && fm1_ms - midi_in_ms[(mi_w - 1u) % MQ] < BS_MIDI_MS; }
 static void bs_send_some(uint32_t most)
 {
