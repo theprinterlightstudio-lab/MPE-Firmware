@@ -70,6 +70,24 @@ static void timer5_start(void)                 /* OSC /4 = 6 MHz, PRD 600 -> 10 
     fm1_timer5_start(isr_timer5, 4);   /* above ALNK0 (3): the scan nests into the render (see fm1_timer5_irq) */
 }
 
+/* MPE fork: the power-on splash's fades (ui_draw.c draw_splash_at): from level a to b over ms, as many frames as
+ * the screen takes in that time (TIMER4: the tick does not run yet) */
+#define SPLASH_MS 1200u
+#define SPLASH_IN_MS 400u
+#define SPLASH_OUT_MS 250u
+static uint32_t splash_t0;
+static void splash_fade(uint32_t a, uint32_t b, uint32_t ms)
+{
+    uint32_t t0 = fm1_ticks(), span = ms * 1000u * FM1_TICKS_PER_US, el;
+    do {
+        el = fm1_ticks() - t0;
+        if (el > span)
+            el = span;
+        draw_splash_at(a + (uint32_t)(((int32_t)b - (int32_t)a) * (int32_t)(el / 1000u) / (int32_t)(span / 1000u)));
+        fm1_wdt_feed();
+    } while (el < span);
+}
+
 static void hexs(char *b, uint32_t v)
 {
     uint32_t i;
@@ -157,7 +175,6 @@ static void boot_leds(void)
 
 static void fm1_main(void)
 {
-    uint32_t ms;
 #if FELUCCA_CPU2
     uint8_t c1_told = 0;                                /* 2ND CORE MISREAD shown (and ON cleared) */
 #endif
@@ -169,7 +186,16 @@ static void fm1_main(void)
     settings_init();
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
-    draw_splash();                                      /* ui_draw.c (1.1.5) */
+#if FELUCCA_BT
+    {
+        uint32_t f = irq_save();
+        fm1_vdc14_raise(7);                             /* MPE fork, the BT build: the supplies M-VAVE's firmware */
+        fm1_sysvdd_raise(15);                           /* runs at, before the radio loads them (hal/fm1_sys.h) */
+        irq_restore(f);
+    }
+#endif
+    splash_t0 = fm1_ticks();                           /* MPE fork: the splash fades in (ui_draw.c), 1200 ms in all */
+    splash_fade(0, 16, SPLASH_IN_MS);
     if (felucca_dbg.magic != DBG_MAGIC) {
         memset(&felucca_dbg, 0, sizeof felucca_dbg);
         felucca_dbg.magic = DBG_MAGIC;
@@ -225,13 +251,25 @@ static void fm1_main(void)
 #if FELUCCA_BT
     bt_boot();                                /* MPE fork, the BT build: Bluetooth starts (radio.c; GLO > BT OFF: not) */
 #endif
-    for (ms = 0; ms < 1000u; ms += 10u) {     /* the splash (MPE fork: ~1 s); the pot followed (MIDI IN plays under it) */
+    while (fm1_ticks() - splash_t0 < (SPLASH_MS - SPLASH_OUT_MS) * 1000u * FM1_TICKS_PER_US) {   /* the splash held
+                                              * (MPE fork: until 1200 ms less its fade out); the pot followed */
+#if !FELUCCA_BT
+        {   /* the red dot runs along the five, a step every 110 ms (ui_draw.c splash_dots) */
+            static uint32_t shown = 99u;
+            uint32_t k = (fm1_ticks() - splash_t0) / (110u * 1000u * FM1_TICKS_PER_US) % 5u;
+            if (k != shown) {
+                shown = k;
+                splash_dots(k);
+            }
+        }
+#endif
         fm1_delay_ms(10);
         master_poll();
 #if FELUCCA_BT
         ble_poll();
 #endif
     }
+    splash_fade(16, 0, SPLASH_OUT_MS);        /* MPE fork: and out */
     kb_boot_hold = 0;
     lcd_fill(0, 0, 240, 240, T_BG);
     scrn.idle = fm1_ms;                        /* (MENU > SCREEN OFF: from here) */

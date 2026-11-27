@@ -1454,28 +1454,38 @@ static void draw_columns(void)
 /* The power-on splash (main.c fm1_main, web/emu felucca_web.c), MPE fork: ARBI MPE 1's own image (assets/splash.png,
  * tools/gen_splash.py: 240 x 240, 64 colours, run-length coded), decoded a canvas (240 x 120) at a time. Felucca's name,
  * its version and its makers' credit (GPL-3.0) are on MENU > ABOUT (ui_menu.c menu_document) */
-#if FELUCCA_BT
-static void draw_splash(void)                           /* the BT build: no picture (its 25 KB are the radio's room) */
+/* MPE fork: the splash fades in from black and out again (main.c splash_run: 1200 ms on the screen in all); lvl
+ * 0..16, 16 the colours as they are */
+static uint16_t splash_dim(uint32_t c, uint32_t lvl)
 {
-    lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 96, 240, &AF_L, "ARBI MPE 1", T_THEME, 1);
-    draw_text_box(0, 136, 240, &AF_M, "BLUETOOTH", T_DIM, 1);
+    uint32_t r = (c >> 11) * lvl / 16u, g = ((c >> 5) & 63u) * lvl / 16u, b = (c & 31u) * lvl / 16u;
+    return (uint16_t)(r << 11 | g << 5 | b);
+}
+#if FELUCCA_BT
+static void draw_splash_at(uint32_t lvl)                /* the BT build: no picture (its 25 KB are the radio's room) */
+{
+    lcd_fill(0, 0, 240, 240, 0);
+    draw_text_box(0, 96, 240, &AF_L, "ARBI MPE 1", splash_dim(T_THEME, lvl), 1);
+    draw_text_box(0, 136, 240, &AF_M, "BLUETOOTH", splash_dim(T_DIM, lvl), 1);
     lcd_sync();
 }
 #else
 #include "splash_img.h"
-static void draw_splash(void)
+static void draw_splash_at(uint32_t lvl)
 {
     uint32_t half, i = 0, k = 0, run = 0, c = 0;
+    uint16_t pal[64];
+    for (i = 0; i < 64u; i++)
+        pal[i] = swap16(splash_dim(SPLASH_PAL[i], lvl));
     for (half = 0; half < 2u; half++) {
-        cv_begin(240, 120, T_BG);
+        cv_begin(240, 120, 0);
         for (i = 0; i < 240u * 120u; i++) {             /* the runs go on from one half into the next */
             if (!run && k < sizeof SPLASH_DATA) {
                 uint32_t b = SPLASH_DATA[k++];
                 c = b & 63u;
                 run = (b >> 6) < 3u ? (b >> 6) + 1u : (k < sizeof SPLASH_DATA ? SPLASH_DATA[k++] : 0u) + 4u;
             }
-            cv_px[i] = swap16(SPLASH_PAL[c]);
+            cv_px[i] = pal[c];
             if (run)
                 run--;
         }
@@ -1484,6 +1494,51 @@ static void draw_splash(void)
     lcd_sync();
 }
 #endif
+static void draw_splash(void) { draw_splash_at(16); }
+#if !FELUCCA_BT
+/* MPE fork: the picture's five dots (under MIDI POLYPHONIC EXPRESSION) while the splash holds: the red one runs
+ * along them (main.c), each dot redrawn on the picture's dark ground, its edge smoothed */
+static uint16_t splash_mix(uint32_t a, uint32_t b, uint32_t k)   /* a -> b, k 0..16 */
+{
+    uint32_t r = ((a >> 11) * (16u - k) + (b >> 11) * k) / 16u, g = (((a >> 5) & 63u) * (16u - k) + ((b >> 5) & 63u) * k) / 16u,
+             bl = ((a & 31u) * (16u - k) + (b & 31u) * k) / 16u;
+    return (uint16_t)(r << 11 | g << 5 | bl);
+}
+static void splash_dots(uint32_t red)
+{
+    static const uint8_t CX[5] = {79, 100, 120, 141, 161};
+    uint32_t i, k = 0, run = 0, c = 0, d, x, y;
+    uint16_t ground[240];
+    for (i = 0; i < 240u * 193u + 240u; i++) {          /* the picture's row 193, just above the dots: their ground */
+        if (!run && k < sizeof SPLASH_DATA) {
+            uint32_t b = SPLASH_DATA[k++];
+            c = b & 63u;
+            run = (b >> 6) < 3u ? (b >> 6) + 1u : (k < sizeof SPLASH_DATA ? SPLASH_DATA[k++] : 0u) + 4u;
+        }
+        if (i >= 240u * 193u)
+            ground[i - 240u * 193u] = SPLASH_PAL[c];
+        if (run)
+            run--;
+    }
+    cv_begin(240, 16, 0);                               /* rows 194..209: the ground, then the dots on it */
+    for (y = 0; y < 16u; y++)
+        for (x = 0; x < 240u; x++)
+            cv_px[y * 240u + x] = swap16(ground[x]);
+    for (d = 0; d < 5u; d++) {
+        uint16_t ink = d == red ? 0xF0E3u : 0xE73Cu;
+        for (y = 0; y < 16u; y++)
+            for (x = 0; x < 16u; x++) {
+                int32_t dx = (int32_t)x * 4 - 30, dy = (int32_t)y * 4 - 30, q = dx * dx + dy * dy;   /* quarter px */
+                uint32_t a = q <= 18 * 18 ? 16u : q >= 24 * 24 ? 0u : (uint32_t)(24 * 24 - q) * 16u / (24 * 24 - 18 * 18);
+                uint32_t at = y * 240u + CX[d] - 8u + x;
+                if (a)
+                    cv_px[at] = swap16(splash_mix(ground[CX[d] - 8u + x], ink, a));
+            }
+    }
+    cv_blit(0, 194u);
+    lcd_sync();
+}
+#endif   /* (the emulator, the render tests: as it ends up) */
 
 /* UPDATE MODE countdown (main.c: OCT- + OCT+ held): over everything, the menu and the dialogs too */
 static void draw_uboot(void)

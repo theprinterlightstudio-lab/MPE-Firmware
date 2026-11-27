@@ -127,6 +127,30 @@ static void fm1_p33_write(uint32_t a, uint8_t d) { fm1__p33_op(0, a, d); }
 static void fm1_p33_or(uint32_t a, uint8_t d) { fm1__p33_op(1, a, d); }
 static void fm1_p33_and(uint32_t a, uint8_t d) { fm1__p33_op(2, a, d); }
 
+/* MPE fork (the BT build): M-VAVE's own supply levels, after felucca-bsp's fm1_vdc14_raise / fm1_sysvdd_raise
+ * (Charles Vestal, MPL-2.0). At the boot loader's levels, flash fetches come back corrupted under load: the radio's
+ * trim crashed fm1-base's CTL-1 0.6 s into most Bluetooth starts. A step at a time */
+#define FM1_P3_ANA_CON6 0x06u
+#define FM1_P3_ANA_CON9 0x09u
+static void fm1_vdc14_raise(uint32_t level)
+{
+    uint32_t v = fm1_p33_read(FM1_P3_ANA_CON6) & 7u;
+    while (v < level && v < 7u) {
+        v++;
+        fm1_p33_write(FM1_P3_ANA_CON6, (uint8_t)((fm1_p33_read(FM1_P3_ANA_CON6) & ~7u) | v));
+        fm1_delay_us(100);
+    }
+}
+static void fm1_sysvdd_raise(uint32_t level)
+{
+    uint32_t v = fm1_p33_read(FM1_P3_ANA_CON9) & 15u;
+    while (v < level && v < 15u) {
+        v++;
+        fm1_p33_write(FM1_P3_ANA_CON9, (uint8_t)((fm1_p33_read(FM1_P3_ANA_CON9) & ~15u) | v));
+        fm1_delay_us(100);
+    }
+}
+
 /* ------------------------------------------------------------ watchdog --- */
 #define FM1_P3_WDT_CON 0x80u
 #define FM1_P3_VLD_KEEP 0x17u

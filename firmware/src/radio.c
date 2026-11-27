@@ -125,6 +125,11 @@ const uint8_t *bt_get_mac_addr(void)
  * read from the flash meanwhile can come back corrupted (fm1-ble's notes): the audio renders silence for the first
  * second (audio.c: the engines run from the flash), until the stack is ready or 15 s have gone */
 static volatile uint8_t radio_quiet;
+/* a Bluetooth start that never got ready (it crashed, or the watchdog fired) leaves this set through the reset
+ * (.noinit): the next power-on does not start Bluetooth, says so, and comes up as the USB build does */
+#define BT_START_MAGIC 0x42545331u                /* "BTS1" */
+static uint32_t bt_start_mark __attribute__((section(".noinit")));
+static uint8_t bt_failed;
 static uint32_t radio_t0;
 enum { BT_OFF, BT_STARTING, BT_READY };
 static volatile uint8_t ble_state;
@@ -184,6 +189,7 @@ void shim_bt_event(int from, const void *event, int len)
     (void)len;
     if (from == 3 && e && e->event == 3 && ble_state == BT_STARTING) {   /* BT_EVENT_FROM_CON, BT_STATUS_INIT_OK */
         shim_log("BT ready");
+        bt_start_mark = 0;
         bt_ble_init();
         ble_state = BT_READY;
         if (bt_off)
@@ -197,6 +203,7 @@ static void ble_start(void)
     uint8_t addr[6];
     if (ble_state != BT_OFF)
         return;
+    bt_start_mark = BT_START_MAGIC;
     ble_state = BT_STARTING;
     radio_t0 = shim_ms();
     radio_quiet = 1;
@@ -297,6 +304,8 @@ static const char *bt_status(void)
     int st;
     if (bt_off)
         return "OFF";
+    if (bt_failed && ble_state == BT_OFF)
+        return "FAILED";
     if (ble_state != BT_READY)
         return "STARTING";
     st = ble_midi_central_state();
@@ -343,6 +352,12 @@ static void bt_link_key(void)                     /* GLO > BT LINK (OCT+): conne
 /* power-on: Bluetooth starts unless GLO > BT is OFF */
 static void bt_boot(void)
 {
+    bt_failed = bt_start_mark == BT_START_MAGIC;
+    bt_start_mark = 0;
+    if (bt_failed) {
+        ui_message("BT FAILED LAST TIME: OFF");   /* (GLO > BT ON tries again) */
+        return;
+    }
     if (!bt_off)
         ble_start();
 }
