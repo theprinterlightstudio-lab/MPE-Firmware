@@ -1251,6 +1251,24 @@ static void draw_columns(void)
         draw_column(3, "", "", "", T_DIM, 0, ICON_NONE);
         return;
     }
+#if FELUCCA_BT
+    if (cur_page()->graph == GR_BT) {                   /* MPE fork, GLO > BT: BT DEVICE -- LINK (radio.c) */
+        char b[8];
+        int n = bt_count();
+        draw_column(0, "BT", bt_off ? "OFF" : "ON", "", bt_off ? T_DIM : VAL(0u), bt_off ? 0 : 1000, ICON_NONE);
+        if (n) {
+            fmt_int(b, (int32_t)(bt_pick < n ? bt_pick : 0) + 1);
+            str_cpy(b + str_len(b), "/", 2);
+            fmt_int(b + str_len(b), n);
+        } else {
+            str_cpy(b, "--", 3);
+        }
+        draw_column(1, "DEVICE", b, "", n ? VAL(1u) : T_DIM, n > 1 ? (int32_t)bt_pick * 1000 / (n - 1) : 0, ICON_NONE);
+        draw_column(2, "", "", "", T_DIM, 0, ICON_NONE);
+        draw_act_column(3, bt_ready() ? "LET GO" : "LINK", VAL(3u), ICON_NONE);
+        return;
+    }
+#endif
     if (cur_page()->graph == GR_RECSET) {               /* MPE fork, GLO > REC: CLICK COUNT MODE, CLEAR */
         static const char *const RM_NAME[RM_N] = {"DUB", "REPLACE", "CC ONLY", "PERF"};
         for (c = 0; c < 2u; c++) {                      /* (CLICK: ON is REC's, only while armed; MENU's ON: ALWAYS) */
@@ -1436,6 +1454,15 @@ static void draw_columns(void)
 /* The power-on splash (main.c fm1_main, web/emu felucca_web.c), MPE fork: ARBI MPE 1's own image (assets/splash.png,
  * tools/gen_splash.py: 240 x 240, 64 colours, run-length coded), decoded a canvas (240 x 120) at a time. Felucca's name,
  * its version and its makers' credit (GPL-3.0) are on MENU > ABOUT (ui_menu.c menu_document) */
+#if FELUCCA_BT
+static void draw_splash(void)                           /* the BT build: no picture (its 25 KB are the radio's room) */
+{
+    lcd_fill(0, 0, 240, 240, T_BG);
+    draw_text_box(0, 96, 240, &AF_L, "ARBI MPE 1", T_THEME, 1);
+    draw_text_box(0, 136, 240, &AF_M, "BLUETOOTH", T_DIM, 1);
+    lcd_sync();
+}
+#else
 #include "splash_img.h"
 static void draw_splash(void)
 {
@@ -1456,6 +1483,7 @@ static void draw_splash(void)
     }
     lcd_sync();
 }
+#endif
 
 /* UPDATE MODE countdown (main.c: OCT- + OCT+ held): over everything, the menu and the dialogs too */
 static void draw_uboot(void)

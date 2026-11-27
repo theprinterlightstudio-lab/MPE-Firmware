@@ -124,3 +124,15 @@ static void fm1_guard_unlock_top(void)
     FM1_C0_WR_LIMIT_EN &= ~4u;
     fm1__dbg_lock();
 }
+
+/* MPE fork (the BT build, src/radio.c): let sp go down to lo (the Bluetooth tasks' stacks, in the pool), up to the
+ * system stack's top as before. After felucca-bsp's fm1_guard_stack_floor (Charles Vestal, MPL-2.0) */
+static void fm1_guard_stack_floor(uint32_t lo)
+{
+    fm1__dbg_unlock();
+    FM1_EMU_CON &= ~(1u << 3);
+    FM1_EMU_SSP_L = lo;
+    FM1_EMU_USP_L = lo;
+    FM1_EMU_CON |= 1u << 3;
+    fm1__dbg_lock();
+}

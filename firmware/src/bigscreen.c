@@ -22,7 +22,11 @@
 #endif
 #if FELUCCA_BIGSCREEN
 #define BS_MSG 180u                   /* the longest message: 60 USB MIDI packets, under the SysEx queue's 64 (usb.c SXQ) */
+#if FELUCCA_BT
+#define BS_Q 2048u                    /* queued messages (the pool; the BT build: a quarter, the radio's room) */
+#else
 #define BS_Q 8192u                    /* queued messages (the pool) */
+#endif
 #define BS_RATE 16u                   /* bytes a millisecond at most (16 KB/s: a quarter of what USB MIDI carries) */
 #define BS_REDRAW_MS 1000u            /* a lost message's whole redraw: at most this often */
 #define BS_SEEN 48u                   /* the rectangles remembered (bs_seen) */

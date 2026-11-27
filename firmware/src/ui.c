@@ -1826,7 +1826,11 @@ static uint32_t act_cols(void)                   /* the columns that are actions
     if (pg->graph == GR_SONG)
         return 1u;                               /* PLAY / STOP (also the PLAY button) */
     if (pg->graph == GR_RECSET)
-        return 8u;                               /* MPE fork, GLO > REC: KNOB 4 CLEAR (the selected track's sequence) */
+        return 8u;
+#if FELUCCA_BT
+    if (pg->graph == GR_BT)
+        return 8u;                               /* MPE fork, GLO > BT: KNOB 4 LINK */
+#endif                               /* MPE fork, GLO > REC: KNOB 4 CLEAR (the selected track's sequence) */
     if (pg->graph == GR_PATS)
         return 2u;                               /* LOAD */
     if (pg->graph == GR_USER)
@@ -1863,6 +1867,10 @@ static const char *act_name(uint32_t c)          /* column c's action (the foote
         return song.playing || chain_busy() ? "STOP" : "PLAY";
     if (cur_page()->graph == GR_RECSET)
         return "CLEAR";
+#if FELUCCA_BT
+    if (cur_page()->graph == GR_BT)
+        return bt_ready() ? "LET GO" : "LINK";
+#endif
     if (cur_page()->graph == GR_PATS)
         return "LOAD";
     if (cur_page()->graph == GR_USER)
@@ -1889,6 +1897,10 @@ static int act_ready(void)
         return song.playing || chain_busy() || chain_config.count;
     if (cur_page()->graph == GR_RECSET)
         return !chain_busy() && (!seq_is_empty(TSEL) || motion_count(TSEL));
+#if FELUCCA_BT
+    if (cur_page()->graph == GR_BT)
+        return bt_ready() || bt_count() > 0;
+#endif
     if (cur_page()->graph == GR_PATS)
         return pat_last[s] != pat_pick() + 1u || steps_sig(TSEL) != pat_sig[s];
     if (cur_page()->graph == GR_USER)

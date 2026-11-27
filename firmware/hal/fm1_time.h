@@ -41,6 +41,14 @@ static inline void fm1_delay_us(uint32_t us)
         ;
 }
 
+/* MPE fork (the BT build): the same wait, always inlined, for code in .ram_text (src/radio.c shim_delay_us) */
+static inline __attribute__((always_inline)) void fm1_busy_us_inl(uint32_t us)
+{
+    uint32_t start = FM1_T4_CNT, span = us * FM1_TICKS_PER_US;
+    while ((uint32_t)(FM1_T4_CNT - start) < span)
+        ;
+}
+
 static inline void fm1_delay_ms(uint32_t ms)
 {
     while (ms--)

@@ -16,6 +16,34 @@ static int32_t graph_ht = 100;
 #include "ui_fm6op.c"                                /* EDIT > OPERATOR, OP ENV, OPERATOR 2: FM6's operators (their charts below) */
 #include "ui_gest.c"                                 /* MPE fork: GLO > STRIKE .. LIFT, the gestures' curves */
 #include "ui_groute.c"                               /* MPE fork: EDIT > GESTURES, where they go */
+#if FELUCCA_BT
+/* MPE fork, GLO > BT (radio.c): the state on top, then the devices found (the pick in the accent, the one
+ * connected marked), what to do at the bottom */
+static void graph_bt(void)
+{
+    int32_t h = (int32_t)graph_h(), y;
+    int i, n = bt_count();
+    char nm[21];
+    cv_text(8, 4, &AF_S, "BLUETOOTH", T_MID);
+    cv_text_r(232, 4, &AF_S, bt_status(), bt_ready() ? T_ACCENT : T_TEXT, T_SURF);
+    if (bt_ready()) {
+        cv_text(8, 4 + AF_S.h + 6, &AF_S, bt_name[0] ? bt_name : "MIDI DEVICE", T_ACCENT);
+        return;
+    }
+    if (!n) {
+        cv_text(8, 4 + AF_S.h + 6, &AF_S, bt_off ? "KNOB 1: BT ON" : bt_mem ? "LOOKING FOR YOUR DEVICE" :
+                "SWITCH THE SEABOARD ON", T_DIM);
+        return;
+    }
+    for (i = 0; i < n && i < 5; i++) {
+        y = 4 + (AF_S.h + 4) * (i + 1);
+        if (y + AF_S.h > h)
+            break;
+        ble_midi_found(i, nm, 0);
+        cv_text(8, y, &AF_S, nm, i == bt_pick ? T_ACCENT : T_TEXT);
+    }
+}
+#endif
 #include "ui_grid64.c"                               /* MPE fork: SEQ > GRID, the 64 steps */
 
 /* Matches voice.c: attack is linear, decay and release are exponential
@@ -1223,6 +1251,10 @@ static uint32_t graph_signature(void)
     }
     if (pg->graph == GR_MOD)
         h ^= (mod_ui_slot + 1u) * 40503u;
+#if FELUCCA_BT
+    if (pg->graph == GR_BT)                          /* MPE fork, GLO > BT: the scan, the link (radio.c) */
+        h ^= (ui.frame / 8u) * 2654435761u + bt_pick * 7919u;
+#endif
     if (pg->graph == GR_GROUTE)                      /* MPE fork: the routes */
         h ^= gr_sig() * 2654435761u;
     if (pg->graph == GR_GEST) {                      /* MPE fork: the curves (the sound's, GLOBAL's), the knob turned */
@@ -2359,6 +2391,12 @@ static void draw_graph(void)
         case GR_GEST:
             graph_gest(c);
             break;
+#if FELUCCA_BT
+        case GR_BT:                                  /* MPE fork, GLO > BT: the state, the devices found */
+            cv_oy = 0;
+            graph_bt();
+            break;
+#endif
         case GR_KEYS:                                /* MPE fork, GLO > KEYS */
             cv_oy = 0;
             panel_note(kv_on ? "VELOCITY FROM THE KEYS" : "EVERY KEY AT FIXED", kv_on ? "CURVE: - SOFTER, + HARDER" :

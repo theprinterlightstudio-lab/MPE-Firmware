@@ -1055,6 +1055,17 @@ static void edit_param(uint32_t slot, int32_t steps)
         grid64_knob(slot, steps);
         return;
     }
+#if FELUCCA_BT
+    if (pg->graph == GR_BT) {                            /* MPE fork, GLO > BT: KNOB 1 ON / OFF, KNOB 2 the device */
+        if (slot == 0u)
+            bt_set_on(steps > 0);
+        else if (slot == 1u) {
+            int n = bt_count();
+            bt_pick = (uint8_t)(n ? clamp((int32_t)bt_pick + (steps > 0 ? 1 : -1), 0, n - 1) : 0);
+        }
+        return;
+    }
+#endif
     if (pg->graph == GR_KEYS) {                          /* MPE fork, GLO > KEYS: VELOCITY CURVE FIXED (keyvel.c) */
         if (slot == 0u)
             kv_on = steps > 0;
@@ -1126,6 +1137,12 @@ static void act_do(void)
         rec_clear();
         return;
     }
+#if FELUCCA_BT
+    if (cur_page()->graph == GR_BT) {                   /* MPE fork, GLO > BT: LINK / LET GO (radio.c) */
+        bt_link_key();
+        return;
+    }
+#endif
     if (cur_page()->graph == GR_SONG) {
         if (song.playing || chain_busy() || seq_counting()) transport_req = 2;
         else chain_play_ui();

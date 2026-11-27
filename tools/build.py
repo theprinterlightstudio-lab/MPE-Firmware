@@ -55,6 +55,77 @@ VERSION = None                      # FELUCCA_VERSION for release builds (defaul
 # stacks (firmware/hal/fm1_cpu1.S) linked and its waiting loop (.c1_text) checked; MENU > SYSTEM > 2ND CORE starts it
 # (OFF by default: one core, as 1.6). FELUCCA_CPU2=0: none of it is built (1.6's one-core code and RAM)
 CPU2 = os.environ.get("FELUCCA_CPU2") != "0"
+# MPE fork: FELUCCA_BT=1, the ARBI MPE 1 BT build (firmware/src/radio.c): Bluetooth MIDI on JieLi's BT libraries
+# (Apache-2.0, binary only: never in git) from the AC79 SDK in $AC79_BT_SDK (a checkout of fw-AC79_AIoT_SDK, d179b44),
+# erik37 / fm1-base's shim (firmware/ble/shim) and BLE MIDI service (firmware/ble/midi), linked with the toolchain's
+# LLVM plugin (the libraries are LTO bitcode) by firmware/app_bt.ld. After fm1-base's tools/build.py (MPL-2.0)
+BT = os.environ.get("FELUCCA_BT") == "1"
+BLE_LIBS = ["btctrler.a", "btstack.a", "crypto_toolbox_Osize.a", "lib_ccm_aes.a", "wl_rf_common.a"]
+BLE_SDK_SRC = ["apps/common/config/bt_profile_config.c",
+               "apps/common/config/log_config/lib_btctrler_config.c",
+               "apps/common/config/log_config/lib_btstack_config.c"]
+BLE_INC = ["include_lib", "include_lib/driver", "include_lib/driver/device", "include_lib/driver/cpu/wl82",
+           "include_lib/system", "include_lib/system/generic", "include_lib/btctrler",
+           "include_lib/btctrler/port/wl82", "include_lib/update", "include_lib/btstack/third_party/common",
+           "include_lib/btstack/third_party/rcsp", "include_lib/utils", "include_lib/utils/syscfg",
+           "include_lib/utils/event", "include_lib/media", "include_lib/media/cpu/wl82", "apps",
+           "apps/demo/demo_ble/include", "apps/common", "apps/common/include", "apps/common/config/include",
+           "include_lib/btstack", "include_lib/net", "apps/common/ble/include", "include_lib/newlib/include"]
+BLE_CF = ["-integrated-as", "-mcpu=r3", "-mfprev1", "-fno-common", "-Oz", "-flto", "-fallow-pointer-null",
+          "-fprefer-gnu-section", "-femulated-tls", "-fms-extensions", "-w", "-DSUPPORT_MS_EXTENSIONS",
+          "-DCONFIG_RELEASE_ENABLE", "-DCONFIG_CPU_WL82", "-DCONFIG_FREE_RTOS_ENABLE", "-DCONFIG_THREAD_ENABLE",
+          "-D__GCC_PI32V2__", "-DCONFIG_NEW_ECC_ENABLE", "-DCONFIG_SFC_ENABLE", "-DCONFIG_NO_SDRAM_ENABLE",
+          "-DCONFIG_BT_ENABLE=1", "-mllvm", "-pi32v2-large-program=true", "-DBLE_MIDI_CENTRAL=1"]
+
+
+def bt_units():
+    """the BT build: what it needs of the SDK copied into build/ble/sdk (tc() takes paths in this tree), the demo's
+    app_config.h set for one peripheral link and one central link (TRANS_MULTI_BLE_EN); the shim's and the MIDI
+    service's compile commands, their objects and the link's libraries"""
+    sdk = Path(os.environ.get("AC79_BT_SDK", Path.home() / "fw-AC79_AIoT_SDK"))
+    dst = OUT / "ble" / "sdk"
+    if not (dst / ".copied").exists():
+        for d in ("include_lib", "apps/common/include", "apps/common/config/include", "apps/common/ble/include",
+                  "apps/demo/demo_ble/include"):
+            if not (sdk / d).is_dir():
+                raise SystemExit(f"FELUCCA_BT: {sdk / d} is missing (AC79_BT_SDK: the AC79 SDK checkout)")
+            shutil.copytree(sdk / d, dst / d, dirs_exist_ok=True,
+                            ignore=lambda dd, names: [n for n in names if (Path(dd) / n).is_file()
+                                                      and not n.endswith((".h", ".hpp"))])
+        for f in BLE_SDK_SRC:
+            (dst / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(sdk / f, dst / f)
+        (dst / "lib").mkdir(exist_ok=True)
+        for f in BLE_LIBS:
+            shutil.copy(sdk / "cpu/wl82/liba" / f, dst / "lib" / f)
+        shutil.copy(sdk / "include_lib/newlib/pi32v2-lib/libcompiler_rt.a", dst / "lib")
+        (dst / ".copied").write_text("")
+    cfg = dst / "apps/demo/demo_ble/include/app_config.h"
+    text = cfg.read_text(errors="ignore")
+    for old, new in (("#define TRANS_DATA_EN                             1",
+                      "#define TRANS_DATA_EN                             0"),
+                     ("#define TRANS_MULTI_BLE_EN                        0",
+                      "#define TRANS_MULTI_BLE_EN                        1"),
+                     ("#define TRANS_MULTI_BLE_SLAVE_NUMS                2",
+                      "#define TRANS_MULTI_BLE_SLAVE_NUMS                1"),
+                     ("#define TRANS_MULTI_BLE_MASTER_NUMS               2",
+                      "#define TRANS_MULTI_BLE_MASTER_NUMS               1")):
+        if old in text:
+            text = text.replace(old, new)
+        elif new not in text:
+            raise SystemExit(f"FELUCCA_BT: {cfg} has changed: no {old!r}")
+    cfg.write_text(text)
+    flags = [f"-I{(dst / d).relative_to(SRC)}" for d in BLE_INC] + [f"-I{(FW / 'ble' / 'shim').relative_to(SRC)}"]
+    o = OUT / "ble" / "o"
+    o.mkdir(parents=True, exist_ok=True)
+    units = [("cc", "-c", FW / "ble" / "shim" / "ctx.S", "-o", o / "ctx.o")]
+    objs = [o / "ctx.o"]
+    for f in [*sorted((FW / "ble" / "shim").glob("*.c")), *sorted((FW / "ble" / "midi").glob("*.c")),
+              *[dst / s for s in BLE_SDK_SRC]]:
+        units.append(("cc", *BLE_CF, *flags, "-c", f, "-o", o / (f.stem + ".o")))
+        objs.append(o / (f.stem + ".o"))
+    libs = ["--start-group", *[dst / "lib" / f for f in BLE_LIBS], dst / "lib" / "libcompiler_rt.a", "--end-group"]
+    return units, objs, libs
 
 
 def toolchain():
@@ -184,7 +255,7 @@ def ld_regions():
     """firmware/app.ld's MEMORY regions: name -> (origin, length)"""
     regs = {}
     for m in re.finditer(r"^\s*(\w+)\s*\([rwx]+\)\s*:\s*ORIGIN\s*=\s*(\w+),\s*LENGTH\s*=\s*(\w+)",
-                         (FW / "app.ld").read_text(), re.M):
+                         (FW / ("app_bt.ld" if BT else "app.ld")).read_text(), re.M):
         n = m.group(3)
         regs[m.group(1)] = (int(m.group(2), 0), int(n[:-1], 0) * 1024 if n.endswith("K") else int(n, 0))
     return regs
@@ -205,6 +276,8 @@ def build_app():
     if v in ("0", "1", "2", "3"):
         flags.append(f"-DFELUCCA_USB_LAYOUT={v}")
     flags.append(f'-DFELUCCA_ID="{PRODUCT}"')
+    if BT:
+        flags += ["-DFELUCCA_BT=1", "-Ifirmware/ble/shim"]
     if VERSION:
         flags.append(f'-DFELUCCA_VERSION="{VERSION}"')
     # felucca.c goes to LLVM IR without the optimizer, the main-loop functions (UI, stores, editor) are
@@ -214,7 +287,9 @@ def build_app():
               FW / "src" / "felucca.c", "-o", OUT / "felucca.ll") if size else
              ("cc", *flags, "-c", FW / "src" / "felucca.c", "-o", OUT / "felucca.o"))
     (OUT / "fm1_cpu1.o").unlink(missing_ok=True)
-    tc_all(("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
+    b_units, b_objs, b_libs = bt_units() if BT else ([], [], [])
+    tc_all(*b_units,
+           ("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
            ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
            ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
            *([("cc", "-c", FW / "hal" / "fm1_cpu1.S", "-o", OUT / "fm1_cpu1.o")] if CPU2 else []),
@@ -225,8 +300,10 @@ def build_app():
         tc("cc", *[f for f in flags if not f.startswith(("-I", "-D", "-W"))], "-c",
            OUT / "felucca_size.ll", "-o", OUT / "felucca.o")
     elf = OUT / "felucca.elf"
-    tc("pi32v2/bin/ld", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
-       *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", "-o", elf)
+    lto = ["--plugin", "/opt/jieli/pi32v2/bin/LLVMgold.so" if use_docker() else str(toolchain() / "pi32v2/bin/LLVMgold.so"),
+           "--plugin-opt=mcpu=r3", "--plugin-opt=-pi32v2-large-program=true", "--gc-sections", "-e", "_start"] if BT else []
+    tc("pi32v2/bin/ld", *lto, "-T", FW / ("app_bt.ld" if BT else "app.ld"), OUT / "crt0.o", OUT / "fm1_vec.o",
+       OUT / "fm1_isr.o", *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *b_objs, *b_libs, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)
     *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
@@ -284,7 +361,9 @@ def check(img, syms, dis, rt):
             rt_insns += 1
             if re.search(r"\bcall\b", ln):
                 rt_calls.append(ln.strip())
-    if rt_calls:
+    if rt_calls and BT:             # (the BT build: JieLi's radio trim and volatile code run from RAM, and call)
+        notes.append(f".ram_text: {len(rt_calls)} calls (JieLi's RAM code, the BT build)")
+    elif rt_calls:
         errors.append(f".ram_text contains calls: {rt_calls[:3]}")
     else:
         notes.append(f".ram_text: {rt_insns} insns, no calls")
@@ -380,14 +459,14 @@ def main():
     ap.add_argument("--release", metavar="X.Y", help="release build: identity FM-1_9XY, version string vX.Y")
     ap.add_argument("--sdk", type=Path, help="JieLi AC79 SDK checkout (default: $AC79_SDK)")
     a = ap.parse_args()
-    name = "felucca.fwsc"
+    name = "felucca-bt.fwsc" if BT else "felucca.fwsc"
     if a.release:                   # one digit each: the identity has room for two (X.Y.Z and X.Y.Z.W keep X.Y's)
         m = re.fullmatch(r"(\d)\.(\d)(?:\.\d){0,2}(-[A-Za-z0-9]+)?", a.release)
         if not m:
             raise SystemExit(f"--release {a.release}: use X.Y, X.Y.Z, X.Y.Z.W or X.Y-suffix, one digit each")
         PRODUCT = "FM-1_9" + m[1] + m[2]
         VERSION = "v" + a.release.lower()      # e.g. v1.0, v1.1-rc1
-        name = f"felucca-{a.release}.fwsc"
+        name = f"felucca-{a.release}{'-bt' if BT else ''}.fwsc"
     if not (FW / "engines" / "src" / "felucca_engine.h").exists():
         raise SystemExit("firmware/engines is empty: the Felucca-Engines submodule "
                          "(git submodule update --init, or clone with --recurse-submodules)")

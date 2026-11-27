@@ -42,6 +42,11 @@
 #ifndef FELUCCA_VERSION
 #define FELUCCA_VERSION "v1.6.1" /* shown in the menu, the console and the editor; build.py --release X.Y */
 #endif
+#ifndef FELUCCA_BT
+#define FELUCCA_BT 0             /* MPE fork: 1 = the ARBI MPE 1 BT build (build.py FELUCCA_BT=1): Bluetooth MIDI on
+                                  * JieLi's BT libraries (radio.c, firmware/ble/), GLO > BT; no built-in sample sets,
+                                  * no splash picture, a 0.74 s delay line (the room the radio takes) */
+#endif
 #if FELUCCA_OTA && !FELUCCA_FLASH
 #error "FELUCCA_OTA needs FELUCCA_FLASH"
 #endif
@@ -85,6 +90,9 @@
 #include "usb.c"
 #if FELUCCA_UART
 #include "midi_uart.c"
+#endif
+#if FELUCCA_BT
+#include "radio.c"               /* MPE fork: Bluetooth MIDI (the BT build): the shim's platform, the Seaboard's link */
 #endif
 #include "song_chain.c"
 #include "keyvel.c"             /* MPE fork: velocity from the keys (keysense.c: erik37's sense.c) */

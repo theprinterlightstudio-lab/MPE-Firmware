@@ -51,8 +51,12 @@ void fm1_timer5_irq(void)
         t5_nested_ticks += fm1_ticks() - t0;
         return;
     }
-    if (owed & 1u)
+    if (owed & 1u) {
         usb_poll();
+#if FELUCCA_BT
+        bt_midi_feed();                         /* MPE fork: Bluetooth's MIDI into the queue (radio.c), as USB's */
+#endif
+    }
 #if FELUCCA_UART
     if (owed & 2u)
         uart_midi_poll();
@@ -218,9 +222,15 @@ static void fm1_main(void)
     }
     if (!autosave_boot(boot_clean))           /* (1.2) the last session's music, under the splash; */
         song.g[G_ROUTE] = ROUTE_MPE;          /* MPE fork: without one, MIDI IN starts in MPE (a saved one keeps its own) */
+#if FELUCCA_BT
+    bt_boot();                                /* MPE fork, the BT build: Bluetooth starts (radio.c; GLO > BT OFF: not) */
+#endif
     for (ms = 0; ms < 1000u; ms += 10u) {     /* the splash (MPE fork: ~1 s); the pot followed (MIDI IN plays under it) */
         fm1_delay_ms(10);
         master_poll();
+#if FELUCCA_BT
+        ble_poll();
+#endif
     }
     kb_boot_hold = 0;
     lcd_fill(0, 0, 240, 240, T_BG);
@@ -286,6 +296,10 @@ static void fm1_main(void)
                 fm1_enter_uboot();
             }
         }
+#if FELUCCA_BT
+        bt_page_up = (uint8_t)(!ui.home && cur_page()->graph == GR_BT);
+        ble_poll();                                     /* MPE fork, the BT build: Bluetooth's tasks (radio.c) */
+#endif
 #if FELUCCA_OTA
         bs_service();                                   /* MPE fork: Big Screen (editor.c) */
         ed_service();                                   /* web editor SysEx */
@@ -330,6 +344,9 @@ static void fm1_main(void)
 #if FELUCCA_OTA
             bs_service();
             ed_service();                       /* editor replies without waiting for the next frame */
+#endif
+#if FELUCCA_BT
+            ble_poll();
 #endif
         }
     }

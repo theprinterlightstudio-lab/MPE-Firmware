@@ -130,6 +130,10 @@ static int settings_import(persist_t *p, int n)
         mpe_src_press = (uint8_t)(p->mpe_more[2] <= 121u ? p->mpe_more[2] : 0u);
         kv_on = p->mpe_more[3] != 1u;                   /* (GLO > KEYS: 0 = ON, the default; 1 OFF) */
         kv_curve = (int8_t)(p->mpe_more[4] >= 1u && p->mpe_more[4] <= 11u ? (int32_t)p->mpe_more[4] - 6 : 0);
+#if FELUCCA_BT
+        bt_off = (uint8_t)(p->mpe_more[5] & 1u);        /* GLO > BT (radio.c): OFF, the remembered device */
+        bt_mem = (uint16_t)(p->mpe_more[6] | p->mpe_more[7] << 8);
+#endif
         memcpy(gest_rt, p->gest_rt, sizeof gest_rt);
         for (i = 0; i < GEST_TAB_N; i++)                 /* (an entry this firmware cannot read: dropped) */
             if (gest_tab[i * GEST_TAB_E] != 1u || gest_tab[i * GEST_TAB_E + 3u] > UP_SLOTS)
@@ -159,6 +163,11 @@ static void settings_export(persist_t *p)
     p->mpe_more[2] = mpe_src_press;
     p->mpe_more[3] = kv_on ? 0u : 1u;
     p->mpe_more[4] = (uint8_t)(kv_curve + 6);
+#if FELUCCA_BT
+    p->mpe_more[5] = bt_off;
+    p->mpe_more[6] = (uint8_t)bt_mem;
+    p->mpe_more[7] = (uint8_t)(bt_mem >> 8);
+#endif
     memcpy(p->gest_rt, gest_rt, sizeof p->gest_rt);
 #endif
 #ifdef FELUCCA_FAVORITES
