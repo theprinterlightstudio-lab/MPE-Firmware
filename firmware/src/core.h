@@ -456,6 +456,10 @@ static uint8_t mpe_rt[NTRK][GEST_N];
 static int8_t mpe_ra[NTRK][GEST_N];
 static uint8_t gest_rt[GEST_TAB_N * GEST_N * 2u] __attribute__((section(".pool")));
 static uint8_t mpe_src_slide, mpe_src_press;
+/* MPE 2ND (ARBI, MENU > MIDI's T3 row in MPE mode): a second track for the Seaboard. mpe2_mode 0 OFF, 1..4 LAYER T1..T4
+ * (every note also on that track, each note its finger's own expression: the voices carry its channel), 5..8 SPLIT
+ * T1..T4 (notes below mpe2_split, the T4 row's SPLIT AT, on that track; the rest on the selected one). Live, as BASE CH */
+static uint8_t mpe2_mode, mpe2_split = 60;
 static inline uint32_t mpe_slide_cc(void) { return mpe_src_slide && mpe_src_slide <= 120u ? mpe_src_slide - 1u : 74u; }
 /* gesture g of part tr: its default expression's share in % (0: routed elsewhere or OFF) */
 static inline int32_t gr_pct(uint32_t tr, uint32_t g)

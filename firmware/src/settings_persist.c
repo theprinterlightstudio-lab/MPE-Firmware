@@ -128,7 +128,7 @@ static int settings_import(persist_t *p, int n)
         rec_mode = (uint8_t)(p->mpe_more[0] < RM_N ? p->mpe_more[0] : RM_OVERDUB);
         mpe_src_slide = (uint8_t)(p->mpe_more[1] <= 120u ? p->mpe_more[1] : 0u);
         mpe_src_press = (uint8_t)(p->mpe_more[2] <= 121u ? p->mpe_more[2] : 0u);
-        kv_on = p->mpe_more[3] != 1u;                   /* (GLO > KEYS: 0 = ON, the default; 1 OFF) */
+        kv_on = p->mpe_more[3] == 2u;                   /* (GLO > KEYS: 2 = ON; else OFF, the default: the old 0 ON / 1 OFF read OFF) */
         kv_curve = (int8_t)(p->mpe_more[4] >= 1u && p->mpe_more[4] <= 11u ? (int32_t)p->mpe_more[4] - 6 : 0);
 #if FELUCCA_BT
         bt_off = (uint8_t)(p->mpe_more[5] & 1u);        /* GLO > BT (radio.c): OFF, the remembered device */
@@ -161,7 +161,7 @@ static void settings_export(persist_t *p)
     p->mpe_more[0] = rec_mode;
     p->mpe_more[1] = mpe_src_slide;
     p->mpe_more[2] = mpe_src_press;
-    p->mpe_more[3] = kv_on ? 0u : 1u;
+    p->mpe_more[3] = kv_on ? 2u : 1u;
     p->mpe_more[4] = (uint8_t)(kv_curve + 6);
 #if FELUCCA_BT
     p->mpe_more[5] = bt_off;

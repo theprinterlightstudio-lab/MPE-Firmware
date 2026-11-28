@@ -7,11 +7,14 @@
  * A synth part has one live bend/wheel state; channels assigned to the same part
  * share it (last controller wins), except in MPE mode where each member channel bends its own
  * voices (voice.c mpe_voice_bend_q8). Drum hits ignore bend and sustain. CC1 keeps the existing matrix routing. */
-/* Low bits: track + 1. High bit: key released, held by its channel's pedal. */
+/* Bits 0..2: track + 1; bits 3..5: MPE 2ND LAYER's track + 1 (core.h mpe2_mode), 0 none. High bit: key released, held
+ * by its channel's pedal. */
 static uint8_t midi_sel_on[16][128];
 #define midi_notes midi_sel_on
 static uint16_t midi_owners[NTRK];           /* avoids rescanning all 2048 entries for CC123 */
 #define MIDI_PEDAL_NOTE 0x80u
+#define MIDI_ID(x) ((uint32_t)(x) & 7u)              /* the note's track + 1 */
+#define MIDI_LID(x) ((uint32_t)(x) >> 3 & 7u)        /* its LAYER track + 1 */
 
 static midi_channel_t *midi_channel(uint32_t ch)
 {
@@ -51,7 +54,7 @@ static int midi_note_held(const track_t *t, uint32_t note)
 {
     uint32_t ch, id = trk_index(t) + 1u;
     for (ch = 0; ch < 16u; ch++)
-        if ((midi_notes[ch][note] & 0x7Fu) == id && !mchord_of(ch, note, id))
+        if ((MIDI_ID(midi_notes[ch][note]) == id || MIDI_LID(midi_notes[ch][note]) == id) && !mchord_of(ch, note, id))
             return 1;
     return mchord_held(id, note);
 }
@@ -68,10 +71,17 @@ static int midi_local_held(const track_t *t, uint32_t note)
     return 0;
 }
 
+static void midi_release_id(uint32_t ch, uint32_t note, uint32_t id);
 static void midi_release(uint32_t ch, uint32_t note)
 {
-    uint32_t id = midi_notes[ch][note] & 0x7Fu;
+    uint32_t x = midi_notes[ch][note];
     midi_notes[ch][note] = 0;
+    midi_release_id(ch, note, MIDI_ID(x));
+    if (MIDI_LID(x))                                /* (MPE 2ND LAYER: its second track's note too) */
+        midi_release_id(ch, note, MIDI_LID(x));
+}
+static void midi_release_id(uint32_t ch, uint32_t note, uint32_t id)
+{
     if (id) {
         midi_owners[id - 1u]--;
         if (!--midi_ch[ch].owned[id - 1u])
@@ -157,9 +167,17 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
 static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
 {
     midi_channel_t *c = midi_channel(ch);
-    uint32_t id = midi_notes[ch][note] & 0x7Fu;
+    uint32_t id = MIDI_ID(midi_notes[ch][note]) | MIDI_LID(midi_notes[ch][note]) << 3, lay = 0;
     if (vel) {
         track_t *t = midi_track(ch);
+        if (song.g[G_ROUTE] == ROUTE_MPE && mpe2_mode && mpe_base && ch >= mpe_base) {   /* MPE 2ND (core.h) */
+            const uint32_t k = (uint32_t)(mpe2_mode - 1u) & 3u;
+            if (mpe2_mode > 4u) {
+                if (note < mpe2_split)
+                    t = &trk[k];                  /* SPLIT: below SPLIT AT, its track */
+            } else if (k != trk_index(t))
+                lay = k + 1u;                     /* LAYER: that track too */
+        }
         /* Repeated notes replace the previous press, including a pedal-held one. */
         if (id)
             midi_release(ch, note);
@@ -172,8 +190,16 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
         midi_notes[ch][note] = (uint8_t)(trk_index(t) + 1u);
         midi_owners[trk_index(t)]++;
         c->owned[trk_index(t)]++;
+        if (lay) {                                /* MPE 2ND LAYER: the same note, its channel, on the second track */
+            c->targets |= (uint8_t)(1u << (lay - 1u));
+            midi_seen |= (uint8_t)(1u << (lay - 1u));
+            midi_play(&trk[lay - 1u], ch, note, vel);
+            midi_notes[ch][note] |= (uint8_t)(lay << 3);
+            midi_owners[lay - 1u]++;
+            c->owned[lay - 1u]++;
+        }
     } else if (id) {
-        if (c->pedal && !drum_track(&trk[id - 1u]))
+        if (c->pedal && !drum_track(&trk[(MIDI_ID(id) ? MIDI_ID(id) : MIDI_LID(id)) - 1u]))
             midi_notes[ch][note] |= MIDI_PEDAL_NOTE;
         else
             midi_release(ch, note);
@@ -197,9 +223,14 @@ static void __attribute__((noinline)) midi_forget_track(uint32_t track)
     for (ch = 0; ch < 16u; ch++) {
         if (!(midi_ch[ch].targets & (1u << track)))
             continue;
-        for (note = 0; note < 128u; note++)
-            if ((midi_notes[ch][note] & 0x7Fu) == track + 1u)
-                midi_notes[ch][note] = 0;
+        for (note = 0; note < 128u; note++) {
+            uint32_t x = midi_notes[ch][note];
+            if (MIDI_ID(x) == track + 1u)
+                x &= ~7u;
+            if (MIDI_LID(x) == track + 1u)
+                x &= ~0x38u;
+            midi_notes[ch][note] = (uint8_t)(x & 0x3Fu ? x : 0u);
+        }
         midi_ch[ch].targets &= (uint8_t)~(1u << track);
         midi_ch[ch].owned[track] = 0;
     }

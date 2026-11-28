@@ -39,10 +39,15 @@ static int menu_valued(uint32_t row) { return row < MI_VALUES && row != MI_LCLEA
 /* MPE mode: T1 CHANNEL is BASE CH (step 8), T2 CHANNEL BEND RNG (the member channels' bend range in semitones,
  * 0..96, until a channel's own RPN 0: core.h mpe_bend); both live, not the project's */
 #define MI_BEND(row) ((row) == MI_TCH2 && song.g[G_ROUTE] == ROUTE_MPE)
+/* MPE mode (ARBI): T3 CHANNEL is 2ND (core.h mpe2_mode: OFF, LAYER T1..T4, SPLIT T1..T4), T4 CHANNEL SPLIT AT (the
+ * note SPLIT starts the selected track from); both live */
+#define MI_MPE2(row) ((row) == MI_TCH3 && song.g[G_ROUTE] == ROUTE_MPE)
+#define MI_SPLIT(row) ((row) == MI_TCH4 && song.g[G_ROUTE] == ROUTE_MPE)
 static const char *const MI_NAME[MI_COUNT];
 static const char *menu_row_name(uint32_t row)        /* (BASE CH, BEND RNG in MPE mode) */
 {
-    return row == MI_TCH1 && song.g[G_ROUTE] == ROUTE_MPE ? "BASE CH" : MI_BEND(row) ? "BEND RNG" : MI_NAME[row];
+    return row == MI_TCH1 && song.g[G_ROUTE] == ROUTE_MPE ? "BASE CH" : MI_BEND(row) ? "BEND RNG" :
+           MI_MPE2(row) ? "2ND" : MI_SPLIT(row) ? "SPLIT AT" : MI_NAME[row];
 }
 static const char *const MI_NAME[MI_COUNT] = {"COLOR", "STYLE", "LARGE", "ANIM", "LEDS", "SCREEN OFF", "SCOPE", "HOME", "HOLD", "KNOB ACCEL",
                                               "FX LATCH", "BPM LOCK", "SCALE LEDS", "STEP PREVIEW", "CHORD ENTRY", "SELECT",
@@ -191,7 +196,7 @@ static uint32_t menu_n(uint32_t row)
 {
     return row == MI_COLOR ? palette_n() : row == MI_LOWCUT || (row >= MI_CLICK && row <= MI_COUNTIN) ? 3u :
            row == MI_HOLD ? 4u : row == MI_LARGE ? 3u : row == MI_LEDS ? LEDS_ROWS : row == MI_SCROFF ? NELEM(SCROFF_N) :
-           row == MI_TUNE ? TUNE_N : row == MI_MIDIIN ? NELEM(N_ROUTE) : MI_BEND(row) ? MPE_BEND_MAX + 1u : MI_TCH(row) ? (row == MI_TCH1 && song.g[G_ROUTE] == ROUTE_MPE ? 16u : MCH_N) : row == MI_ANIM ? 3u : row == MI_HOME ? HV_COUNT :
+           row == MI_TUNE ? TUNE_N : row == MI_MIDIIN ? NELEM(N_ROUTE) : MI_BEND(row) ? MPE_BEND_MAX + 1u : MI_MPE2(row) ? 9u : MI_SPLIT(row) ? 128u : MI_TCH(row) ? (row == MI_TCH1 && song.g[G_ROUTE] == ROUTE_MPE ? 16u : MCH_N) : row == MI_ANIM ? 3u : row == MI_HOME ? HV_COUNT :
            row == MI_SELECT ? SEL_N : 2u;
 }
 static uint32_t menu_get(uint32_t row)
@@ -215,7 +220,8 @@ static uint32_t menu_get(uint32_t row)
     case MI_MIDIIN: return (uint32_t)clamp(song.g[G_ROUTE], 0, (int32_t)NELEM(N_ROUTE) - 1);
     case MI_TCH1:                                       /* T1 CHANNEL, or BASE CH in MPE mode (step 8) */
         return song.g[G_ROUTE] == ROUTE_MPE ? mpe_base_get() : mch_get(0);
-    case MI_TCH2: case MI_TCH3: case MI_TCH4: return MI_BEND(row) ? mpe_bend : mch_get(row - MI_TCH1);
+    case MI_TCH2: case MI_TCH3: case MI_TCH4:
+        return MI_BEND(row) ? mpe_bend : MI_MPE2(row) ? mpe2_mode : MI_SPLIT(row) ? mpe2_split : mch_get(row - MI_TCH1);
     case MI_LEDS:
         while (i + 1u < LEDS_COUNT && LEDS_MENU[i] != settings_leds)
             i++;
@@ -244,7 +250,19 @@ static const char *menu_vname(uint32_t row, uint32_t v)
     case MI_LEDS: return LEDS_ROW_N[v % LEDS_ROWS];
     case MI_MIDIIN: return N_ROUTE[v % NELEM(N_ROUTE)];
     case MI_TCH1: case MI_TCH2: case MI_TCH3: case MI_TCH4: {   /* "1".."16", OMNI, OFF; BEND RNG "0".."96" */
-        static char b[4];
+        static char b[8];
+        if (MI_MPE2(row)) {                             /* OFF, LAYER T1..T4, SPLIT T1..T4 */
+            if (!v || v > 8u)
+                return "OFF";
+            str_cpy(b, v > 4u ? "SPL T" : "LAY T", 8);
+            b[5] = (char)('1' + ((v - 1u) & 3u));
+            b[6] = 0;
+            return b;
+        }
+        if (MI_SPLIT(row)) {
+            note_name(b, v & 127u);
+            return b;
+        }
         if (MI_BEND(row)) {
             fmt_int(b, (int32_t)(v > MPE_BEND_MAX ? MPE_BEND_MAX : v));
             return b;
@@ -333,6 +351,13 @@ static void menu_put(uint32_t row, uint32_t v)
             mpe_bend_set(v);
             break;
         }
+        if (MI_MPE2(row) || MI_SPLIT(row)) {    /* MPE 2ND, SPLIT AT: the notes held end where they started */
+            if (MI_MPE2(row))
+                mpe2_mode = (uint8_t)(v <= 8u ? v : 0u);
+            else
+                mpe2_split = (uint8_t)(v & 127u);
+            break;
+        }
         mch_set(row - MI_TCH1, v);
         midi_route = MIDI_ROUTE_AGAIN;
         break;
@@ -345,7 +370,7 @@ static uint32_t menu_step(uint32_t row, int32_t s)
 {
     const menu_flag_t *f = menu_flag(row);
     uint32_t v = menu_get(row), n = menu_n(row);
-    if (row == MI_TUNE || MI_BEND(row))               /* (BEND RNG: as TUNE, s at a time: a fast turn goes far) */
+    if (row == MI_TUNE || MI_BEND(row) || MI_SPLIT(row))   /* (BEND RNG, SPLIT AT: as TUNE, s at a time) */
         return (uint32_t)clamp((int32_t)v + s, 0, (int32_t)n - 1);
     if (row == MI_ANIM)                                /* OFF ON IDLE, stopping at the ends */
         return ANIM_ORD[clamp((int32_t)ANIM_ORD[v % 3u] + (s > 0) - (s < 0), 0, 2)];

@@ -1610,9 +1610,51 @@ static int mpe_test(void)
     bad += check("MPE: a note-off releases only that channel's voice; the other channels keep sounding", ok);
     return bad + mpe_expr_test() + mpe_master_test() + mpe_rec_test() + gest_test();
 }
+/* ARBI: MPE 2ND (core.h mpe2_mode): LAYER plays each Seaboard note on a second track too (its channel on both, so its
+ * finger's expression on both); SPLIT sends notes below SPLIT AT to the second track; a note-off releases both */
+static int mpe2_test(void)
+{
+    int bad = 0, ok, i;
+    midi_test_reset();
+    for (i = 0; i < 2; i++) {
+        trk[i].eng_req = trk[i].engine = 0u;
+        trk[i].p[P_VOICE] = V_POLY;
+    }
+    song.sel = 0;
+    song.g[G_ROUTE] = ROUTE_MPE;
+    events_block(CTL);
+    mpe2_mode = 2;                                    /* LAYER T2 */
+    queued(0x91, 60, 100, 1);
+    {
+        voice_t *a = voice_of(&trk[0], 60), *b = voice_of(&trk[1], 60);
+        ok = a && b && a->mch == 1u && b->mch == 1u && midi_notes[1][60] == (1u | 2u << 3);
+    }
+    queued(0x81, 60, 0, 1);
+    ok &= !gate_note(&trk[0], 60) && !gate_note(&trk[1], 60) && midi_notes[1][60] == 0;
+    bad += check("MPE 2ND LAYER: a note on the selected track and T2, its channel on both; its note-off releases both", ok);
+
+    mpe2_mode = 6;                                    /* SPLIT T2 */
+    mpe2_split = 60;
+    queued(0x92, 48, 100, 1);
+    queued(0x93, 72, 100, 1);
+    ok = gate_note(&trk[1], 48) && !gate_note(&trk[0], 48) && gate_note(&trk[0], 72) && !gate_note(&trk[1], 72);
+    mpe2_split = 40;                                  /* (moved while held: each ends where it started) */
+    queued(0x82, 48, 0, 1);
+    queued(0x83, 72, 0, 1);
+    ok &= !gate_note(&trk[1], 48) && !gate_note(&trk[0], 72);
+    bad += check("MPE 2ND SPLIT: below SPLIT AT on T2, the rest on the selected track; releases where they started", ok);
+
+    mpe2_mode = 1;                                    /* LAYER T1 = the selected track: once */
+    queued(0x94, 62, 100, 1);
+    ok = midi_notes[4][62] == 1u && !gate_note(&trk[1], 62);
+    queued(0x84, 62, 0, 1);
+    bad += check("MPE 2ND LAYER on the selected track itself: the note once", ok && !gate_note(&trk[0], 62));
+    mpe2_mode = 0;
+    return bad;
+}
 int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + mpe_test() + pc_test();
+              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + mpe_test() + mpe2_test() + pc_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }
