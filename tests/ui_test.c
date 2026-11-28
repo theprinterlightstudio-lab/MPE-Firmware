@@ -8758,17 +8758,21 @@ static int test_style(void)
     hold(B_HOME); ui.menu_sel = MI_STYLE;
     ok &= ui.menu == 1u && str_eq(MI_NAME[MI_STYLE], "STYLE");
     turn(EN_K1, 1); ok &= ui_style == ST_LINE && ux.style == ST_LINE && ux.surf == ux.bg;
-    turn(EN_K1, 1); ok &= ui_style == ST_LINE;
+    turn(EN_K1, 1); ok &= ui_style == ST_BANNER && ux.style == ST_BANNER && ux.surf != ux.bg;   /* (ARBI: BANNER) */
+    turn(EN_K1, 1); ok &= ui_style == ST_BANNER;
+    turn(EN_K1, -1); ok &= ui_style == ST_LINE;
     turn(EN_K1, -1); ok &= ui_style == ST_FLAT;
     turn(EN_K1, -1); ok &= ui_style == ST_FLAT;
     press(B_OCTUP); ok &= ui_style == ST_LINE && ui.menu == 1u;
-    press(B_OCTUP); ok &= ui_style == ST_LINE;
+    press(B_OCTUP); ok &= ui_style == ST_BANNER;
+    press(B_OCTUP); ok &= ui_style == ST_BANNER;
+    press(B_OCTDN); ok &= ui_style == ST_LINE;
     press(B_OCTDN); ok &= ui_style == ST_FLAT && ux.style == ST_FLAT && ux.surf != ux.bg && ui.menu == 1u;
     press(B_OCTUP); ok &= ui_style == ST_LINE;
     ok &= !(ui_prefs & 0xFFu) && settings_leds == LEDS_DIM;   /* (no other setting moved) */
     hold(B_HOME);
     ok &= !ui.menu && ux.style == ST_LINE && host_screen[rule] == swap16(T_RULE);
-    bad += check("MENU > STYLE: FLAT by default, KNOB 1 / OCT-+ FLAT / LINE, LINE drawn (rules, no SURF)", ok);
+    bad += check("MENU > STYLE: FLAT by default, KNOB 1 / OCT-+ FLAT / LINE / BANNER, LINE drawn (rules, no SURF)", ok);
     {
         persist_t p, q;
         settings_export(&p);
@@ -8780,6 +8784,8 @@ static int test_style(void)
         ok &= settings_import(&p, (int)sizeof p) == 1 && ui_style == ST_FLAT && !p.favorites.factory[15][29];
         q = p;
         ok &= settings_import(&q, (int)sizeof q) == 1 && ui_style == ST_FLAT && !memcmp(&p, &q, sizeof p);
+        p.favorites.factory[15][29] = ST_BANNER;        /* (ARBI) BANNER kept */
+        ok &= settings_import(&p, (int)sizeof p) == 1 && ui_style == ST_BANNER && p.favorites.factory[15][29] == ST_BANNER;
         p.favorites.factory[15][29] = 2;                /* the retired PIXEL: LINE, and so again */
         ok &= settings_import(&p, (int)sizeof p) == 1 && ui_style == ST_LINE && p.favorites.factory[15][29] == ST_LINE;
         q = p;

@@ -2325,6 +2325,28 @@ int main(int argc, char **argv)
         if (nruled < 100u) { fprintf(stderr, "ui_render: dividers on %u STYLE screens only\n", nruled); return 1; }
         fprintf(rep, "STYLE LINE (every palette): %u lint findings\n", nfind - n0);
     }
+    {   /* ARBI, STYLE BANNER (gfx.c ST_BANNER): its own colours whatever the palette, MENU > LARGE's layout: every
+         * screen, linted; as OUTDIR/ppm/BANNER_<screen>.ppm (ui_render.py: sheet_BANNER.png) */
+        uint32_t n0 = nfind, nban = 0;
+        for (s = 0; s < S_COUNT; s++) {
+            char name[64];
+            if (!FELUCCA_FM4 && (s == S_OP_ENV || (s >= S_ALG1 && s <= S_OP_LEVEL)))
+                continue;
+            snprintf(name, sizeof name, "BANNER/%s", S_NAME[s]);
+            cur_name = name;
+            setup((int)s);
+            pal(UI_GREY_INDEX);
+            ui_style = ST_BANNER; style_apply();
+            draw((int)s);
+            if (ux.style != ST_BANNER) { fprintf(stderr, "ui_render: %s drawn in style %u\n", name, ux.style); return 1; }
+            nban += !ui.menu && !ui.confirm && !name_on() && large_kind() == LK_TALL;
+            lint();
+            write_ppm(out, "BANNER", S_NAME[s]);
+        }
+        ui_style = ST_FLAT; style_apply();
+        if (nban < 60u) { fprintf(stderr, "ui_render: BANNER drew %u screens with tall cards only\n", nban); return 1; }
+        fprintf(rep, "STYLE BANNER: %u lint findings; %u screens with tall cards\n", nfind - n0, nban);
+    }
     {   /* MENU > LARGE (ui.c large_kind): every screen in every palette in FLAT and LINE, linted (GREY: gray, MONO:
          * neutral); GREY MONO in FLAT as OUTDIR/ppm/LARGE_<PALETTE>_<screen>.ppm (ui_render.py: sheet_LARGE_<PALETTE>.png),
          * LINE GREY as LARGE-LINE_GREY; the tall cards' value faces counted (lg_hook) */

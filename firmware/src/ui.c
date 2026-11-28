@@ -395,7 +395,7 @@ static int32_t foot_y(void);
 static uint32_t large_kind(void)
 {
     uint32_t g;
-    if (!(ui_prefs & PREF_LARGE))
+    if (!(ui_prefs & PREF_LARGE) && !ST_BAN)           /* (ARBI: BANNER as LARGE: the bigger type) */
         return LK_OFF;
     if (ui.layer)
         return LK_LABEL;

@@ -1722,7 +1722,7 @@ static void track_strip(uint32_t c, uint32_t sel, uint32_t st, uint32_t mute, ui
         cv_keycap(5, 22 + AF_S_CAP_Y + HALF_UP(AF_S_CAP_H - KC_H), KC_MUTE, hot == 4u ? T_ACCENT : T_KEY, T_INK, T_SURF);
     else
         cv_free_text(5, 22, &AF_S, b, mute ? T_DIM : sel ? T_TEXT : T_MID, T_SURF, CARD_W - 10);
-    cv_rrect(5, TSS_GY, gw, 3, 1, ux.style ? T_LINE : T_BG, T_SURF);
+    cv_rrect(5, TSS_GY, gw, 3, 1, ST_LN ? T_LINE : T_BG, T_SURF);
     cv_rrect(5, TSS_GY, fx < 3 ? 3 : fx, 3, 1, hot == 1u ? T_ACCENT : vc, T_BG);
     cv_rrect(5, TSS_MY, gw, 3, 1, T_RAISE, T_SURF);
     if (m)
@@ -1947,11 +1947,11 @@ static void draw_home_tracks(void)
             ts.meter[c] = 0;
         for (c = 1; c < NTRK; c++) {                 /* the 2 rows between two rows; LINE: a rule on the first */
             uint32_t y = (uint32_t)(Y_GRAPH + (int32_t)c * TR_PITCH - 2);
-            if (ux.style) {
+            if (ST_LN) {
                 lcd_fill(3, y, TR_W, 1, T_RULE);
                 GFX_HOOK_RULE(3, y, TR_W, 1);
             }
-            lcd_fill(3, ux.style ? y + 1u : y, TR_W, ux.style ? 1u : 2u, T_BG);
+            lcd_fill(3, ST_LN ? y + 1u : y, TR_W, ST_LN ? 1u : 2u, T_BG);
         }
     }
     for (c = 0; c < NTRK; c++)
@@ -2274,6 +2274,43 @@ static void graph_song(void)
                      i < 4u ? "[K3] ADD SECTION" : "[SAVE] PROJECT A-D", T_MID, T_SURF, x0 - 10 - SG_X0);
     }
 }
+/* ARBI, BANNER: HOME's strip with MIDI IN MPE and Seaboard notes sounding: one row per finger (up to 4), its note, its
+ * GLIDE (the channel's bend, from the centre), PRESS and SLIDE (CC74, from the centre); 0: none sounding (the scope) */
+static int graph_fingers(void)
+{
+    const track_t *t = TSEL;
+    uint32_t i, n = 0;
+    if (!ST_BAN || song.g[G_ROUTE] != ROUTE_MPE)
+        return 0;
+    for (i = 0; i < NVOICE && n < 4u; i++) {
+        const voice_t *v = &t->v[i];
+        const midi_channel_t *c;
+        int32_t y, w;
+        char nb[6];
+        if (!v->active || !v->gate || v->mch >= 16u)
+            continue;
+        c = &midi_ch[v->mch];
+        y = 3 + (int32_t)n * 14;
+        note_name(nb, v->note);
+        cv_text(8, y + CAP_IN(M, 12), &AF_M, nb, T_TEXT);
+        cv_rect(44, y + 2, 60, 8, T_RAISE);            /* GLIDE: from the centre */
+        w = (int32_t)c->bend * 30 / 8192;
+        if (w >= 0)
+            cv_rect(74, y + 2, w ? w : 1, 8, T_ACCENT);
+        else
+            cv_rect(74 + w, y + 2, -w, 8, T_ACCENT);
+        cv_rect(110, y + 2, 60, 8, T_RAISE);           /* PRESS */
+        cv_rect(110, y + 2, (int32_t)c->at * 60 / 127, 8, UX_AMBER);
+        cv_rect(176, y + 2, 58, 8, T_RAISE);           /* SLIDE: from the centre */
+        w = ((int32_t)c->cc74 - 64) * 29 / 64;
+        if (w >= 0)
+            cv_rect(205, y + 2, w ? w : 1, 8, T_TEXT);
+        else
+            cv_rect(205 + w, y + 2, -w, 8, T_TEXT);
+        n++;
+    }
+    return n != 0u;
+}
 static void draw_graph(void)
 {
     const page_t *pg = cur_page();
@@ -2301,7 +2338,10 @@ static void draw_graph(void)
         uint32_t k = strip_kind();
         cv_oy = k == SK_ADSR || k == SK_LFO || k == SK_GEST ? 3 : 0;
         graph_ht = LG_H_GRAPH - 6;
-        if (k == SK_SCOPE) graph_scope(c);
+        if (k == SK_SCOPE) {                         /* (ARBI, BANNER: the fingers while they play) */
+            if (!graph_fingers())
+                graph_scope(c);
+        }
         else if (k == SK_ADSR) graph_adsr(t, c);
         else if (k == SK_LFO) graph_lfo(t, c);
         else if (k == SK_GEST) graph_gest(c);

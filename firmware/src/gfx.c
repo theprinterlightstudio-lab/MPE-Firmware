@@ -107,6 +107,14 @@ static struct {
  * Selections, accents, keys and gauges keep their fills in every style */
 #define ST_FLAT 0u
 #define ST_LINE 1u
+/* BANNER (ARBI): FLAT's cards, MENU > LARGE's layout and its own colours whatever the palette: black, grey cards, white
+ * values, a red-orange accent, the header and the footer a dark red band with a red rule (ui_draw.c draw_head, draw_foot) */
+#define ST_BANNER 3u
+#define ST_LN (ux.style == ST_LINE)
+#define ST_BAN (ux.style == ST_BANNER)
+#define UX_BAND RGB(74, 13, 13)          /* BANNER: the bands */
+#define UX_BANDLN RGB(200, 50, 30)       /* .. their rule */
+#define UX_AMBER RGB(245, 183, 10)       /* .. the MPE panel's pressure */
 #define T_RULE ux.dim            /* LINE: the dividers (DIM: visible on NIGHT, GREY, MONO and PAPER, quieter than labels) */
 #define T_BG ux.bg               /* background */
 #define T_SURF ux.surf           /* dialogs, menu rows, mixer strips */
@@ -164,10 +172,16 @@ static void palette_custom_load(const uint8_t *b)
 static void palette_set(uint32_t i)
 {
     int cust = i == NPALETTES;
+    static const ui_pal_t UX_BAN = {"BANNER", RGB(8, 8, 8), RGB(38, 38, 38), RGB(242, 242, 242), RGB(242, 242, 242),
+                                    RGB(255, 90, 60)};
     const ui_pal_t *p = cust ? &ux_cust : &UI_PALETTES[i % NPALETTES];
     i %= NPALETTES;
+    if (ST_BAN) {                                /* (BANNER: its own colours, the palette kept for the others) */
+        p = &UX_BAN;
+        cust = 1;                                /* (blended as they are: not GREY, not MONO) */
+    }
     ux.mono = !cust && i == UI_GREY_INDEX;
-    ux.bg = p->bg; ux.surf = ux.style ? p->bg : p->surf; ux.text = p->text; ux.theme = p->theme; ux.accent = p->accent;
+    ux.bg = p->bg; ux.surf = ST_LN ? p->bg : p->surf; ux.text = p->text; ux.theme = p->theme; ux.accent = p->accent;
     ux.mid = ux_mix(p->bg, p->text, UI_MID_PCT);
     ux.dim = ux_mix(p->bg, p->text, UI_DIM_PCT);
     ux.line = ux_mix(p->bg, p->text, UI_LINE_PCT);

@@ -328,7 +328,16 @@ static void head_group(void)
     GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
     cv_text(x + 4, HEAD_MY, &AF_M, b, T_THEME);
 }
-static void draw_head(void)
+static void draw_head_in(void);
+static void draw_head(void)                            /* (ARBI, BANNER: the band is its BG) */
+{
+    const uint16_t bg = ux.bg;
+    if (ST_BAN)
+        ux.bg = UX_BAND;
+    draw_head_in();
+    ux.bg = bg;
+}
+static void draw_head_in(void)
 {
     static int16_t metro_x = -1;                       /* the metronome's ink as drawn (-1: hidden), its beat */
     static int8_t metro_beat;
@@ -392,9 +401,10 @@ static void draw_head(void)
         }
         str_cpy(hd + str_len(hd), "TR", 3);
         fmt_int(hd + str_len(hd), (int32_t)song.sel + 1);
-        text_ink(&AF_S, hd, ib);
+        text_ink(ST_BAN ? &AF_M : &AF_S, hd, ib);     /* (ARBI, BANNER: in M) */
         GFX_HOOK_ALIGN(0, 0, 0, H_HEAD, AL_V, "header text on its middle");
-        rx = cv_text(HEAD_TRK_X - ib[0], HEAD_SY, &AF_S, hd, midi_lit(song.sel) ? T_TEXT : T_ACCENT);
+        rx = cv_text(HEAD_TRK_X - ib[0], ST_BAN ? HEAD_MY : HEAD_SY, ST_BAN ? &AF_M : &AF_S, hd,
+                     midi_lit(song.sel) ? T_TEXT : T_ACCENT);
         if (rx < HEAD_REC_X)
             rx = HEAD_REC_X;
     }
@@ -436,6 +446,8 @@ static void draw_head(void)
         head_group();
     if (!(msg && centre))
         draw_battery(HEAD_BAT_X);
+    if (ST_BAN)                                        /* BANNER: the band's rule */
+        cv_rect(0, H_HEAD - 1, 240, 1, UX_BANDLN);
     cv_blit(0, Y_HEAD);
 }
 /* LINE: 1 px dividers in the BG gaps between the strips, not around them: under the header, above and
@@ -452,7 +464,7 @@ static void lcd_rule(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 static void gap_rows(uint32_t y0, uint32_t y1)
 {
     uint32_t r = (y0 + y1) / 2u;
-    if (!ux.style) {
+    if (!ST_LN) {
         lcd_fill(0, y0, 240, y1 - y0, T_BG);
         return;
     }
@@ -469,7 +481,7 @@ static void draw_gaps(uint32_t y, uint32_t h)
     lcd_fill(0, y, (uint32_t)CARD_X(0), h, T_BG);
     for (i = 0; i < 4u; i++) {                          /* right of each column */
         uint32_t x = (uint32_t)(CARD_X(i) + CARD_W), w = i < 3u ? (uint32_t)CARD_X(i + 1u) - x : 240u - x;
-        if (ux.style && i < 3u) {
+        if (ST_LN && i < 3u) {
             lcd_rule(x, y, 1, h);
             lcd_fill(x + 1u, y, w - 1u, h, T_BG);
         } else {
@@ -588,17 +600,23 @@ static uint32_t span_face(uint32_t c, const card_span_t *sp, const char *label)
 #define LG_VB 41                                        /* the value's band: L capitals rows 41..61 */
 #define LG_UY 63                                        /* the unit's line (S capitals rows 66..74) */
 #define LG_GY 80                                        /* the gauge, 3 px */
+/* ARBI, BANNER (gfx.c ST_BANNER): no K pill or icon; the label's capitals rows 5..25 (L; M, S on their middle), the
+ * value's 32..52, the unit's (M) 59..69, the gauge 76..79 */
+#define BAN_LB 5
+#define BAN_VB 32
+#define BAN_UB 59
+#define BAN_GY 76
 static void draw_column_tall(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
                              uint32_t icon, int hot, int mot, int32_t kid, const card_span_t *sp)
 {
     uint16_t lc = hot ? T_ACCENT : mot ? T_THEME : T_MID;
     const aafont_t *lf = &AF_M, *vf = &AF_L;
-    int32_t ly = LG_LY, vy, lw = 0, mw;
+    int32_t ly = LG_LY, vy, lw = 0, mw = 0, vb = ST_BAN ? BAN_VB : LG_VB;   /* (ARBI, BANNER: its own lines) */
     char k[3] = {'K', (char)('1' + c), 0};
     uint32_t ic = mot ? ICON_X_MOTION : icon, isz = 24u;   /* (MPE fork: the icon 24 px where it has one, else 16) */
     cv_begin(COL_W, LG_CARD_H, T_BG);
-    cv_rrect(0, 0, COL_W, LG_CARD_H, 4, T_SURF, T_BG);
-    {   /* the knob: "K1" .. "K4" on a pill */
+    cv_rrect(0, 0, COL_W, LG_CARD_H, ST_BAN ? 0 : 4, T_SURF, T_BG);   /* (BANNER: square, framed below) */
+    if (!ST_BAN) {   /* the knob: "K1" .. "K4" on a pill (BANNER: none, the label takes its room) */
         uint16_t fill = hot ? T_ACCENT : label[0] || val[0] ? T_KEY : T_DIM;
         mw = ink_w(&AF_M, k) + 6;                       /* (MPE fork: 6, room for a 24 px icon) */
         cv_rrect(5, LG_MY, mw, LG_MH, 5, fill, T_SURF);
@@ -609,7 +627,7 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
         cv_blit((uint32_t)CARD_X(c), Y_LABEL);
         return;
     }
-    if (FELUCCA_ICONS && ic != ICON_NONE && label[0] && (ic - ICON_TRK < NTRK || icon_cell(&isz, ic) >= 0)) {
+    if (!ST_BAN && FELUCCA_ICONS && ic != ICON_NONE && label[0] && (ic - ICON_TRK < NTRK || icon_cell(&isz, ic) >= 0)) {
         uint16_t fg = mot ? (hot ? T_ACCENT : T_THEME) : lc;
         if (ic - ICON_TRK >= NTRK && isz == 24u) {     /* MPE fork: the 24 px cell whole in the card, right of the pill */
             cv_icon_on(COL_W - 1 - 24 > 5 + mw ? COL_W - 1 - 24 : 5 + mw + 1, 0, 24u, ic, fg, T_SURF);
@@ -618,7 +636,16 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
             cv_icon_in(COL_W - 5 - 16, LG_MY, 16, LG_MH, 16, ic, fg, T_SURF);
         }
     }
-    if (label[0]) {
+    if (label[0] && ST_BAN) {                          /* BANNER: the label in M (every card alike), S where M is too wide */
+        lf = ink_w(&AF_M, label) <= COL_W - 6 ? &AF_M : &AF_S;
+        ly = lf == &AF_L ? BAN_LB - AF_L_CAP_Y : lf == &AF_M ? BAN_LB + HALF_UP(AF_L_CAP_H - AF_M_CAP_H) - AF_M_CAP_Y
+                                                           : BAN_LB + HALF_UP(AF_L_CAP_H - AF_S_CAP_H) - AF_S_CAP_Y;
+        GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "banner card label centred");
+        if (lf == &AF_S && ink_w(lf, label) > COL_W - 4)
+            cv_text_fit(2, ly, lf, label, lc, T_SURF, COL_W - 4);
+        else
+            cv_text_in(0, ly, COL_W, lf, label, lc, T_SURF);
+    } else if (label[0]) {
         if ((lw = ink_w(lf, label)) > COL_W - 6) {      /* M too wide: S, on the same capitals' middle */
             lf = &AF_S;
             ly = LG_LY + AF_M_CAP_Y + HALF_UP(AF_M_CAP_H - AF_S_CAP_H) - AF_S_CAP_Y;
@@ -636,8 +663,8 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
         }
     }
     if (kid >= 0) {                                     /* "[OCT+]": the keycap, centred */
-        GFX_HOOK_ALIGN(0, LG_VB, COL_W, LG_VB + AF_L_CAP_H, AL_HV, "large card keycap centred");
-        cv_keycap(HALF_UP(COL_W - kc_w((uint32_t)kid)), LG_VB + HALF_UP(AF_L_CAP_H - KC_H), (uint32_t)kid,
+        GFX_HOOK_ALIGN(0, vb, COL_W, vb + AF_L_CAP_H, AL_HV, "large card keycap centred");
+        cv_keycap(HALF_UP(COL_W - kc_w((uint32_t)kid)), vb + HALF_UP(AF_L_CAP_H - KC_H), (uint32_t)kid,
                   vc == T_ACCENT || vc == T_DIM ? vc : T_KEY, T_INK, T_SURF);
     } else if (val[0]) {
         uint32_t f = tall_face(val), fs = sp->fn ? span_face(c, sp, label) : 0u;
@@ -647,23 +674,34 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
         vf = f == 0u ? &AF_L : f == 1u ? &AF_M : &AF_S;
         why = f == 2u ? 3 : f == 1u ? (!large_face_has(val) ? 1 : 2) : 0;
         LARGE_HOOK(val, why);
-        vy = vf == &AF_L ? LG_VB - AF_L_CAP_Y : vf == &AF_M ? LG_VB + HALF_UP(AF_L_CAP_H - AF_M_CAP_H) - AF_M_CAP_Y
-                                                          : LG_VB + HALF_UP(AF_L_CAP_H - AF_S_CAP_H) - AF_S_CAP_Y;
+        vy = vf == &AF_L ? vb - AF_L_CAP_Y : vf == &AF_M ? vb + HALF_UP(AF_L_CAP_H - AF_M_CAP_H) - AF_M_CAP_Y
+                                                          : vb + HALF_UP(AF_L_CAP_H - AF_S_CAP_H) - AF_S_CAP_Y;
         if (vf == &AF_S && ink_w(vf, val) > COL_W - 4) {   /* (a value always fits: the lint reports one cut) */
             cv_text_fit(2, vy, vf, val, vc, T_SURF, COL_W - 4);
         } else {
-            GFX_HOOK_ALIGN(0, LG_VB, COL_W, LG_VB + AF_L_CAP_H, AL_HV, "large card value centred");
+            GFX_HOOK_ALIGN(0, vb, COL_W, vb + AF_L_CAP_H, AL_HV, "large card value centred");
             cv_text_in(0, vy, COL_W, vf, val, vc, T_SURF);
         }
     }
-    if (unit[0]) {
+    if (unit[0] && ST_BAN) {                           /* BANNER: the unit in M where it fits */
+        const aafont_t *uf = ink_w(&AF_M, unit) <= COL_W - 4 ? &AF_M : &AF_S;
+        GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "banner card unit centred");
+        cv_text_in(0, uf == &AF_M ? BAN_UB - AF_M_CAP_Y : BAN_UB + 1 - AF_S_CAP_Y, COL_W, uf, unit, T_MID, T_SURF);
+    } else if (unit[0]) {
         GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "large card unit centred");
         cv_text_in(0, LG_UY, COL_W, &AF_S, unit, T_MID, T_SURF);
     }
     if (ratio >= 0) {
-        int32_t gw = COL_W - 10, fx = ratio * gw / 1000;
-        cv_rrect(5, LG_GY, gw, 3, 1, ux.style ? T_LINE : T_BG, T_SURF);
-        cv_rrect(5, LG_GY, fx < 3 ? 3 : fx, 3, 1, hot ? T_ACCENT : vc == T_DIM ? T_DIM : T_THEME, T_BG);
+        int32_t gw = COL_W - 10, fx = ratio * gw / 1000, gh = ST_BAN ? 4 : 3, gy = ST_BAN ? BAN_GY : LG_GY;   /* (BANNER:
+                                                        * 4 px, square ends) */
+        cv_rrect(5, gy, gw, gh, ST_BAN ? 0 : 1, ST_LN ? T_LINE : T_BG, T_SURF);
+        cv_rrect(5, gy, fx < 3 ? 3 : fx, gh, ST_BAN ? 0 : 1, hot ? T_ACCENT : vc == T_DIM ? T_DIM : ST_BAN ? T_ACCENT : T_THEME, T_BG);
+    }
+    if (ST_BAN) {                                      /* BANNER: the card's frame */
+        cv_rect(0, 0, COL_W, 1, T_LINE);
+        cv_rect(0, LG_CARD_H - 1, COL_W, 1, T_LINE);
+        cv_rect(0, 0, 1, LG_CARD_H, T_LINE);
+        cv_rect(COL_W - 1, 0, 1, LG_CARD_H, T_LINE);
     }
     cv_blit((uint32_t)CARD_X(c), Y_LABEL);
 }
@@ -806,7 +844,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
         }
         if (!strip && ratio >= 0) {
             int32_t gw = COL_W - 10, fx = ratio * gw / 1000;
-            cv_rrect(5, 38, gw, 3, 1, ux.style ? T_LINE : T_BG, T_SURF);   /* (LINE: no card to cut it from) */
+            cv_rrect(5, 38, gw, 3, 1, ST_LN ? T_LINE : T_BG, T_SURF);   /* (LINE: no card to cut it from) */
             cv_rrect(5, 38, fx < 3 ? 3 : fx, 3, 1, hot ? T_ACCENT : vc == T_DIM ? T_DIM : T_THEME, T_BG);
         }
     }
@@ -858,7 +896,16 @@ static void sound_name(const track_t *t, char *b)
         str_cpy(b, e->presets[t->preset % e->npresets].name, 16);
 }
 
-static void draw_foot(void)
+static void draw_foot_in(void);
+static void draw_foot(void)                            /* (ARBI, BANNER: the band is its BG) */
+{
+    const uint16_t bg = ux.bg;
+    if (ST_BAN)
+        ux.bg = UX_BAND;
+    draw_foot_in();
+    ux.bg = bg;
+}
+static void draw_foot_in(void)
 {
     char s[48], pn[16], ti[20], ln[24];
     const track_t *t = TSEL;
@@ -959,7 +1006,7 @@ static void draw_foot(void)
     }
     {   /* row 2: engine icon + name, sound, page title at the right with its icon before it (MIXER, PHRASES, SONG,
          * AUTOMATION); icons: their ink on the names' capitals */
-        uint32_t pi = ui.home ? ICON_NONE : page_icon(pg), ei = FELUCCA_ICONS ? engine_icon(ename) : ICON_NONE;
+        uint32_t pi = ui.home || (ST_BAN && big) ? ICON_NONE : page_icon(pg), ei = FELUCCA_ICONS ? engine_icon(ename) : ICON_NONE;
         int32_t r = 232, tx, ex, need = text_w(&AF_S, pn), ew = text_w(&AF_S, ename);
         ex = 8 + (FELUCCA_ICONS ? 12 + 5 : 0) + (ew < 80 ? ew : 80);   /* (where the engine's name ends) */
         tx = r - text_w(&AF_S, ti) - (pi != ICON_NONE ? 16 : 0);
@@ -975,16 +1022,21 @@ static void draw_foot(void)
                                "footer icons on the names' line");
             x += cv_icon_in(x, 19 + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, ei, T_MID, T_BG) + 5;
         }
-        x = cv_text_fit(x, ly, &AF_S, ename, T_THEME, T_BG, 80);
+        if (ST_BAN && big) {                          /* BANNER: the engine's name and the title in M */
+            ly = 12;
+            x = cv_text_fit(x, ly, &AF_M, ename, T_THEME, T_BG, 100);
+        } else
+            x = cv_text_fit(x, ly, &AF_S, ename, T_THEME, T_BG, 80);
         if (big) {                                    /* MPE fork, the taller footer: the sound's name on a line of its */
             const aafont_t *nf = large_face_has(pn) && text_w(&AF_L, pn) <= 224 ? &AF_L   /* own, as big as fits */
                                : text_w(&AF_M, pn) <= 224 ? &AF_M : &AF_S;
             int32_t ch = nf == &AF_L ? AF_L_CAP_H : nf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H;
             int32_t cy = nf == &AF_L ? AF_L_CAP_Y : nf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y;
+            const uint16_t nc = ST_BAN ? T_ACCENT : T_TEXT;   /* (BANNER: the name in the accent, as a title) */
             if (nf == &AF_S)
-                cv_free_text(8, 33 + HALF_UP(21 - ch) - cy, &AF_S, pn, T_TEXT, T_BG, 224);
+                cv_free_text(8, 33 + HALF_UP(21 - ch) - cy, &AF_S, pn, nc, T_BG, 224);
             else
-                cv_text_on(8, 33 + HALF_UP(21 - ch) - cy, nf, pn, T_TEXT, T_BG);
+                cv_text_on(8, 33 + HALF_UP(21 - ch) - cy, nf, pn, nc, T_BG);
         } else if (text_w(&AF_M, pn) <= tx - 12 - (x + 10))   /* MPE fork: the sound's name in M where it fits, its capitals */
             cv_text_on(x + 10, 19 + AF_S_CAP_Y + AF_S_CAP_H - AF_M_CAP_Y - AF_M_CAP_H, &AF_M, pn, T_TEXT, T_BG);   /* on the line's foot */
         else
@@ -994,7 +1046,17 @@ static void draw_foot(void)
                            "footer icons on the names' line");
             cv_icon_in(tx, ly + AF_S_CAP_Y, 0, AF_S_CAP_H, 12, pi, T_MID, T_BG);
         }
-        cv_text_r(r, ly, &AF_S, ti, T_MID, T_BG);
+        if (ST_BAN && big && text_w(&AF_M, ti) <= r - x - 12)
+            cv_text_r(r, ly, &AF_M, ti, T_MID, T_BG);
+        else
+            cv_text_r(r, ly, &AF_S, ti, T_MID, T_BG);
+    }
+    if (ST_BAN) {                                      /* BANNER: the band's frame */
+        const int32_t fh = 240 - foot_y();
+        cv_rect(0, 0, 240, 1, UX_BANDLN);
+        cv_rect(0, fh - 1, 240, 1, UX_BANDLN);
+        cv_rect(0, 0, 1, fh, UX_BANDLN);
+        cv_rect(239, 0, 1, fh, UX_BANDLN);
     }
     cv_blit(0, (uint32_t)foot_y());
 }
@@ -1593,7 +1655,7 @@ static void draw_countin(void)
         char d[2] = {(char)('4' - j), 0};
         int now = j == e % 4u, gone = j < e % 4u;
         uint16_t fill = now ? T_THEME : T_SURF;
-        if (ux.style && !now) {                       /* LINE: no SURF card, a 1 px rule round it */
+        if (ST_LN && !now) {                       /* LINE: no SURF card, a 1 px rule round it */
             cv_rrect(x, 0, 48, CI_H, 8, T_RULE, T_BG);
             cv_rrect(x + 1, 1, 46, CI_H - 2, 7, T_BG, T_RULE);
         } else
@@ -1688,10 +1750,10 @@ static void draw_confirm(void)
     lcd_fill(0, H_HEAD, 240, 240 - H_HEAD, T_BG);
     ui.head_sig = ~0u;
     cv_begin(DLG_W, DLG_H, T_BG);                     /* a SURF card: warning, the question, the detail, two buttons */
-    if (ux.style)                                     /* LINE: no card, a 1 px rule round it */
+    if (ST_LN)                                     /* LINE: no card, a 1 px rule round it */
         cv_rrect(0, 0, DLG_W, DLG_H, 8, T_RULE, T_BG);
-    cv_rrect(!!ux.style, !!ux.style, DLG_W - 2 * !!ux.style, DLG_H - 2 * !!ux.style, 8 - !!ux.style, T_SURF,
-             ux.style ? T_RULE : T_BG);
+    cv_rrect(!!ST_LN, !!ST_LN, DLG_W - 2 * !!ST_LN, DLG_H - 2 * !!ST_LN, 8 - !!ST_LN, T_SURF,
+             ST_LN ? T_RULE : T_BG);
     GFX_HOOK_ALIGN(0, 0, DLG_W, 0, AL_H, "dialog icon centred");
     cv_icon_in(0, 12, DLG_W, 0, 16, ui.confirm == CF_CLEAR_MOTION ? ICON_X_MOTION_DEL : ICON_X_WARN, T_ACCENT, T_SURF);
     if (text_w(tf, a) > DLG_W - 16)
@@ -1720,7 +1782,7 @@ static void draw_confirm(void)
 /* the stored STYLE (ui_style: the menu, a settings import, a restore) into gfx.c's copy: the tokens again, all redrawn */
 static void style_apply(void)
 {
-    if (ui_style > ST_LINE)                             /* 2, the retired PIXEL: LINE; unknown: FLAT */
+    if (ui_style > ST_LINE && ui_style != ST_BANNER)    /* 2, the retired PIXEL: LINE; unknown: FLAT */
         ui_style = ui_style == 2u ? ST_LINE : ST_FLAT;
     if (ux.style != ui_style) {
         ux.style = ui_style;
