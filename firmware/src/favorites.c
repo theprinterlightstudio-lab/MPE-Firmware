@@ -5,8 +5,15 @@
 typedef struct {
     uint8_t factory[16][32]; /* engine 0..15, preset 0..255 */
     uint32_t user, filter;
+    uint8_t ml[32];          /* MIDI LEARN entries, moved from factory[14] when M1 took engine ID 14 */
 } favorites_t;
 static favorites_t favorites __attribute__((section(".pool")));
+static uint8_t *favorites_ml(void) { return favorites.ml; }
+static void favorites_ml_bind(void)
+{
+    extern uint8_t *(*ml_tab_resolve)(void);   /* midi_control.c, included before this file */
+    ml_tab_resolve = favorites_ml;
+}
 static int favorite_has(uint32_t engine, uint32_t preset)
 {
     if (engine == NENGINES)

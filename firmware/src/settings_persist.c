@@ -24,7 +24,7 @@ typedef struct {
     uint32_t magic, palette, lowcut, zoom;
     panel_t panel;
     uint32_t bold;
-    struct { uint8_t factory[16][32]; uint32_t user, filter; } favorites;
+    struct { uint8_t factory[16][32]; uint32_t user, filter; uint8_t ml[32]; } favorites;
     uint8_t gest_tab[1408];                    /* PER5 (MPE fork): what SAVE gave sounds in place (core.h gest_tab) */
     uint8_t gest_glob[24];                     /* .. and the GLOBAL gesture curves (core.h mpe_gest_glob) */
     uint8_t mpe_more[8];                       /* .. [0] GLO > REC's MODE (core.h rec_mode), [1] SLIDE's CC + 1, [2] PRESS's
@@ -32,7 +32,7 @@ typedef struct {
                                                 * CURVE + 6 (0: 0), the rest 0 */
     uint8_t gest_rt[320];                      /* PER6 (MPE fork): EDIT > GESTURES' routes, beside each gest_tab entry */
 } persist_t;
-#define PERSIST_MAGIC 0x50455236u
+#define PERSIST_MAGIC 0x50455237u
 #ifdef GEST_TAB_N
 _Static_assert(GEST_TAB_N * GEST_TAB_E == 1408u && GEST_BYTES == 24u, "PER5: the sounds' table, the curves");
 _Static_assert(sizeof gest_rt == 320u, "PER6: the routes beside the table");
@@ -42,30 +42,58 @@ _Static_assert(sizeof gest_rt == 320u, "PER6: the routes beside the table");
 static int settings_import(persist_t *p, int n)
 {
     int current = n == (int)sizeof *p && p->magic == PERSIST_MAGIC;
-    int old5 = n == (int)(sizeof *p - sizeof p->gest_rt) && p->magic == 0x50455235u;   /* (MPE fork: no routes) */
+    int old6 = n == (int)(sizeof *p - sizeof p->favorites.ml) && p->magic == 0x50455236u;   /* before M1: ML lived in factory[14] */
+    int old5 = n == (int)(sizeof *p - sizeof p->favorites.ml - sizeof p->gest_rt) && p->magic == 0x50455235u;   /* (MPE fork: no routes) */
     int g = (int)(sizeof p->gest_tab + sizeof p->gest_glob + sizeof p->mpe_more + sizeof p->gest_rt);   /* (PER5, 6's tail) */
-    int old4 = n == (int)sizeof *p - g && p->magic == 0x50455234u;   /* (MPE fork: no table) */
+    int old4 = n == (int)(sizeof *p - sizeof p->favorites.ml) - g && p->magic == 0x50455234u;   /* (MPE fork: no table) */
     int old3 = (n == (int)(sizeof *p - sizeof p->favorites) - g || n == (int)(sizeof *p - sizeof p->favorites)) &&
                p->magic == 0x50455233u;
     int old2 = (n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold) - g ||
                 n == (int)(sizeof *p - sizeof p->favorites - sizeof p->bold)) && p->magic == 0x50455232u;
     int old1 = n == (int)(8u + sizeof(panel_t)) && p->magic == 0x50455231u;
-    if (!(current || old5 || old4 || old3 || old2 || old1)) return 0;
-    if (!current)
-        memset(p->gest_rt, 0, sizeof p->gest_rt);
-    if (!current && !old5) {
-        memset(p->gest_tab, 0, sizeof p->gest_tab);
-        memset(p->gest_glob, 0, sizeof p->gest_glob);
-        memset(p->mpe_more, 0, sizeof p->mpe_more);
+    if (!(current || old6 || old5 || old4 || old3 || old2 || old1)) return 0;
+    if (!current) {
+        /* Layouts without favorites.ml (R6/old6, old5, old4, old3, old2) stored the tail
+         * (gest_tab/gest_glob/mpe_more/gest_rt) 32 bytes earlier than R7. Relocate before
+         * reading any tail field. */
+        {
+            uint32_t tail = 0;
+            if (old6) tail = (uint32_t)(sizeof p->gest_tab + sizeof p->gest_glob + sizeof p->mpe_more + sizeof p->gest_rt);
+            else if (old5) tail = (uint32_t)(sizeof p->gest_tab + sizeof p->gest_glob + sizeof p->mpe_more);
+            else if ((old3 || old2) && n == (int)(sizeof *p - sizeof p->favorites)) tail = (uint32_t)(sizeof p->gest_tab + sizeof p->gest_glob + sizeof p->mpe_more + sizeof p->gest_rt);
+            if (tail) {
+                uint8_t *d = (uint8_t *)&p->gest_tab, *s = (uint8_t *)&p->favorites.ml;
+                uint32_t i;
+                for (i = tail; i > 0; i--) d[i - 1] = s[i - 1]; /* overlap-safe: dest > src */
+            }
+        }
+        uint8_t ml_saved[32];
+        memset(ml_saved, 0, sizeof ml_saved);
+        if (old6 || old5 || old4) {
+            /* old layout had no favorites.ml; factory[14] was MIDI LEARN row before M1. */
+            memcpy(ml_saved, p->favorites.factory[14], 32);
+        }
+        memset(p->favorites.ml, 0, sizeof p->favorites.ml);
+        if (!old6)
+            memset(p->gest_rt, 0, sizeof p->gest_rt);
+        if (!old6 && !old5) {
+            memset(p->gest_tab, 0, sizeof p->gest_tab);
+            memset(p->gest_glob, 0, sizeof p->gest_glob);
+            memset(p->mpe_more, 0, sizeof p->mpe_more);
+        }
+        if (old1) {
+            panel_t old;
+            memcpy(&old, (uint8_t *)p + 8, sizeof old);
+            p->panel = old;
+            p->lowcut = p->zoom = 0;
+        }
+        if (old1 || old2) p->bold = 0;
+        if (!old6 && !old5 && !old4) memset(&p->favorites, 0, sizeof p->favorites);
+        if (old6 || old5 || old4) {
+            memcpy(p->favorites.ml, ml_saved, 32);
+            memset(p->favorites.factory[14], 0, 32); /* M1 favorites start empty */
+        }
     }
-    if (old1) {
-        panel_t old;
-        memcpy(&old, (uint8_t *)p + 8, sizeof old);
-        p->panel = old;
-        p->lowcut = p->zoom = 0;
-    }
-    if (old1 || old2) p->bold = 0;
-    if (!current && !old5 && !old4) memset(&p->favorites, 0, sizeof p->favorites);
     if (p->favorites.factory[15][29] > 1u && p->favorites.factory[15][29] != 3u)   /* STYLE (ui.c ui_style): 2, the retired
                                                   * PIXEL = LINE; 3 BANNER; unknown = FLAT */
         p->favorites.factory[15][29] = p->favorites.factory[15][29] == 2u ? 1u : 0u;
@@ -102,6 +130,7 @@ static int settings_import(persist_t *p, int n)
     settings_leds = (uint8_t)leds_from_stored(p->zoom);
 #ifdef FELUCCA_FAVORITES
     memcpy(&favorites, &p->favorites, sizeof favorites);
+    favorites_ml_bind();
     favorites.filter = favorites.filter == 1u;
 #if defined(FM4_NPRESETS) && !FELUCCA_FM4
     {   /* DIGITAL's starred presets (engine 1, retired) -> the FM6 presets that cover them (fm4_convert.c) */
@@ -173,5 +202,6 @@ static void settings_export(persist_t *p)
 #endif
 #ifdef FELUCCA_FAVORITES
     memcpy(&p->favorites, &favorites, sizeof favorites);
+    favorites_ml_bind();
 #endif
 }

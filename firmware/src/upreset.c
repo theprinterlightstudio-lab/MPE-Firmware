@@ -519,6 +519,7 @@ static int up_load(uint32_t k)
     gest_tab_load(t);                                   /* (MPE fork: the curves SAVE gave it in place, if any) */
     load_end(t);
     sync_reload = 1;
+    if (!eng_avail(t->eng_req)) { ui_say(ENGINES[t->eng_req % NENGINES]->name, " UNAVAILABLE"); ui.msg_t = 180; }
     ui.force = 1;
     return 0;
 }
@@ -571,8 +572,14 @@ static void up_pat_load(track_t *t, uint32_t k)
     t->p[P_SLEN] = (int16_t)clamp(v[P_SLEN], 1, 16);   /* (the pattern has 16 steps) */
 }
 
-/* the engine a used slot's sound plays on (a DIGITAL record: FM6, without FELUCCA_FM4) */
-static uint32_t up_engine(uint32_t k) { return eng_ok(up_rec(k)->engine) ? up_rec(k)->engine : ENGI_FM6; }
+/* the engine a used slot's sound plays on (DIGITAL retired -> FM6; known-unavailable preserved, D3) */
+static uint32_t up_engine(uint32_t k)
+{
+    uint32_t e = up_rec(k)->engine;
+    if (eng_ok(e)) return e;
+    if (e == ENGI_DIGITAL) return ENGI_FM6;
+    return eng_known(e) ? e : ENGI_FM6;
+}
 
 static uint32_t up_count(void)                 /* used slots */
 {

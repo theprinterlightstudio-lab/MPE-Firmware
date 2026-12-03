@@ -181,6 +181,7 @@ static void ui_power_on(void)
     proj_name[0] = 0;
     proj_cur = PROJ_NO_SLOT;
     memset(&favorites, 0, sizeof favorites);
+    favorites_ml_bind();
     ml_off();                                     /* (MIDI LEARN off, nothing learned) */
     memset(&undo, 0, sizeof undo);
     fop_op = fop_stg = 0;                         /* (FM6's operator pages: OP 1, stage 1, as at power-on) */
@@ -1426,6 +1427,7 @@ static int test_categories(void)
     char b[16], s1[16];
     ui_power_on();
     memset(&favorites, 0, sizeof favorites);
+    favorites_ml_bind();
     memset(up_bank, 0, sizeof up_bank);
     for (e = 0; e < NENGINES; e++) {
         const char *c = PRESET_CAT[e];
@@ -1457,7 +1459,7 @@ static int test_categories(void)
     bad += check("  the PRESETS knob steps through basses only (every engine), and round", ok && preset_pos(&total) == total - 1u);
     turn(EN_K4, 20);
     bad += check("  .. right to OTHER and no further (no wrap)", list_mode() == LIST_N - 1u && str_eq(list_name(list_mode()), "OTHER"));
-#if !FELUCCA_FM4                                           /* (DIGITAL's presets: OTHER's) */
+#if !FELUCCA_FM4 && !FELUCCA_M1                            /* (DIGITAL/M1 add OTHER factory sounds) */
     {
         track_t before = *TSEL;
         ui.msg_t = 0;
@@ -1574,6 +1576,7 @@ static int test_categories(void)
     name_close();
     memset(up_bank, 0, sizeof up_bank);
     memset(&favorites, 0, sizeof favorites);
+    favorites_ml_bind();
     return bad;
 }
 
@@ -2710,7 +2713,7 @@ static int test_page_cycles(void)
               PAGES[i].graph == GR_GRID64;
         ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_RECSET ||
               PAGES[i].graph == GR_KEYS;   /* (1.2: GLO's only page; MPE fork: the curves, REC, KEYS) */
-        ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK");   /* HOME's: MIXER CLOCK */
+        ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK") || PAGES[i].graph == GR_HOMEFLT;   /* HOME's: MIXER CLOCK FILTER */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
         ui_power_on(); ui.home = 0; ui.page = (uint8_t)i; page_entered();
         ok &= FAM_BTN[cur_fam()] == (f == FAM_TRK ? B_HOME : f == FAM_GLO ? B_GLO : f == FAM_SEQ ? B_SEQ :
@@ -2718,7 +2721,7 @@ static int test_page_cycles(void)
     }
     for (i = 0; i < NPAGES; i++)
         ok &= !str_eq(PAGES[i].title, "PATTERN") && !str_eq(PAGES[i].title, "CHANCE") && !str_eq(PAGES[i].title, "AUTO LIST");
-    bad += check("1.2: SEQ has STEP and AUTOMATION only; SONG is GLO's only page, PHRASES SAVE's, MIXER and CLOCK HOME's "
+    bad += check("1.2: SEQ has STEP and AUTOMATION only; SONG is GLO's only page, PHRASES SAVE's, MIXER CLOCK FILTER HOME's "
                  "(their LED HOME)", ok);
     {   /* 1.2: GLOBAL and SYSTEM are gone; their knobs: BPM SWG CLK on HOME > CLOCK, TUNE and ROUT on no page (the MENU's),
          * MIDI SYNC CPU on none (INFO shows the USB state and the CPU) */
@@ -2889,14 +2892,20 @@ static int test_product_ux(void)
         song.g[G_CLOCK] = clk;
     }
     press(B_HOME);
+    ok &= !ui.home && cur_page()->graph == GR_HOMEFLT && str_eq(cur_page()->title, "FILTER");
+    press(B_HOME);
     ok &= ui.home && !ui.menu;
     press(B_HOME);
     ok &= cur_page()->graph == GR_TRK;
+    press(B_HOME);
+    ok &= !ui.home && cur_page()->graph == GR_NONE && str_eq(cur_page()->title, "CLOCK");
+    press(B_HOME);
+    ok &= !ui.home && cur_page()->graph == GR_HOMEFLT && str_eq(cur_page()->title, "FILTER");
+    press(B_HOME);
+    ok &= ui.home;
     go_title("ENV"); press(B_HOME);
     ok &= ui.home;
-    go_title("CLOCK"); press(B_HOME);
-    ok &= ui.home;
-    bad += check("1.2: HOME cycles HOME > MIXER > CLOCK > HOME (CLOCK: BPM SWG CLK, HOME's LED); from any other page HOME", ok);
+    bad += check("1.2: HOME cycles HOME > MIXER > CLOCK > FILTER > HOME (CLOCK: BPM SWG CLK, HOME's LED); from a non-FAM_TRK page HOME", ok);
     hold(B_HOME);
     bad += check("1.2: HOME held still opens the menu", ui.menu == 1);
     ui_power_on();
@@ -4902,15 +4911,22 @@ static int test_bughunt_ui2(void)
         }
         bad += check("piano roll: the C-1 label stays inside the panel (every palette)", !out);
     }
-    {   /* 7. EDIT: INIT is drawn in the cell after the engines, and that cell's white key is the one that inits */
-        uint32_t p, ok = LY_INIT == NENG_SHOWN && LY_INIT < 16u;      /* (layer_edit: INIT in cell NENG_SHOWN) */
+    {   /* 7. EDIT: INIT is drawn in the cell after the engines, and that cell's white key is the one that inits;
+         * CLEAN moved to black key 11 so the map fits even with every optional engine built in */
+        uint32_t p, ok = LY_INIT == NENG_SHOWN && LY_INIT < 16u && LY_CLEAN == 10u;
         for (p = NENG_SHOWN; p < 16u; p++) {
             ui_power_on(); go_home(); frame();
             btn_down(B_EDIT); key_down(white(p)); frame(); frames(50);
             ok &= (ui.confirm == CF_INIT_SOUND) == (p == LY_INIT);
             key_up(white(p)); btn_up(B_EDIT); frame();
         }
-        bad += check("EDIT: INIT's map cell (after the engines) and its key agree", ok);
+        for (p = 0; p < 11u; p++) {
+            ui_power_on(); go_home(); frame();
+            btn_down(B_EDIT); key_down(black(p)); frame();
+            ok &= (ui.confirm == CF_CLEAN_SOUND) == (p == LY_CLEAN);
+            key_up(black(p)); btn_up(B_EDIT); frame();
+        }
+        bad += check("EDIT: INIT's white cell and CLEAN's black key 11 agree with their keys (M1 build either way)", ok);
     }
     return bad;
 }
@@ -5033,19 +5049,21 @@ static int test_fm6_charts(void)
 static int test_fm4_retired(void)
 {
     int bad = 0, ok = 1;
-    uint32_t i, k, e, total, seen = 0, all = ((1u << NENGINES) - 1u) & ~(1u << ENGI_DIGITAL);
+    uint32_t i, k, e, total, seen = 0, all = 0;
     int16_t p[P_COUNT];
     uint8_t v[FP_SIZE + 1u];
     ui_power_on();
     bad += check("power-on: track 2 is FM6 PAD (TRK_DEF, was DIGITAL PAD)", trk[1].eng_req == ENGI_FM6 &&
                  str_eq(ENGINES[ENGI_FM6]->presets[trk[1].preset].name, "PAD"));
+    for (i = 0; i < NENG_SHOWN; i++)      /* DIGITAL, SLICE and M1 are absent when their build omits them */
+        all |= 1u << eng_vis(i);
     preset_all_pos(&total);
     for (i = 0; i < total; i++) {
         e = preset_all_at(i, &k);
         if (e < NENGINES)
             seen |= 1u << e;
     }
-    bad += check("PRESETS: the list holds every engine's presets but DIGITAL's", seen == all && NENG_SHOWN == NENGINES - 1u);
+    bad += check("PRESETS: the list holds every shown engine's presets (DIGITAL / SLICE / M1 absent when unbuilt)", seen == all);
     go_page(GR_BROWSE);
     set_engine_of(TSEL, 0);
     for (i = 0, seen = 0; i < NENG_SHOWN; i++) {
@@ -5056,8 +5074,18 @@ static int test_fm4_retired(void)
                  seen == all && TSEL->eng_req == 0u && eng_step(0, 1) == ENGI_FM6 && eng_step(ENGI_FM6, 1) == 2u &&
                  eng_step(ENGI_FM6, -1) == 0u && eng_step(0, -1) == ENGI_DRUM);
     {   /* the display order (engines.c ENGINE_ORDER): every engine one can pick once; the PRESETS list follows it */
-        static const char *const ORDER[] = {"ANALOG", "FM6", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN",
-                                            "PHYS", "NOISE", "SLICE", "DRUM"};
+        static const char *const ORDER[] = {"ANALOG", "FM6",
+#if FELUCCA_FM4
+                                            "DIGITAL",
+#endif
+                                            "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS", "NOISE",
+#if FELUCCA_SLICE
+                                            "SLICE",
+#endif
+#if FELUCCA_M1
+                                            "M1",
+#endif
+                                            "DRUM"};
         uint32_t last = 0xFFu, r = 0, n = 0;
         ok = NENG_SHOWN == NELEM(ORDER);
         for (i = 0; ok && i < NENG_SHOWN; i++)
@@ -5072,7 +5100,7 @@ static int test_fm4_retired(void)
             last = e;
             r++;
         }
-        bad += check("engines shown ANALOG FM6 PHASE ... NOISE SLICE DRUM (ENGINE_ORDER); PRESETS lists them so",
+        bad += check("engines shown in ENGINE_ORDER (DIGITAL / SLICE / M1 only when built); PRESETS lists them so",
                      ok && r == NENG_SHOWN);
     }
     /* a user preset stored with engine 1: kept as it is, it loads as FM6 with the converted patch */
@@ -5139,6 +5167,7 @@ static int test_fm4_retired(void)
         bad += check("favourites: DIGITAL PAD / FUNK KEY -> FM6 PAD / PLUCK, engine 1's cleared",
                      favorite_has(ENGI_FM6, 4) && favorite_has(ENGI_FM6, 7) && !favorites.factory[ENGI_DIGITAL][0]);
         memset(&favorites, 0, sizeof favorites);
+        favorites_ml_bind();
     }
     return bad;
 }
@@ -9883,10 +9912,11 @@ static int test_home_tracks(void)
     bad += check("1.3 HOME > TRACKS: K1..K4 edit the selected track (HOME's four), ALGORITHM moves the selected row", ok);
     press(B_HOME); ok = !ui.home && cur_page()->graph == GR_TRK;
     press(B_HOME); ok &= !ui.home && str_eq(cur_page()->title, "CLOCK");
+    press(B_HOME); ok &= !ui.home && str_eq(cur_page()->title, "FILTER");
     press(B_HOME); ok &= ui.home;
     frame();
     ok &= tr_px(3 + 22, tr_y(3) + 1) == T_THEME;
-    bad += check("1.3 HOME > TRACKS: HOME tapped still goes HOME > MIXER > CLOCK > HOME (the rows back)", ok);
+    bad += check("1.3 HOME > TRACKS: HOME tapped still goes HOME > MIXER > CLOCK > FILTER > HOME (the rows back)", ok);
 
     ui_prefs |= PREF_LARGE;                             /* MENU > LARGE: the cards as on a list page, the rows */
     ui.force = 1; frame();
@@ -10014,8 +10044,11 @@ static int test_edit_quick_actions(void)
     ok = drum_track(TSEL) && !drum_mute[3];
     btn_down(B_EDIT); frames(500);
     a = leds_at(0); b2 = leds_at(250);
-    for (i = 0; i < 11u; i++)                         /* 1..8 lit, steady; 9..11 dark */
+    for (i = 0; i < 11u; i++) {                       /* 1..8 lit, steady; 9 / 11 dark; 10 CLEAN breathes */
+        if (i == LY_CLEAN)                            /* Phase 2.1: CLEAN moved off the overflowing white row */
+            continue;
         ok &= (((a & b2) >> black(i)) & 1u) == (i < NLANE) && !(((a ^ b2) >> black(i)) & 1u);
+    }
     key_down(black(0)); frame(); key_up(black(0)); frame();
     key_down(black(5)); frame(); key_up(black(5)); frame();
     ok &= drum_mute[3] == (1u | 32u) && msg_is("TOM MUTED") && !gates() && ui.layer == LAYER_EDIT;
@@ -10025,7 +10058,7 @@ static int test_edit_quick_actions(void)
     ok &= drum_mute[3] == 1u && msg_is("TOM ON");
     btn_up(B_EDIT); frame();
     ok &= drum_mute[3] == 1u && ui.home && !ui.layer;
-    bad += check("  DRUM: EDIT + black key 1 / 6: KICK / TOM muted (latched; LEDs dark), again: on (lit); 9..11 dark", ok);
+    bad += check("  DRUM: EDIT + black key 1 / 6: KICK / TOM muted (latched; LEDs dark), again: on (lit); 9 / 11 dark", ok);
     ok = undo.trk != 4u && motion_count(TSEL) == 0u && !lys.loaded;
     bad += check("  the mutes take no undo copy, record nothing (no sound load)", ok);
 
@@ -10034,14 +10067,19 @@ static int test_edit_quick_actions(void)
     key_down(white(0)); frame(); key_up(white(0)); frame();
     ok = TSEL->eng_req == eng_vis(0) && !drum_mute[3] && eqa_count(TSEL) == 0u;
     a = leds_at(0); b2 = leds_at(250);
-    for (i = 0; i < 11u; i++)                         /* (ANALOG: no actions, the black keys dark and inert) */
+    for (i = 0; i < 11u; i++) {                       /* (ANALOG: no DRUM actions; CLEAN still breaths on EDIT) */
+        if (i == LY_CLEAN)
+            continue;
         ok &= !(((a | b2) >> black(i)) & 1u);
+    }
     {
         track_t before = *TSEL;
         uint8_t m[NPART];
         memcpy(m, drum_mute, sizeof m);
         ui.msg_t = 0;
         for (i = 0; i < 11u; i++) {
+            if (i == LY_CLEAN)                        /* CLEAN opens a dialog here; not an inert DRUM action key */
+                continue;
             key_down(black(i)); frame(); key_up(black(i)); frame();
         }
         ok &= !memcmp(m, drum_mute, sizeof m) && !ui.msg_t && !gates() && before.eng_req == TSEL->eng_req &&

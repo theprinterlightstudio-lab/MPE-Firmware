@@ -1065,10 +1065,12 @@ static void engine_columns(void)
 {
     uint32_t total, cur = eng_list_pos(&total), e = TSEL->eng_req % NENGINES;
     char val[8], u[8];
+    int unavail = !eng_avail(e);
     fmt_int(val, (int32_t)cur + 1);
     str_cpy(u, "/", 8);
     fmt_int(u + 1, (int32_t)total);
-    draw_column(0, "ENG", ENGINES[e]->name, "", VAL(0u), (int32_t)eng_rank(e) * 1000 / (NENG_SHOWN > 1 ? NENG_SHOWN - 1 : 1),
+    draw_column(0, "ENG", unavail ? "UNAVAIL" : ENGINES[e]->name, "", VAL(0u),
+                (int32_t)eng_rank(e) * 1000 / (NENG_SHOWN > 1 ? NENG_SHOWN - 1 : 1),
                 engine_icon(ENGINES[e]->name));
     draw_column(1, "No.", val, u, VAL(1u), total > 1u ? (int32_t)(cur * 1000u / (total - 1u)) : 0, ICON_NONE);
     draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VAL(2u), -1, ICON_X_STAR);
@@ -1241,7 +1243,10 @@ static void draw_columns(void)
         str_cpy(u, "/", 8);
         fmt_int(u + 1, (int32_t)total);
         draw_column(0, "No.", val, u, VAL(0u), -1, ICON_NONE);
-        draw_column(1, "ENG", ENGINES[TSEL->eng_req]->name, "", VAL(1u), -1, engine_icon(ENGINES[TSEL->eng_req]->name));
+        {
+            uint32_t e = TSEL->eng_req % NENGINES;
+            draw_column(1, "ENG", eng_avail(e) ? ENGINES[e]->name : "UNAVAIL", "", VAL(1u), -1, engine_icon(ENGINES[e]->name));
+        }
         draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VAL(2u), -1, ICON_X_STAR);
         draw_column(3, "LIST", list_name(list_mode()), "", VAL(3u), -1, ICON_X_FOLDER);
         return;
@@ -1482,6 +1487,23 @@ static void draw_columns(void)
             }
             draw_column(3, "FLAG", FLAG_N[(st->flags & SF_ACCENT ? 1u : 0u) | (st->flags & SF_SLIDE ? 2u : 0u)], "",
                         VAL(3u), -1, ICON_AUTO);
+        }
+        return;
+    }
+    if (cur_page()->graph == GR_HOMEFLT) {             /* HOME FILTER: engine-aware CC74/CC71/P_ED_FLT/DRV */
+        static const char *const HF_LBL[4] = {"CUT", "RES", "FLT ENV", "DRV"};
+        for (c = 0; c < 4u; c++) {
+            int16_t *vp;
+            const param_desc_t *d = page_desc(cur_page(), c, &vp);
+            if (!d) {
+                draw_column(c, HF_LBL[c], "UNAVAIL", "", T_DIM, -1, ICON_NONE);
+                continue;
+            }
+            param_format(d, *vp, val, &unit);
+            card_mot_of(vp);
+            card_span_of(d);
+            draw_column(c, c == 2u ? HF_LBL[c] : d->label, val, unit, VAL(c),
+                        d->fmt == F_ENUM && d->max < 2 ? -1 : RATIO(d, enum_rank(d, *vp)), param_icon(d, *vp));
         }
         return;
     }

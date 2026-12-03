@@ -436,7 +436,8 @@ enum { FAM_HOME, FAM_ENV, FAM_LFO, FAM_FX, FAM_SCL, FAM_EDIT, FAM_GLO, FAM_SAVE,
 enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACKS page (ui_input.c tracks_edit) */
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
-       GR_FMOP, GR_FMOP2, GR_FMENV, GR_INS, GR_GEST, GR_SEQTRK, GR_RECSET, GR_GRID64, GR_GROUTE, GR_KEYS, GR_BT };   /* (GR_SEQTRK: MPE fork, SEQ > TRACKS) */   /* (MPE fork: GR_GEST, the gesture curves, ui_gest.c) */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
+       GR_FMOP, GR_FMOP2, GR_FMENV, GR_INS, GR_GEST, GR_SEQTRK, GR_RECSET, GR_GRID64, GR_GROUTE, GR_KEYS, GR_BT,
+       GR_HOMEFLT };   /* (GR_SEQTRK: MPE fork, SEQ > TRACKS) */   /* (MPE fork: GR_GEST, the gesture curves, ui_gest.c) */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
 
 typedef struct {
     const char *title;
@@ -515,16 +516,66 @@ static const page_t PAGES[] = {
                                                              * the selected one's LEVEL PAN REV MUTE, as the MIXER's (SC_TRK,
                                                              * ALGORITHM picks the track); a tap on: STEP .. */
     /* HOME's pages (1.2): HOME tapped on HOME the MIXER (up to 1.1.5 GLO's; LEVEL PAN REV MUTE), again CLOCK (up to 1.1.5
-     * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again HOME (ui.c home_tap) */
+     * GLO > GLOBAL; its TUNE is MENU > AUDIO's now), again FILTER (engine-aware CC74/CC71/P_ED_FLT/DRV), again HOME
+     * (ui.c home_tap) */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
     {"CLOCK", FAM_TRK, SC_GLOBAL, GR_NONE, {G_BPM, G_SWING, G_CLOCK, 0xFF}},
+    {"FILTER", FAM_TRK, SC_TRACK, GR_HOMEFLT, {0xFF, 0xFF, 0xFF, 0xFF}},
 };
 #define NPAGES (sizeof(PAGES) / sizeof(PAGES[0]))
 static uint8_t mod_ui_slot;      /* the MOD page: the matrix slot (0..3) KNOB 2..4 edit */
 
+/* per engine (ENGINES[] order): CC74's E index + 1 in the high nibble, CC71's in the low one, 0 = none
+ * (shared: midi_control.c CC dispatch, HOME FILTER page). */
+static const uint8_t MIDI_CC_ENG[NENGINES] = {
+    0x56, 0x00, 0x30, 0x80, 0x50, 0x07, 0x67, 0x00,   /* ANALOG CUT RES, -, PHASE DCW, LOFI TONE, SAMPLE CUT, VOICE Q,
+                                                       * TRIO CUT RES, WHEEL - */
+    0x80, 0x30, 0x30, 0x34, 0x30,                     /* GRAIN TONE, PHYS BRIT, DRUM TONE, NOISE FREQ RES, FM6 MLVL */
+#if FELUCCA_SLICE
+    0x80,                                             /* SLICE TONE */
+#endif
+};
+
+/* HOME FILTER (GR_HOMEFLT, FAM_TRK): engine-aware 4-slot resolver.
+ * slot 0: CC74 ref (MIDI_CC_ENG high nibble), slot 1: CC71 ref (low nibble),
+ * slot 2: P_ED_FLT (common filter env amount), slot 3: verified DRV/SAT.
+ * Returns param id, or 0xFFFFu if unavailable. */
+static uint32_t home_filter_pid(uint32_t slot, const track_t *t)
+{
+    uint32_t e = eng_idx(t->eng_req);
+    if (!eng_avail(e))
+        return 0xFFFFu;
+    if (slot < 2u) {
+        uint32_t n = (MIDI_CC_ENG[e] >> (slot == 0u ? 4 : 0)) & 15u;
+        return n ? P_E0 + n - 1u : 0xFFFFu;
+    }
+    if (slot == 2u)
+        return P_ED_FLT;
+    if (slot == 3u) {
+        switch (e) {
+        case 0u:          return P_E6;   /* ANALOG DRV */
+        case ENGI_SAMPLE: return P_E6;   /* SAMPLE DRV */
+        case 7u:          return P_E6;   /* WHEEL DRV */
+        case ENGI_DRUM:   return P_E7;   /* DRUM DRV */
+        default:          return 0xFFFFu;
+        }
+    }
+    return 0xFFFFu;
+}
+
 static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **valp)
 {
-    uint32_t id = pg->id[slot];
+    uint32_t id;
+    if (pg->graph == GR_HOMEFLT) {
+        id = home_filter_pid(slot, TSEL);
+        if (id == 0xFFFFu) {
+            *valp = 0;
+            return 0;
+        }
+        *valp = &TSEL->p[id];
+        return track_desc(TSEL, id);
+    }
+    id = pg->id[slot];
     if (id == 0xFFu) {
         *valp = 0;
         return 0;

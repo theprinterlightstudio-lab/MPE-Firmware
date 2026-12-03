@@ -39,6 +39,79 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #endif
 #if FELUCCA_SLICE
 #include "eng_slice.c"
+#else
+/* SLICE slot stub: FELUCCA_SLICE=0 builds keep storage ID 13 reserved (D2). */
+static void slice_gone_note_on(struct track *t, voice_t *v) { (void)t; (void)v; }
+static void slice_gone_render(struct track *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{ (void)t; (void)v; (void)out; (void)n; (void)m; }
+static const engine_t ENG_SLICE_GONE = {
+    .name = "SLICE",
+    .page_title = {"UNAVAIL", "UNAVAIL"},
+    .edit = { /* wide ranges: preserve serialized E params (D3) */
+        {"E0", F_INT, -64, 127, 0, 0, 0}, {"E1", F_INT, -64, 127, 0, 0, 0},
+        {"E2", F_INT, -64, 127, 0, 0, 0}, {"E3", F_INT, -64, 127, 0, 0, 0},
+        {"E4", F_INT, -64, 127, 0, 0, 0}, {"E5", F_INT, -64, 127, 0, 0, 0},
+        {"E6", F_INT, -64, 127, 0, 0, 0}, {"E7", F_INT, -64, 127, 0, 0, 0},
+    },
+    .presets = 0, .npresets = 0, .knob = {P_E0, P_E1, P_E2, P_E3},
+    .note_on = slice_gone_note_on, .render = slice_gone_render,
+};
+#endif
+
+/* M1 oscillator scaffold (Phase 2): stable ID 14. FELUCCA_M1=0 keeps ID reserved/unavailable (D2/D3). */
+#if FELUCCA_M1
+static void m1_note_on(struct track *t, voice_t *v) { (void)t; (void)v; }
+static void m1_render(struct track *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{ (void)t; (void)v; (void)out; (void)n; (void)m; }
+static const param_desc_t M1_EDIT[8] = {
+    {"SHAPE", F_PCT, 0, 127, 0, 0, 0},
+    {"MORPH", F_PCT, 0, 127, 32, 0, 0},
+    {"DETUNE", F_BIPCT, -64, 63, 0, 0, 0},
+    {"SUB", F_PCT, 0, 127, 0, 0, 0},
+    {"WIDTH", F_PCT, 0, 127, 64, 0, 0},
+    {"FOLD", F_PCT, 0, 127, 0, 0, 0},
+    {"NOISE", F_PCT, 0, 127, 0, 0, 0},
+    {"COLOR", F_PCT, 0, 127, 64, 0, 0},
+};
+static const preset_t M1_PRESETS[] = {
+    {"INIT", {0, 32, 0, 0, 64, 0, 0, 64}, {0, 40, 100, 30}, 0, 0, FX(0, 0, 0, 0)},
+};
+static const engine_t ENG_M1 = {
+    .name = "M1",
+    .page_title = {"OSC", "SHAPE"},
+    .edit = {
+        {"SHAPE", F_PCT, 0, 127, 0, 0, 0},
+        {"MORPH", F_PCT, 0, 127, 32, 0, 0},
+        {"DETUNE", F_BIPCT, -64, 63, 0, 0, 0},
+        {"SUB", F_PCT, 0, 127, 0, 0, 0},
+        {"WIDTH", F_PCT, 0, 127, 64, 0, 0},
+        {"FOLD", F_PCT, 0, 127, 0, 0, 0},
+        {"NOISE", F_PCT, 0, 127, 0, 0, 0},
+        {"COLOR", F_PCT, 0, 127, 64, 0, 0},
+    },
+    .presets = M1_PRESETS, .npresets = (uint8_t)NELEM(M1_PRESETS),
+    .knob = {P_E0, P_E1, P_E3, P_E7},
+    .poly = 0, .sampled = 0, .keep = 0, .oneshot = 0,
+    .note_on = m1_note_on, .render = m1_render,
+    .amp = 0, .desc = 0, .block = 0, .keys = 0,
+    .ownenv = 0, .done = 0, .mem = 0,
+};
+#else
+static void m1_gone_note_on(struct track *t, voice_t *v) { (void)t; (void)v; }
+static void m1_gone_render(struct track *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
+{ (void)t; (void)v; (void)out; (void)n; (void)m; }
+static const engine_t ENG_M1 = {
+    .name = "M1",
+    .page_title = {"UNAVAIL", "UNAVAIL"},
+    .edit = { /* wide ranges: preserve serialized E params (D3) */
+        {"E0", F_INT, -64, 127, 0, 0, 0}, {"E1", F_INT, -64, 127, 0, 0, 0},
+        {"E2", F_INT, -64, 127, 0, 0, 0}, {"E3", F_INT, -64, 127, 0, 0, 0},
+        {"E4", F_INT, -64, 127, 0, 0, 0}, {"E5", F_INT, -64, 127, 0, 0, 0},
+        {"E6", F_INT, -64, 127, 0, 0, 0}, {"E7", F_INT, -64, 127, 0, 0, 0},
+    },
+    .presets = 0, .npresets = 0, .knob = {P_E0, P_E1, P_E2, P_E3},
+    .note_on = m1_gone_note_on, .render = m1_gone_render,
+};
 #endif
 
 /* the editor protocol, user presets and projects store these indices: append, never reorder */
@@ -61,8 +134,11 @@ static const engine_t *const ENGINES[NENGINES] = {
     &ENG_NOISE,                  /* 11 */
     &ENG_FM6,                    /* 12 (ENGI_FM6) */
 #if FELUCCA_SLICE
-    &ENG_SLICE,                  /* 13 (FELUCCA_SLICE=0 builds without it) */
+    &ENG_SLICE,                  /* 13 (ENGI_SLICE) */
+#else
+    &ENG_SLICE_GONE,             /* 13: reserved when FELUCCA_SLICE=0 (D2 stable ID) */
 #endif
+    &ENG_M1,                     /* 14 (ENGI_M1, Phase 1 LOCKED) */
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -122,12 +198,23 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #if FELUCCA_SLICE
     13,                          /* SLICE */
 #endif
+#if FELUCCA_M1
+    14,                          /* M1 */
+#endif
     10,                          /* DRUM */
 };
 
-/* the engines one can pick (engine 1 only with FELUCCA_FM4), in ENGINE_ORDER: eng_ok(e), the n-th of them
- * eng_vis(n), e's place among them eng_rank(e), the next / previous one eng_step(e, dir) (wraps) */
-static int eng_ok(uint32_t e) { return e < NENGINES && (FELUCCA_FM4 || e != ENGI_DIGITAL); }
+/* selectable engines in ENGINE_ORDER: known-but-unavailable stubs are excluded (D2/D3). */
+static int eng_known(uint32_t e) { return e < NENGINES; }
+static int eng_avail(uint32_t e)
+{
+    if (e >= NENGINES) return 0;
+    if (e == ENGI_DIGITAL && !FELUCCA_FM4) return 0;
+    if (e == ENGI_SLICE && !FELUCCA_SLICE) return 0;
+    if (e == ENGI_M1 && !FELUCCA_M1) return 0;
+    return 1;
+}
+static int eng_ok(uint32_t e) { return eng_avail(e); }
 static uint32_t eng_vis(uint32_t n) { return ENGINE_ORDER[n % NENG_SHOWN]; }
 static uint32_t eng_rank(uint32_t e)
 {

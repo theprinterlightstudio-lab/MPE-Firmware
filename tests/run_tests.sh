@@ -265,6 +265,12 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "TRACKS: 4-track pattern, live recording (lengths, swing), voice budget, engine switch, cost" env TRACKS=build/tracks_demo "$OUT/hostsim" 0 0 1 "$OUT/tracks.wav"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/project_test" tests/project_test.c -lm
     run "project formats (FUN1..FUN5 -> FUN6, the grid and song chain; DIGITAL tracks -> FM6, SAMPLE PERC -> DRUM)" "$OUT/project_test"
+    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/m1_scaffold_test" tests/m1_scaffold_test.c -lm
+    run "M1 scaffold (Phase 2): ID 14 stable, E0-E7 contract, project/upreset serialization, unavailable handling" "$OUT/m1_scaffold_test"
+    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/home_filter_test" tests/home_filter_test.c -lm
+    run "HOME FILTER (FAM_TRK): engine-aware CC74/CC71/P_ED_FLT/DRV resolver, UNAVAIL, dynamic labels, page cycle" "$OUT/home_filter_test"
+    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/persist_r6r7_test" tests/persist_r6r7_test.c -lm
+    run "M1 Phase 2.1: R6 -> R7 settings migration, MIDI LEARN export / reload / idempotence" "$OUT/persist_r6r7_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/motion_test" tests/motion_test.c -lm
     run "motion, whole-step chance, FUN7 migration, song restore, ARP repeat and the 1.2 ARP modes" "$OUT/motion_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/ratchet_test" tests/ratchet_test.c -lm
@@ -345,6 +351,18 @@ if [ -f build/gen/felucca_tables.h ]; then
         env MENU_JSON="$OUT/menu.json" "$OUT/editor_test"
     $CC -w -DFELUCCA_CPU2=0 -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test_c1" tests/editor_test.c -lm
     run "editor, a FELUCCA_CPU2=0 build: MENU settings without 2ND CORE (ids 0..31)" "$OUT/editor_test_c1"
+    # Phase 2.1: the EDIT map and the stable IDs must hold in every SLICE / M1 combination.
+    for sl in 0 1; do
+        for m1 in 0 1; do
+            cfg="s${sl}m${m1}"
+            $CC -w -DFELUCCA_SLICE=$sl -DFELUCCA_M1=$m1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_$cfg" tests/ui_test.c -lm
+            run "UI, FELUCCA_SLICE=$sl FELUCCA_M1=$m1" "$OUT/ui_test_$cfg"
+            $CC -w -DFELUCCA_SLICE=$sl -DFELUCCA_M1=$m1 -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test_$cfg" tests/editor_test.c -lm
+            run "editor, FELUCCA_SLICE=$sl FELUCCA_M1=$m1" env MENU_JSON="$OUT/menu_$cfg.json" "$OUT/editor_test_$cfg"
+            $CC -w -DFELUCCA_SLICE=$sl -DFELUCCA_M1=$m1 -Ibuild/gen -Ifirmware/src -o "$OUT/m1_config_test_$cfg" tests/m1_config_test.c -lm
+            run "M1 config, FELUCCA_SLICE=$sl FELUCCA_M1=$m1" "$OUT/m1_config_test_$cfg"
+        done
+    done
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/robust_test" tests/robust_test.c -lm
     run "robustness: crafted sample slots, engine numbers, retained old projects, preset patterns, malformed requests" \
         "$OUT/robust_test"

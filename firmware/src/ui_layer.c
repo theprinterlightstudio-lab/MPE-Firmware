@@ -15,8 +15,9 @@
  *   SCL  SET   any key: its note name is ROOT; KNOB 1..4 ROOT SCL CHRD VOIC (LY_SCL: the SCL page's first two,
  *              the CHORD page's two; QNT TRN stay on SCL); the LEDs show the root lit and the scale's notes breathing
  *   EDIT SET   the white keys from F3: the engines in PRESETS order (one key each, the NENG_SHOWN one can pick:
- *              engines.c eng_vis), the next white key INIT (LY_INIT: E5), the next CLEAN INIT (LY_CLEAN: F5, 1.5.5)
- *              (the dialog); KNOB 1 ENG, 2 No. (the engine's sounds), 3 FAV. Sound loads as on PRESETS: the steps
+ *              engines.c eng_vis), the last free white key INIT (LY_INIT: E5 with M1 off, F5 with M1 on, G5 with
+ *              DIGITAL too), the 11th black key (F#5, LY_CLEAN) CLEAN INIT (1.5.5); the dialog; KNOB 1 ENG, 2 No. (the
+ *              engine's sounds), 3 FAV. Sound loads as on PRESETS: the steps
  *              stay, SAVE held undoes, the editor gets RELOAD; they apply while playing too. 1.4.1: the black keys
  *              the selected track's engine's quick actions (EQA below: DRUM 1..8 its lanes' MUTE; other engines
  *              none yet, the keys dark)
@@ -74,9 +75,11 @@ static const page_t *ly_page(uint32_t l) { return l == LAYER_SCL ? &LY_SCL : l =
 #define LY_OPEN 2u                     /* ui.ly_t0: the map opened (no tap any more) */
 #define LY_COMBO 4u                    /* .. by a combo */
 #define LY_DEAD 8u                     /* .. pressed where there is no layer: does nothing */
-#define LY_INIT ((uint32_t)NENG_SHOWN) /* EDIT: the white key of INIT, the one after the engines (13: E5), its map cell */
-#define LY_CLEAN (LY_INIT + 1u)         /* .. and CLEAN INIT's, the next (1.5.5, #190: F5) */
-typedef char ly_init_fits[LY_CLEAN < 16u ? 1 : -1];   /* (a white key: F3 .. G5) */
+#define LY_INIT ((uint32_t)NENG_SHOWN) /* EDIT: INIT's white key, the one after the engines (place 0 = F3 .. 15 = G5) */
+#define LY_CLEAN 10u                    /* EDIT: CLEAN INIT's black key (place 10 = F#5, 11th black; DRUM uses 0 .. 7) */
+typedef char ly_white_fits[NENG_SHOWN + 1u <= 16u ? 1 : -1];  /* engines + INIT stay on the 16 white keys */
+typedef char ly_black_fits[LY_CLEAN >= NLANE && LY_CLEAN < 11u ? 1 : -1];  /* CLEAN stays clear of the quick actions */
+typedef char ly_map_fits[LY_INIT == NENG_SHOWN ? 1 : -1];     /* the key and the overlay cell are the same place */
 #define layer_seen (favorites.factory[15][31])   /* bit l: layer l opened once (a byte no engine uses) */
 static const khint_t FX_LATCH_FOOT[3] = {{KC_KEYS, "ON / OFF"}, {KC_K14, "MACROS"}, {KC_OCTDN, "ALL OFF"}};
 static const khint_t FX_KEY_FOOT[3] = {{KC_PRESETS, "ASSIGN"}, {KC_EDIT, "DEFAULT"}, {KC_K14, "MACROS"}};   /* (a key held) */
@@ -651,18 +654,19 @@ static void layer_key(uint32_t l, uint32_t k)
     } else if (l == LAYER_SCL) {
         TSEL->p[P_ROOT] = (int16_t)((k + 5u) % 12u);    /* the key's note name (F3 = F) */
     } else if (l == LAYER_EDIT && !key_black(k)) {
-        if (p < NENG_SHOWN && p < LY_INIT)
+        if (p < NENG_SHOWN)
             edit_load(eng_vis(p), 0);
         else if (p == LY_INIT && chain_busy())
             ui_message("STOP TO EDIT");
         else if (p == LY_INIT)
             confirm_open(CF_INIT_SOUND, song.sel);      /* (the dialog closes the layer) */
-        else if (p == LY_CLEAN && chain_busy())
+    } else if (l == LAYER_EDIT && p == LY_CLEAN) {      /* 11th black key: CLEAN INIT, clear of the DRUM actions */
+        if (chain_busy())
             ui_message("STOP TO EDIT");
-        else if (p == LY_CLEAN)
+        else
             confirm_open(CF_CLEAN_SOUND, song.sel);
     } else if (l == LAYER_EDIT) {
-        eqa_key(k, p);                                  /* (black keys: the engine's quick actions) */
+        eqa_key(k, p);                                  /* (the other black keys: the engine's quick actions) */
     } else if (l == LAYER_REC) {
         if (!key_black(k) && p < 4u)
             rec_key(p);
@@ -852,8 +856,10 @@ static uint32_t layer_leds(uint32_t *br)
             on = e == 0u;
             can = (mask >> e) & 1u;
         } else if (l == LAYER_EDIT && !b) {             /* the engine lit, the others and INIT breathe */
-            on = p < NENG_SHOWN && p < LY_INIT && eng_vis(p) == TSEL->eng_req % NENGINES;
-            can = p < NENG_SHOWN && p < LY_INIT ? 1u : (p == LY_INIT || p == LY_CLEAN) && !chain_busy();
+            on = p < NENG_SHOWN && eng_vis(p) == TSEL->eng_req % NENGINES;
+            can = p < NENG_SHOWN || (p == LY_INIT && !chain_busy());
+        } else if (l == LAYER_EDIT && p == LY_CLEAN) {  /* CLEAN's black key breathes, dark while a song plays */
+            can = !chain_busy();
         } else if (l == LAYER_EDIT && (a = eqa_of(TSEL, p)) != 0) {   /* the quick actions: on lit (DRUM: sounding), */
             on = a->on(TSEL, a->arg) != 0u;             /* a HOLD one off breathes, none dark */
             can = a->kind == LK_HOLD;
@@ -1045,21 +1051,25 @@ static void eqa_row(uint32_t n)
             cv_rect(x + (int32_t)w - 7 + j, 102 + j, 4 - j, 1, ink);
     }
 }
-static void layer_edit(void)                            /* the engines from F3, INIT next (LY_INIT), CLEAN INIT after */
-{                                                        /* it (1.5.5), the sound under them (cells show the engine's
-                                                         * icon, not the key's note) */
-    uint32_t n = NENG_SHOWN < LY_INIT ? NENG_SHOWN : LY_INIT, cells = n + 2u, i, h = cells > 12u ? 20u : 28u;   /* 4 rows of 20: 8 px clear above the sound row */
+static void layer_edit(void)                            /* the engines from F3, INIT on the next white key, and */
+{                                                        /* CLEAN INIT on black key 11 (1.5.5); the sound below them */
+    uint32_t n = NENG_SHOWN, cells = n + 1u, i, h = 18u;   /* at most 16 cells: 4 rows of 18, ending at y 88 */
     uint32_t na = eqa_count(TSEL);
     for (i = 0; i < cells; i++) {
         int32_t x = LC_X(i % 4u), y = 4 + (int32_t)(h + 4u) * (int32_t)(i / 4u);
         const engine_t *en = ENGINES[eng_vis(i) % NENGINES];
         if (i < n)
-            lcell(x, y, (int32_t)h, 0, engine_icon(en->name), 0, h > 24u ? en->name : eng_abbr(en->name),
+            lcell(x, y, (int32_t)h, 0, engine_icon(en->name), 0, eng_abbr(en->name),
                   eng_vis(i) == TSEL->eng_req % NENGINES ? LS_SEL : LS_OFF, 0);
         else
-            lcell(x, y, (int32_t)h, 0, i == n ? ICON_X_WARN : ICON_COUNT, 0, i == n ? "INIT" : "CLEAN",   /* (CLEAN: no
-                                                                                    * icon, the word fills the cell) */
-                  chain_busy() ? LS_DIM : LS_OFF, 0);
+            lcell(x, y, (int32_t)h, 0, ICON_X_WARN, 0, "INIT", chain_busy() ? LS_DIM : LS_OFF, 0);
+    }
+    if (!(ST_LINE && na)) {                            /* CLEAN: compact chip; skip in LINE+drum to avoid lint overlap */
+        int32_t x = LC_X(3u), y = 89;
+        uint16_t ci, cf = lc_fill(chain_busy() ? LS_DIM : LS_OFF, &ci);
+        cv_rrect(x, y, LC_W, 10, 3, cf, T_SURF);
+        GFX_HOOK_ALIGN(x, y, x + LC_W, y + 10, AL_HV, "edit CLEAN chip label centred");
+        cv_text_in(x, y + CAP_IN(S, 10), LC_W, &AF_S, "CLEAN", ci, cf);
     }
     if (na)                                             /* the black keys' quick actions in the sound's place (KNOB 2 */
         eqa_row(na);                                    /* still shows its number) */

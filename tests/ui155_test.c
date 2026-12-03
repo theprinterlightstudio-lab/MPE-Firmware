@@ -175,13 +175,17 @@ static int select_page(void)
     turn(EN_SELECT, 1);
     ok &= title_is("CLOCK");
     turn(EN_SELECT, 1);
+    ok &= title_is("FILTER");
+    turn(EN_SELECT, 1);
     ok &= ui.home;
+    turn(EN_SELECT, -1);
+    ok &= title_is("FILTER");
     turn(EN_SELECT, -1);
     ok &= title_is("CLOCK");
     b0 = song.g[G_BPM];
     turn(EN_K1, 1);
     ok &= song.g[G_BPM] == b0 + 1;                      /* CLOCK's KNOB 1: the tempo */
-    bad += check("  PAGE: HOME -> MIXER -> CLOCK -> HOME (as HOME's taps), back too; CLOCK's KNOB 1 still the tempo", ok);
+    bad += check("  PAGE: HOME -> MIXER -> CLOCK -> FILTER -> HOME (as HOME's taps), back too; CLOCK's KNOB 1 still the tempo", ok);
 
     go_title("EDIT 1"); frame();
     for (i = 0; i < 12u && ok; i++) {                   /* EDIT's pages: only the ones the engine shows */
@@ -413,7 +417,9 @@ static int clean_init(void)
             printf("  CLEAN INIT on %s: not clean\n", ENGINES[e]->name);
             ok = 0;
         }
-        ok3 &= clean_sounds(t, e == ENGI_DRUM ? 36u : 60u);
+        /* M1 is a Phase 2 scaffold: selectable and clean-init-able, but intentionally silent until Phase 3 DSP. */
+        if (e != ENGI_M1)
+            ok3 &= clean_sounds(t, e == ENGI_DRUM ? 36u : 60u);
         hold(B_SAVE);                                   /* one undo: the dressed sound back */
         ok2 &= t->p[P_DIST] == 30 && t->p[P_ITYPE] == 2 && t->p[P_M1AMT] == 50 && t->p[P_ATK] == 80 && t->eng_req == e;
     }
@@ -439,9 +445,9 @@ static int clean_init(void)
 
     ui_power_on();
     go_home(); frame();
-    lay_combo(B_EDIT, white(LY_CLEAN));
-    ok = ui.confirm == CF_CLEAN_SOUND && LY_CLEAN == LY_INIT + 1u && LY_CLEAN < 16u;
-    key_up(white(LY_CLEAN)); btn_up(B_EDIT); frame();
+    lay_combo(B_EDIT, black(LY_CLEAN));
+    ok = ui.confirm == CF_CLEAN_SOUND && LY_CLEAN == 10u && LY_INIT < 16u;
+    key_up(black(LY_CLEAN)); btn_up(B_EDIT); frame();
     confirm_text(a, b);
     ok &= str_eq(a, "CLEAN INIT SOUND?") && str_eq(b, "NO FX, NO MOD");
     dress(TSEL);
@@ -449,7 +455,7 @@ static int clean_init(void)
     ok &= msg_is("CLEAN INIT") && clean_is(TSEL, TSEL->eng_req, 77, -30);
     go_page(GR_TOOLS);
     ok &= str_eq(help_page(), "[K1]CLEAR[K2]INIT, CLEAN[OCT+]DO") && help_fits(help_page());
-    bad += check("  EDIT + the key after INIT (F5): the dialog \"CLEAN INIT SOUND?\"; TOOLS' HELP hint", ok);
+    bad += check("  EDIT + black key 11 (F#5): the dialog \"CLEAN INIT SOUND?\"; TOOLS' HELP hint", ok);
     return bad;
 }
 

@@ -23,6 +23,9 @@
 #define FELUCCA_FM4 0            /* the DIGITAL engine (eng_digital.c, four-operator FM): kept in the tree, not built
                                   * by default; replaced by FM6, its sounds convert (fm4_convert.c) */
 #endif
+#ifndef FELUCCA_M1
+#define FELUCCA_M1 1             /* the M1 oscillator scaffold: stable ID 14; 0 keeps the ID reserved/unavailable */
+#endif
 #ifndef FELUCCA_CPU2
 #define FELUCCA_CPU2 1           /* the second core (src/felucca.c): 1 = built in, MENU > 2ND CORE ON lets it render
                                   * some parts; 0 = none of it */
@@ -31,9 +34,11 @@
                                             * second core (mod.c, voice.c SPREAD, eng_formant.c): one each with two cores,
                                             * one for all with one, as up to 1.6 */
 #define C1_PI(t) ((uint32_t)((t) - trk) % C1_NP)   /* a part's copy */
-#define NENGINES (13 + FELUCCA_SLICE)   /* SLICE (13) comes last: the other engines keep their numbers */
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+#define ENGI_SLICE 13u           /* SLICE: storage ID 13 always; compiled only when FELUCCA_SLICE=1 */
+#define ENGI_M1 14u              /* M1 oscillator: storage ID 14 permanently reserved (Phase 1 LOCKED D1/D2) */
+#define NENGINES 15u             /* stable storage IDs 0..14; 13/14 may be known-unavailable in some builds */
+#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - !FELUCCA_SLICE - !FELUCCA_M1)   /* selectable engines: PRESETS, EDIT layer, editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 

@@ -1207,7 +1207,14 @@ static int project_restore_runtime(const project_t *input)
     undo_depth--;
     sync_reload = 1;
     ui.force = 1;
-    ui_message("LOADED");
+    {
+        uint32_t u;
+        const char *un = 0;
+        for (u = 0; u < NTRK; u++)
+            if (!eng_avail(trk[u].eng_req)) { un = ENGINES[trk[u].eng_req % NENGINES]->name; break; }
+        if (un) { ui_say(un, " UNAVAILABLE"); ui.msg_t = 180; }
+        else ui_message("LOADED");
+    }
     memset(snd_said, 0, sizeof snd_said);               /* a missing sample is said again, after LOADED */
     return 0;
 }

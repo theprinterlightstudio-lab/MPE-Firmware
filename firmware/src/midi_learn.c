@@ -5,12 +5,11 @@
  * parameter of a track it edits) picks its parameter on the selected track, as it edits it; the next CC that comes
  * (midi_control.c midi_learned: any channel ROUT hears) is set to it, and stays until something else is learned on it.
  * Then turn the next knob. OCT- clears the picked parameter's CC, OCT+ (or GLO + D4 again) is done. The footer's first
- * row says what is picked and its CC (ml_line). The map: midi_control.c (ML_N entries in favorites.factory[14], kept
+ * row says what is picked and its CC (ml_line). The map: midi_control.c (ML_N entries in favorites.ml, kept
  * with the settings, saved as each one changes); one CC sets one parameter, a parameter has one CC: learning one again
  * replaces both. The editor reads and edits it (editor_learn.c). Its state: ui.ml (ui.c) */
-typedef char ml_row_free[NENGINES <= 14 ? 1 : -1];   /* (factory[14]: no engine's favourites; favorites.c) */
-static uint8_t *const ml_tab = favorites.factory[14];
-static volatile uint8_t *const ml_io = ui.ml.io;         /* (midi_control.c ml_arm, ml_heard) */
+#define ml_tab (favorites.ml)
+/* ml_io defined in midi_control.c; bound to ui.ml.io here */
 
 static uint32_t ml_code(uint32_t id) { return id >= P_E0 ? ML_E0 + id - P_E0 : id + 1u; }
 static uint32_t ml_get(uint32_t i) { return ml_tab[2u * i] | (uint32_t)ml_tab[2u * i + 1u] << 8; }
@@ -84,6 +83,7 @@ static int ml_clear_all(void)
 }
 static void ml_off(void)
 {
+    ml_io = ui.ml.io;
     ui.ml.on = ui.ml.pick = 0;
     ml_arm = 0;
     ml_heard = 0;
@@ -91,6 +91,7 @@ static void ml_off(void)
 }
 static void ml_toggle(void)
 {
+    ml_io = ui.ml.io;
     if (ui.ml.on) {
         ml_off();
         ui_message("LEARN DONE");
@@ -123,8 +124,11 @@ static void ml_name(char *b)
 /* each frame: a CC heard for the picked parameter is learned */
 static void ml_poll(void)
 {
-    uint32_t cc = ml_heard, r;
+    uint32_t cc, r;
     char a[12], b[12];
+    if (!ml_io)                              /* boot/init: ml_io is bound by ml_off/toggle; guard cold start */
+        ml_io = ui.ml.io;
+    cc = ml_heard;
     if (!cc)
         return;
     ml_heard = 0;

@@ -203,7 +203,7 @@ static void test_filter(void)
     {
         uint32_t i, k = 0;
         for (i = 0; i < NPAGES; i++)
-            if (str_eq(PAGES[i].title, "FILTER"))
+            if (str_eq(PAGES[i].title, "FILTER") && PAGES[i].fam == FAM_EDIT)   /* HOME FILTER (FAM_TRK) shares the title */
                 k = i + 1u;
         check("EDIT > FILTER: TYPE CUT RES KTR (ANALOG's), after EDIT 2",
               k && PAGES[k - 1u].fam == FAM_EDIT && PAGES[k - 1u].id[0] == P_FTYPE && PAGES[k - 1u].id[1] == P_E4 &&
