@@ -141,6 +141,7 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
         <button class="t pen" data-tool="pslide" title="Draw a note's SLIDE: higher = farther up the key, in the band around the note">↕ SLIDE PEN<kbd>S</kbd></button>
         <span class="g"></span>
         <label>BRUSH <select id="brush"></select></label>
+        <label>GLIDE <select id="gmode"><option value="0">CONNECT (keep both notes)</option><option value="1">MERGE (one finger)</option></select></label>
         <label>GLIDE TIME <select id="gtime"></select></label>
         <span class="g"></span>
         <button class="t" id="btnUndo" title="Undo (Ctrl+Z)">↶ UNDO</button>
@@ -265,7 +266,7 @@ function mockDevice() {
 
 /* ------------------------------------------------------------------ the take --- */
 const S = { bars: 8, n: 0, quant: 0, mode: 0, trk: 0, semis: 48, flags: 0, tick: 0, gen: -1, max: 192, notes: [], sel: -1,
-  view: 0, zoom: 3, t0: 0, ok: false, busy: false, tool: "sel", picks: new Set(), vlane: 0, brush: 0, gtime: 2, lastLen: 4 * TPS };
+  view: 0, zoom: 3, t0: 0, ok: false, busy: false, gmode: 0, tool: "sel", picks: new Set(), vlane: 0, brush: 0, gtime: 2, lastLen: 4 * TPS };
 function parseHead(a, i) {
   S.bars = a[i]; S.n = a[i + 1] | a[i + 2] << 7; S.quant = a[i + 3]; S.mode = a[i + 4]; S.trk = a[i + 5];
   S.semis = a[i + 6] || 48; S.flags = a[i + 7]; S.tick = a[i + 8] | a[i + 9] << 7; S.gen = a[i + 10];
@@ -412,6 +413,16 @@ function drawRoll() {
     drawNote(s, r, { x: X(r.start), y: Y(r.note) + rh * 0.08, w: Math.max(2, X(r.start + r.len) - X(r.start)), h: rh * 0.84, rh, sel: S.picks.has(i) });
   });
   if (S.sel >= 0) { const r = S.notes[S.sel]; drawNote(s, r, { x: X(r.start), y: Y(r.note) + rh * 0.08, w: Math.max(2, X(r.start + r.len) - X(r.start)), h: rh * 0.84, rh, sel: 1 }); }
+  S.notes.forEach((a) => {                             /* the glide connectors: a note whose bend lands on a note starting where it ends */
+    if (a.plain || Math.abs(a.bend[15]) < 16) return;
+    const d = a.bend[15] * S.semis / 8192, end = a.start + a.len;
+    if (end < t0 || end > t1) return;
+    const b = S.notes.find((r) => r !== a && Math.abs(r.start - end) <= 2 && Math.abs(r.note - (a.note + d)) < 0.5);
+    if (!b) return;
+    const x0 = X(a.start + a.len * 13 / 15), y0 = Y(a.note) + rh / 2 - a.bend[13] * S.semis / 8192 * rh, x1 = X(b.start), y1 = Y(b.note) + rh / 2;
+    el(s, "path", { d: `M${x0},${y0} C${(x0 + x1) / 2},${y0} ${(x0 + x1) / 2},${y1} ${x1},${y1}`, fill: "none", stroke: "#ffd23f", "stroke-width": 3, "stroke-linecap": "round" });
+    el(s, "circle", { cx: x1, cy: y1, r: 4, fill: "#ffd23f", stroke: "#000", "stroke-width": 1 });
+  });
   drawPen(s);
   if ((S.flags & 8) && S.tick >= t0 && S.tick <= t1) el(s, "line", { x1: X(S.tick), x2: X(S.tick), y1: top, y2: H, stroke: S.flags & 16 ? "#ff4a4f" : "#fff", "stroke-width": 2 });
   if (!S.notes.length) {
@@ -557,6 +568,20 @@ function glideMerge(a, b) {
   }
   return o;
 }
+/* GLIDE, CONNECT: note a ends where b starts and its pitch bend ramps over GLIDE TIME to b's pitch, landing on it; b stays as it
+ * is (its own finger and strike). a keeps its own gestures before the ramp. */
+function glideConnect(a, b) {
+  const gt = GTIMES[S.gtime][1], len = b.start - a.start, target = (b.note - a.note) * 8192 / S.semis;
+  const r0 = gt ? Math.max(a.start, b.start - gt) : a.start;
+  const o = { ...a, len, bend: [], press: [], slide: [] };
+  for (let k = 0; k < PTS; k++) {
+    const t = a.start + len * k / 15, fa = (t - a.start) / a.len, own = interp(a.bend, fa);
+    o.bend.push(clamp(Math.round(t <= r0 ? own : own + (target - own) * (t - r0) / Math.max(1, b.start - r0)), -8192, 8191));
+    o.press.push(Math.round(interp(a.press, fa)));
+    o.slide.push(Math.round(interp(a.slide, fa)));
+  }
+  return o;
+}
 /* the note after note i: the first to start later (the nearest pitch among those starting together) */
 function nextNote(i) {
   const a = S.notes[i]; let best = -1;
@@ -577,12 +602,14 @@ function glideInto(ai, bi, b) {                          /* b: a note index, or 
   if (Math.abs(b.note - a.note) > S.semis) { toast(`That is farther than BEND RNG (±${S.semis} semitones).`, true); return false; }
   if (bi >= 0 && b.plain) { toast("A KEY note cannot be part of a glide.", true); return false; }
   snapshot();
-  S.notes[ai] = glideMerge(a, b);
+  const connect = bi >= 0 && S.gmode === 0;
+  S.notes[ai] = connect ? glideConnect(a, b) : glideMerge(a, b);
   sendPut(ai);
   let sel = ai;
-  if (bi >= 0) { const last = deleteAt(bi); if (ai === last) sel = bi; }
+  if (bi >= 0 && !connect) { const last = deleteAt(bi); if (ai === last) sel = bi; }
   S.sel = sel; S.picks.clear();
-  toast(bi >= 0 ? `Glide: ${noteName(a.note)} → ${noteName(b.note)} is one finger now (Ctrl+Z undoes).` : "Glide drawn.");
+  toast(connect ? `Glide connector: ${noteName(a.note)} slides into ${noteName(b.note)} (Ctrl+Z undoes).` :
+    bi >= 0 ? `Glide: ${noteName(a.note)} → ${noteName(b.note)} is one finger now (Ctrl+Z undoes).` : "Glide drawn.");
   drawAll();
   return true;
 }
@@ -640,6 +667,7 @@ function buildTools() {
   $("brush").value = S.brush; $("gtime").value = S.gtime;
   $("brush").onchange = () => { S.brush = +$("brush").value; if (S.tool !== "draw") setTool("draw"); };
   $("gtime").onchange = () => { S.gtime = +$("gtime").value; };
+  $("gmode").onchange = () => { S.gmode = +$("gmode").value; };
   $("tools").querySelectorAll("[data-tool]").forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
   $("btnUndo").onclick = undo;
   $("btnNext").onclick = () => { if (S.sel < 0) { toast("Pick a note first.", true); return; } glideInto(S.sel, nextNote(S.sel)); };
@@ -654,7 +682,7 @@ const PENS = { pbend: 0, ppress: 1, pslide: 2 };
 const HINTS = { pbend: "Drag over a note: draw its pitch line (rows = semitones, ±BEND RNG)",
   ppress: "Drag over a note: draw its PRESS (yellow band: top = full press)", pslide: "Drag over a note: draw its SLIDE (blue band: top = far up the key)", sel: "Drag notes, their right edge to resize · Shift-click or box-drag picks many",
   draw: "Click an empty spot to paint a note · drag right for its length", erase: "Click or sweep over notes to delete them",
-  glide: "Click a note: it glides into the next one · or drag to any later note / empty spot" };
+  glide: "Click a note: a glide connector into the next note · or drag to any later note / empty spot" };
 function setTool(t) { S.tool = t; drawTools(); }
 function drawTools() {
   if (!$("tools")) return;

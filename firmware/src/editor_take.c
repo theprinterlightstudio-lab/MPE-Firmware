@@ -2,7 +2,7 @@
 /* ARBI MPE 1: the piano roll's take over the editor (web/seq.html; EDITOR_PROTOCOL.md "ARBI: TAKE (83)"). Included
  * by editor.c. The take in RAM (roll.c) read, edited note by note, saved (roll_store.c) and reverted.
  *   head (in every reply after op, rc): LENGTH in bars (1..32), n (2 x 7 bits), QUANT, MODE, the part, BEND range
- *     (semitones), flags (bit 0 a take saved, 1 changed since, 2 a note did not fit, 3 playing, 4 recording, 5 MPE
+ *     (semitones, as the take plays: its fingers' RPN 0, else MENU > MIDI > BEND RNG), flags (bit 0 a take saved, 1 changed since, 2 a note did not fit, 3 playing, 4 recording, 5 MPE
  *     mode), the tick playing (2 x 7 bits), a change count (7 bits: read the notes again when it moves), ROLL_MAX
  *     (2 x 7 bits)
  *   a note (ED_TAKE_NOTE bytes): start, len (ticks, 2 x 7 bits each), note, strike, lift, flags (bit 0 from the keys),
@@ -15,7 +15,8 @@ static void ed_take_head(void)
 {
     ed_b(roll.h.steps / 16u);
     ed_b(roll.h.n); ed_b(roll.h.n >> 7);
-    ed_b(roll.h.quant); ed_b(roll.h.mode); ed_b(roll.h.trk); ed_b(roll.h.semis);
+    ed_b(roll.h.quant); ed_b(roll.h.mode); ed_b(roll.h.trk);
+    ed_b(roll.h.rpn ? roll.h.semis : mpe_bend);      /* the range the take plays with (voice.c: the RPN 0 recorded, else BEND RNG) */
     ed_b((roll_rs.saved ? 1u : 0u) | (roll_rs.dirty ? 2u : 0u) | (roll_rs.full ? 4u : 0u) | (roll_rs.run ? 8u : 0u) | (roll_rs.rec ? 16u : 0u) |
          (roll_mpe() ? 32u : 0u));
     ed_b(roll_rs.tick); ed_b(roll_rs.tick >> 7);

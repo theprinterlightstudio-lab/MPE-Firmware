@@ -107,17 +107,18 @@ await page.mouse.move(p1[0], p1[1]); await page.mouse.down(); await page.mouse.m
 await page.waitForTimeout(400);
 d = await fromDevice();
 const semis = await ev("S.semis"), m1 = d.find((r) => r.note === free && r.start === 16);
-check("GLIDE: the two notes are one note that bends down 3 semitones", d.length === n1 + 1 && m1 && m1.len >= 40 &&
-  Math.abs(m1.bend[15] * semis / 8192 + 3) < 0.05 && m1.bend[0] === 0 && !d.some((r) => r.note === free - 3 && r.start === 48));
+check(`GLIDE (CONNECT): both notes stay, the first ends where the second starts, bending down 3 (range ±${semis})`, d.length === n1 + 2 && m1 &&
+  m1.len === 32 && Math.abs(m1.bend[15] * semis / 8192 + 3) < 0.05 && m1.bend[0] === 0 && d.some((r) => r.note === free - 3 && r.start === 48));
 await page.keyboard.press("e");
 p1 = await at(3 * 8, free); await page.mouse.click(p1[0], p1[1]);
 await page.waitForTimeout(300);
-check("ERASE deletes the note clicked", (await fromDevice()).length === n1);
+check("ERASE deletes the note clicked", (await fromDevice()).length === n1 + 1);
 await page.keyboard.press("Control+z"); await page.waitForTimeout(800);
 await page.keyboard.press("Control+z"); await page.waitForTimeout(800);
 d = await fromDevice();
-check("UNDO twice: the glide's two notes are back on the FM-1", d.length === n1 + 2 && d.some((r) => r.note === free - 3 && r.start === 48));
-// GLIDE tool, one click: the note glides into the next note; the pens draw a gesture right on a note
+check("UNDO twice: the first note back as it was painted", d.length === n1 + 2 && d.some((r) => r.note === free && r.start === 16 && r.len === 24 && r.bend[15] === 0));
+// GLIDE tool, MERGE, one click: the note glides into the next note as one finger; the pens draw a gesture right on a note
+await page.selectOption("#gmode", "1");
 await page.keyboard.press("g");
 const nxt = await ev(`(() => { const i = S.notes.findIndex((r) => r.note === ${free} && r.start === 16), j = nextNote(i); return [S.notes[j].note, S.notes[j].start]; })()`);
 p1 = await at(3 * 8, free); await page.mouse.click(p1[0], p1[1]);
