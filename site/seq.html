@@ -67,6 +67,25 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
 .cover h2{font-size:30px;margin:0 0 10px}
 .cover p{color:var(--dim);font-size:17px;font-weight:600}
 [hidden]{display:none!important}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#141418;border-bottom:2px solid var(--line)}
+.tools .t{background:var(--card);color:#fff;border:2px solid transparent;border-radius:8px;padding:7px 12px;font-weight:900;font-size:15px;cursor:pointer;white-space:nowrap}
+.tools .t:hover{background:var(--card2)}
+.tools .t.on{background:var(--red);border-color:#fff}
+.tools .t kbd{font:700 11px "Segoe UI",Arial;opacity:.7;margin-left:6px;border:1px solid rgba(255,255,255,.4);border-radius:3px;padding:0 4px}
+.tools .g{width:2px;height:28px;background:var(--line);margin:0 4px}
+.tools label{font-size:13px;color:var(--dim);letter-spacing:1px;display:flex;align-items:center;gap:6px}
+.tools select{background:var(--card);color:#fff;border:0;border-radius:7px;padding:6px 8px;font-weight:900;font-size:14px;cursor:pointer}
+.tools .pens{font-size:12px;color:var(--dim);letter-spacing:1px}
+.tools .t.pen.on{background:var(--acc);color:#000;border-color:#fff}
+.btn.next{background:var(--acc);border-color:var(--acc);color:#000;font-size:14px;padding:6px 12px}
+.tools .hint{font:600 13px "Segoe UI",Arial;color:var(--acc);margin-left:auto}
+.vtabs{display:flex;gap:4px;padding:8px 14px 0;align-items:center}
+.vtabs span{background:var(--card);padding:5px 12px;border-radius:7px 7px 0 0;font-size:13px;cursor:pointer;letter-spacing:1px}
+.vtabs span.on{background:#fff;color:#000}
+.vtabs em{font:600 12px "Segoe UI",Arial;color:var(--dim);margin-left:10px;font-style:normal}
+.shapes{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.shapes span{background:var(--card);padding:4px 9px;border-radius:6px;font-size:12px;cursor:pointer;letter-spacing:.5px}
+.shapes span:hover{background:var(--red)}
 </style>
 </head>
 <body>
@@ -106,19 +125,41 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
     <div class="meter"><i id="mem" style="width:0"></i></div>
     <div class="legend" id="memText" style="margin-top:6px">-</div>
     <h3 style="margin-top:16px">KEYS</h3>
-    <div class="legend"><b>Double-click</b> adds a note. <b>Drag</b> a note to move it, its <b>right edge</b> to resize. <b>Delete</b> removes the note picked, <b>Q</b> puts it on the QUANT grid.</div>
+    <div class="legend"><b>V D E G</b> pick the tool, <b>B P S</b> the GLIDE / PRESS / SLIDE pens (draw right on a note). <b>Shift-click</b> picks more notes; the shape buttons and the lane under the roll change every picked note. <b>Ctrl+A</b> picks all, <b>Ctrl+Z</b> undoes. <b>Double-click</b> adds a note. <b>Drag</b> a note to move it, its <b>right edge</b> to resize. <b>Delete</b> removes the note picked, <b>Q</b> puts it on the QUANT grid.</div>
   </aside>
   <main>
-    <div class="p"><div class="h">PIANO ROLL <em>the overview moves the view · drag notes · double-click adds</em></div>
+    <div class="p"><div class="h">PIANO ROLL <em>the overview moves the view · pick a tool · Ctrl+Z undoes</em></div>
+      <div class="tools" id="tools">
+        <button class="t" data-tool="sel" title="Pick, move, resize. Shift-click adds to the pick, drag on empty space picks with a box, double-click adds a note">▲ SELECT<kbd>V</kbd></button>
+        <button class="t" data-tool="draw" title="Click to paint a note with the brush, drag right for its length">✎ DRAW<kbd>D</kbd></button>
+        <button class="t" data-tool="erase" title="Click or sweep over notes to delete them">⌫ ERASE<kbd>E</kbd></button>
+        <button class="t" data-tool="glide" title="Click a note: it glides into the next note. Drag from a note to any later note (or an empty spot): one finger gliding there">↗ GLIDE<kbd>G</kbd></button>
+        <span class="g"></span>
+        <span class="pens">PENS</span>
+        <button class="t pen" data-tool="pbend" title="Draw the pitch line of a note right on the roll: rows are semitones">〰 GLIDE PEN<kbd>B</kbd></button>
+        <button class="t pen" data-tool="ppress" title="Draw a note's PRESS: higher = harder, in the band around the note">✋ PRESS PEN<kbd>P</kbd></button>
+        <button class="t pen" data-tool="pslide" title="Draw a note's SLIDE: higher = farther up the key, in the band around the note">↕ SLIDE PEN<kbd>S</kbd></button>
+        <span class="g"></span>
+        <label>BRUSH <select id="brush"></select></label>
+        <label>GLIDE TIME <select id="gtime"></select></label>
+        <span class="g"></span>
+        <button class="t" id="btnUndo" title="Undo (Ctrl+Z)">↶ UNDO</button>
+        <span class="hint" id="toolHint"></span>
+      </div>
       <svg id="ov" viewBox="0 0 1100 60" style="cursor:pointer"></svg>
       <svg id="roll" viewBox="0 0 1100 470"></svg>
+      <div class="vtabs" id="vtabs"></div>
+      <svg id="vel" viewBox="0 0 1100 110" style="cursor:ns-resize"></svg>
     </div>
-    <div class="p"><div class="h"><span id="nTitle">NO NOTE PICKED</span><em>drag the 16 points of each gesture</em></div><div class="b">
+    <div class="p"><div class="h"><span id="nTitle">NO NOTE PICKED</span><span style="display:flex;gap:8px;align-items:center"><button class="btn next" id="btnNext" title="This note glides into the next note (one finger)">↗ GLIDE TO NEXT NOTE</button><em>drag the 16 points of each gesture</em></span></div><div class="b">
       <div class="cards" id="cards"></div>
       <div class="lanes">
         <svg id="lnBend" viewBox="0 0 360 170"></svg>
         <svg id="lnPress" viewBox="0 0 360 170"></svg>
         <svg id="lnSlide" viewBox="0 0 360 170"></svg>
+      </div>
+      <div class="lanes">
+        <div class="shapes" data-lane="0"></div><div class="shapes" data-lane="1"></div><div class="shapes" data-lane="2"></div>
       </div>
     </div></div>
   </main>
@@ -224,7 +265,7 @@ function mockDevice() {
 
 /* ------------------------------------------------------------------ the take --- */
 const S = { bars: 8, n: 0, quant: 0, mode: 0, trk: 0, semis: 48, flags: 0, tick: 0, gen: -1, max: 192, notes: [], sel: -1,
-  view: 0, zoom: 3, t0: 0, ok: false, busy: false };
+  view: 0, zoom: 3, t0: 0, ok: false, busy: false, tool: "sel", picks: new Set(), vlane: 0, brush: 0, gtime: 2, lastLen: 4 * TPS };
 function parseHead(a, i) {
   S.bars = a[i]; S.n = a[i + 1] | a[i + 2] << 7; S.quant = a[i + 3]; S.mode = a[i + 4]; S.trk = a[i + 5];
   S.semis = a[i + 6] || 48; S.flags = a[i + 7]; S.tick = a[i + 8] | a[i + 9] << 7; S.gen = a[i + 10];
@@ -264,6 +305,7 @@ async function readAll() {
   }
   S.notes = list;
   if (S.sel >= S.notes.length) S.sel = -1;
+  S.picks = new Set([...S.picks].filter((i) => i < S.notes.length));
   drawAll();
 }
 let putTimer = null, putIdx = -1;
@@ -284,6 +326,7 @@ async function putNow() {
 }
 async function addNote(t, note) {
   if (S.notes.length >= S.max) { toast("The take is full (192 notes).", true); return; }
+  snapshot();
   const g = QTICKS[S.quant] || TPS;
   const r = { start: clamp(Math.floor(t / g) * g, 0, S.bars * 16 * TPS - 1), len: 4 * TPS, note, strike: 100, lift: 64, plain: 0,
     bend: Array(PTS).fill(0), press: Array(PTS).fill(90), slide: Array(PTS).fill(64) };
@@ -296,10 +339,12 @@ async function addNote(t, note) {
 }
 async function delNote(i) {
   if (i < 0 || i >= S.notes.length) return;
+  snapshot();
   await takeOp([4, i & 127, i >> 7]);
   S.notes[i] = S.notes[S.notes.length - 1];
   S.notes.pop();
   S.sel = -1;
+  S.picks.clear();
   drawAll();
 }
 async function setHead(bars, quant, mode) { await takeOp([2, bars, quant, mode]); drawAll(); }
@@ -364,9 +409,10 @@ function drawRoll() {
   if (t1 > ticks()) el(s, "rect", { x: X(ticks()), y: top, width: W - X(ticks()), height: H - top, fill: "rgba(0,0,0,.55)" });
   S.notes.forEach((r, i) => {
     if (r.start + r.len < t0 || r.start > t1 || r.note < lo || r.note > hi || i === S.sel) return;
-    drawNote(s, r, { x: X(r.start), y: Y(r.note) + rh * 0.08, w: Math.max(2, X(r.start + r.len) - X(r.start)), h: rh * 0.84, rh });
+    drawNote(s, r, { x: X(r.start), y: Y(r.note) + rh * 0.08, w: Math.max(2, X(r.start + r.len) - X(r.start)), h: rh * 0.84, rh, sel: S.picks.has(i) });
   });
   if (S.sel >= 0) { const r = S.notes[S.sel]; drawNote(s, r, { x: X(r.start), y: Y(r.note) + rh * 0.08, w: Math.max(2, X(r.start + r.len) - X(r.start)), h: rh * 0.84, rh, sel: 1 }); }
+  drawPen(s);
   if ((S.flags & 8) && S.tick >= t0 && S.tick <= t1) el(s, "line", { x1: X(S.tick), x2: X(S.tick), y1: top, y2: H, stroke: S.flags & 16 ? "#ff4a4f" : "#fff", "stroke-width": 2 });
   if (!S.notes.length) {
     el(s, "text", { x: W / 2, y: H / 2 - 6, "font-size": 26, "text-anchor": "middle", fill: "#fff" }, "EMPTY TAKE");
@@ -427,7 +473,7 @@ function drawCards() {
     const k = document.createElement("div"); k.className = "k"; k.innerHTML = `<div class="l">${c.l}</div><div class="v"></div>`; box.appendChild(k);
     if (!c.d) return;
     k.addEventListener("wheel", (e) => { e.preventDefault(); cardStep(i, e.deltaY < 0 ? 1 : -1); });
-    k.addEventListener("pointerdown", (e) => { let y = e.clientY; k.setPointerCapture(e.pointerId);
+    k.addEventListener("pointerdown", (e) => { if (S.sel >= 0) snapshot(); let y = e.clientY; k.setPointerCapture(e.pointerId);
       k.onpointermove = (m) => { const s = Math.trunc((y - m.clientY) / 6); if (s) { y -= s * 6; cardStep(i, s); } };
       k.onpointerup = () => { k.onpointermove = null; }; });
   });
@@ -467,7 +513,195 @@ function drawLegend() {
   el(s, "rect", { x: 0, y: 0, width: 252, height: 50, fill: "#121214", rx: 6 });
   drawNote(s, r, { x: 8, y: 16, w: 236, h: 22, rh: 12 });
 }
-function drawAll() { drawSide(); drawOverview(); drawRoll(); drawCards(); drawLanes(); }
+function drawAll() { drawSide(); drawOverview(); drawRoll(); drawCards(); drawLanes(); drawVel(); drawTools(); }
+
+/* ------------------------------------------------------------------ tools: brush, glide, undo, many notes --- */
+const BRUSHES = [                                       /* what DRAW paints: STRIKE, LIFT, and the curves over the note (t 0..1) */
+  { name: "SOFT", strike: 70, lift: 40, press: (t) => 0.35 + 0.45 * Math.sin(Math.PI * t), slide: () => 0.5, bend: () => 0 },
+  { name: "PLUCK", strike: 118, lift: 100, press: (t) => Math.max(0.1, 0.95 * Math.exp(-t * 3.5)), slide: () => 0.5, bend: () => 0 },
+  { name: "SWELL", strike: 45, lift: 30, press: (t) => 0.15 + 0.85 * t, slide: (t) => 0.3 + 0.5 * t, bend: () => 0 },
+  { name: "BOW + VIBRATO", strike: 85, lift: 55, press: (t) => 0.55 + 0.3 * Math.sin(Math.PI * t), slide: (t) => 0.4 + 0.3 * t,
+    bend: (t) => t > 0.4 ? 0.25 * Math.sin((t - 0.4) * 30) : 0 },
+  { name: "HARD", strike: 127, lift: 120, press: () => 0.95, slide: () => 0.6, bend: () => 0 },
+  { name: "KEY (no gestures)", plain: 1, strike: 100, lift: 64, press: () => 0.7, slide: () => 0.5, bend: () => 0 }];
+const GTIMES = [["1/32", 4], ["1/16", 8], ["1/8", 16], ["1/4", 32], ["WHOLE NOTE", 0]];
+const VLANES = ["STRIKE", "LIFT", "PRESS", "SLIDE"];
+const semi = (st) => clamp(Math.round(st * 8192 / S.semis), -8192, 8191);
+const curve = (f) => Array.from({ length: PTS }, (_, k) => f(k / 15));
+function interp(a, f) { const x = clamp(f, 0, 1) * 15, k = Math.min(14, Math.floor(x)); return a[k] + (a[k + 1] - a[k]) * (x - k); }
+function brushNote(start, len, note) {
+  const b = BRUSHES[S.brush];
+  return { start, len, note, strike: b.strike, lift: b.lift, plain: b.plain ? 1 : 0,
+    bend: curve((t) => semi(b.bend(t))), press: curve((t) => Math.round(127 * clamp(b.press(t), 0, 1))),
+    slide: curve((t) => Math.round(127 * clamp(b.slide(t), 0, 1))) };
+}
+/* GLIDE: note a glides into b (b: a note, or {start, note} for an empty spot) as ONE finger: a grows to b's end, its pitch
+ * bend ramps to b's pitch over GLIDE TIME ending where b starts, then carries b's own gestures */
+function glideMerge(a, b) {
+  const gt = GTIMES[S.gtime][1], bl = b.len || 0;
+  const start = a.start, end = Math.max(b.start + bl, a.start + a.len, b.start + TPS), len = Math.min(end - start, 4096 - start);
+  const target = (b.note - a.note) * 8192 / S.semis, r0 = gt ? Math.max(a.start, b.start - gt) : a.start;
+  const ga = (arr, f, plainV) => a.plain ? plainV : interp(arr, f), gb = (arr, f, plainV) => !bl || b.plain ? plainV : interp(arr, f);
+  const o = { start, len, note: a.note, strike: a.strike, lift: bl ? b.lift : a.lift, plain: 0, bend: [], press: [], slide: [] };
+  for (let k = 0; k < PTS; k++) {
+    const t = start + len * k / 15, fa = (t - a.start) / a.len, fb = bl ? (t - b.start) / bl : 1;
+    const bendA = ga(a.bend, fa, 0);
+    let bend;
+    if (t <= r0) bend = bendA;
+    else if (t < b.start) bend = bendA + (target - bendA) * (t - r0) / Math.max(1, b.start - r0);
+    else bend = target + gb(b.bend, fb, 0);
+    o.bend.push(clamp(Math.round(bend), -8192, 8191));
+    const late = t >= b.start;
+    o.press.push(Math.round(late ? gb(b.press, fb, ga(a.press, 1, 90)) : ga(a.press, fa, 90)));
+    o.slide.push(Math.round(late ? gb(b.slide, fb, ga(a.slide, 1, 64)) : ga(a.slide, fa, 64)));
+  }
+  return o;
+}
+/* the note after note i: the first to start later (the nearest pitch among those starting together) */
+function nextNote(i) {
+  const a = S.notes[i]; let best = -1;
+  S.notes.forEach((r, j) => {
+    if (j === i || r.plain || r.start <= a.start) return;
+    if (best < 0) { best = j; return; }
+    const b = S.notes[best];
+    if (r.start < b.start || (r.start === b.start && Math.abs(r.note - a.note) < Math.abs(b.note - a.note))) best = j;
+  });
+  return best;
+}
+function glideInto(ai, bi, b) {                          /* b: a note index, or -1 with b a spot {start, note} */
+  const a = S.notes[ai];
+  if (a.plain) { toast("A KEY note cannot glide (no own channel).", true); return false; }
+  if (bi >= 0) b = S.notes[bi];
+  if (!b) { toast("No later note to glide into.", true); return false; }
+  if (b.start <= a.start) { toast("A glide goes forward in time: pick a later note.", true); return false; }
+  if (Math.abs(b.note - a.note) > S.semis) { toast(`That is farther than BEND RNG (±${S.semis} semitones).`, true); return false; }
+  if (bi >= 0 && b.plain) { toast("A KEY note cannot be part of a glide.", true); return false; }
+  snapshot();
+  S.notes[ai] = glideMerge(a, b);
+  sendPut(ai);
+  let sel = ai;
+  if (bi >= 0) { const last = deleteAt(bi); if (ai === last) sel = bi; }
+  S.sel = sel; S.picks.clear();
+  toast(bi >= 0 ? `Glide: ${noteName(a.note)} → ${noteName(b.note)} is one finger now (Ctrl+Z undoes).` : "Glide drawn.");
+  drawAll();
+  return true;
+}
+/* the local take changes at once; the FM-1's in the same order (the request queue) */
+function sendPut(i) { return takeOp([3, i & 127, i >> 7, ...encNote(S.notes[i])]); }
+function deleteAt(i) {                                   /* as the firmware: the last note takes its place */
+  const last = S.notes.length - 1;
+  S.notes[i] = S.notes[last]; S.notes.pop();
+  const np = new Set();
+  for (const p of S.picks) if (p !== i) np.add(p === last ? i : p);
+  S.picks = np;
+  if (S.sel === i) S.sel = -1; else if (S.sel === last) S.sel = i;
+  takeOp([4, i & 127, i >> 7]).catch(() => {});
+  return last;
+}
+let undoStack = [];
+function snapshot() { undoStack.push(JSON.stringify(S.notes)); if (undoStack.length > 40) undoStack.shift(); drawTools(); }
+async function undo() {
+  if (!undoStack.length || !S.ok) return;
+  await putNow();
+  S.notes = JSON.parse(undoStack.pop());
+  S.sel = -1; S.picks.clear();
+  drawAll();
+  await takeOp([5]);
+  for (let i = 0; i < S.notes.length; i++) await sendPut(i);
+  toast("Undone.");
+  drawAll();
+}
+const targets = () => S.picks.size ? [...S.picks] : S.sel >= 0 ? [S.sel] : [];
+function putMany(list) { list.forEach((i) => putLater(i)); putNow(); }
+const SHAPES = [
+  [["FLAT", () => 0], ["SCOOP UP", (t) => t < 0.3 ? -1 + t / 0.3 : 0], ["FALL OFF", (t) => t > 0.7 ? -2 * (t - 0.7) / 0.3 : 0],
+   ["BEND +2", (t) => t > 0.5 ? 2 * Math.min(1, (t - 0.5) / 0.3) : 0], ["VIBRATO", (t) => 0.3 * Math.sin(t * Math.PI * 8) * Math.min(1, t * 3)],
+   ["WIDE VIB", (t) => 0.8 * Math.sin(t * Math.PI * 6) * Math.min(1, t * 2)]],
+  [["FLAT", () => 0.7], ["SWELL", (t) => 0.3 + 0.65 * Math.sin(Math.PI * t)], ["DECAY", (t) => Math.max(0.08, 0.95 * Math.exp(-t * 3))],
+   ["RISE", (t) => 0.15 + 0.85 * t], ["TREMOLO", (t) => 0.6 + 0.3 * Math.sin(t * Math.PI * 10)], ["× ½", "half"], ["× 1.5", "more"]],
+  [["CENTER", () => 0.5], ["RISE", (t) => 0.2 + 0.7 * t], ["FALL", (t) => 0.9 - 0.7 * t], ["WAVE", (t) => 0.5 + 0.35 * Math.sin(t * Math.PI * 4)],
+   ["TOP", () => 1], ["BOTTOM", () => 0]]];
+function applyShape(li, si) {
+  const list = targets().filter((i) => !S.notes[i].plain);
+  if (!list.length) { toast("Pick a note (not a KEY note) first.", true); return; }
+  snapshot();
+  const [, f] = SHAPES[li][si], key = ["bend", "press", "slide"][li];
+  for (const i of list) {
+    const r = S.notes[i];
+    if (f === "half" || f === "more") r[key] = r[key].map((v) => clamp(Math.round(v * (f === "half" ? 0.5 : 1.5)), 0, 127));
+    else r[key] = curve((t) => li === 0 ? semi(f(t)) : Math.round(127 * clamp(f(t), 0, 1)));
+  }
+  putMany(list);
+  drawAll();
+}
+function buildTools() {
+  BRUSHES.forEach((b, i) => opt($("brush"), i, b.name));
+  GTIMES.forEach((g, i) => opt($("gtime"), i, g[0]));
+  $("brush").value = S.brush; $("gtime").value = S.gtime;
+  $("brush").onchange = () => { S.brush = +$("brush").value; if (S.tool !== "draw") setTool("draw"); };
+  $("gtime").onchange = () => { S.gtime = +$("gtime").value; };
+  $("tools").querySelectorAll("[data-tool]").forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
+  $("btnUndo").onclick = undo;
+  $("btnNext").onclick = () => { if (S.sel < 0) { toast("Pick a note first.", true); return; } glideInto(S.sel, nextNote(S.sel)); };
+  VLANES.forEach((v, i) => { const e = document.createElement("span"); e.textContent = v; e.onclick = () => { S.vlane = i; drawVel(); drawTools(); }; $("vtabs").appendChild(e); });
+  const em = document.createElement("em"); em.id = "vHint"; $("vtabs").appendChild(em);
+  document.querySelectorAll(".shapes").forEach((box) => {
+    const li = +box.dataset.lane;
+    SHAPES[li].forEach(([n], si) => { const e = document.createElement("span"); e.textContent = n; e.onclick = () => applyShape(li, si); box.appendChild(e); });
+  });
+}
+const PENS = { pbend: 0, ppress: 1, pslide: 2 };
+const HINTS = { pbend: "Drag over a note: draw its pitch line (rows = semitones, ±BEND RNG)",
+  ppress: "Drag over a note: draw its PRESS (yellow band: top = full press)", pslide: "Drag over a note: draw its SLIDE (blue band: top = far up the key)", sel: "Drag notes, their right edge to resize · Shift-click or box-drag picks many",
+  draw: "Click an empty spot to paint a note · drag right for its length", erase: "Click or sweep over notes to delete them",
+  glide: "Click a note: it glides into the next one · or drag to any later note / empty spot" };
+function setTool(t) { S.tool = t; drawTools(); }
+function drawTools() {
+  if (!$("tools")) return;
+  $("tools").querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === S.tool));
+  $("toolHint").textContent = HINTS[S.tool];
+  $("btnUndo").disabled = !undoStack.length;
+  [...$("vtabs").querySelectorAll("span")].forEach((e, i) => e.classList.toggle("on", i === S.vlane));
+  if ($("vHint")) $("vHint").textContent = `drag across the bars to set ${VLANES[S.vlane]}` + (S.picks.size > 1 ? ` · only the ${S.picks.size} picked notes` : " · every note you sweep");
+}
+/* the lane under the roll: one bar per note, as a DAW's velocity lane (PRESS / SLIDE: the level of the whole curve) */
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+function vget(r) { return S.vlane === 0 ? r.strike : S.vlane === 1 ? r.lift : r.plain ? 0 : mean(S.vlane === 2 ? r.press : r.slide); }
+function vset(r, v) {
+  v = clamp(Math.round(v), S.vlane === 0 ? 1 : 0, 127);
+  if (S.vlane === 0) r.strike = v; else if (S.vlane === 1) r.lift = v;
+  else if (!r.plain) { const key = S.vlane === 2 ? "press" : "slide", m = mean(r[key]);
+    r[key] = m < 1 ? Array(PTS).fill(v) : r[key].map((x) => clamp(Math.round(x * v / m), 0, 127)); }
+}
+let VL = null;
+function drawVel() {
+  const s = $("vel"); if (!s || !L) return; s.innerHTML = "";
+  const W = 1100, H = 110, y0 = 8, y1 = H - 6, col = ["#ffffff", "#ff8a6a", "#f5b70a", "#5ac8ff"][S.vlane];
+  VL = { y0, y1 };
+  el(s, "rect", { x: 0, y: 0, width: W, height: H, fill: "#0c0c0f" });
+  el(s, "rect", { x: 0, y: 0, width: L.kw, height: H, fill: "#18181c" });
+  el(s, "text", { x: L.kw / 2, y: H / 2 + 4, "font-size": 9, "text-anchor": "middle", fill: col }, VLANES[S.vlane]);
+  for (let q = 1; q < 4; q++) el(s, "line", { x1: L.kw, x2: W, y1: y0 + (y1 - y0) * q / 4, y2: y0 + (y1 - y0) * q / 4, stroke: "#1d1d22" });
+  S.notes.forEach((r, i) => {
+    if (r.start < L.t0 || r.start > L.t1) return;
+    const x = L.X(r.start), v = vget(r), y = y1 - v / 127 * (y1 - y0), on = i === S.sel || S.picks.has(i);
+    el(s, "line", { x1: x, x2: x, y1: y1, y2: y, stroke: on ? "#fff" : col, "stroke-width": on ? 3 : 2, opacity: r.plain && S.vlane > 1 ? 0.2 : 0.9 });
+    el(s, "circle", { cx: x, cy: y, r: on ? 4.5 : 3.5, fill: on ? "#fff" : col });
+  });
+}
+function velMouse() {
+  const s = $("vel");
+  let lastX = null;
+  const sweep = (e) => {
+    const [x, y] = svgPoint(s, e), v = (VL.y1 - y) / (VL.y1 - VL.y0) * 127, a = Math.min(lastX ?? x, x) - 4, b = Math.max(lastX ?? x, x) + 4;
+    lastX = x;
+    const only = S.picks.size > 1 ? S.picks : null, list = [];
+    S.notes.forEach((r, i) => { const nx = L.X(r.start); if (r.start >= L.t0 && r.start <= L.t1 && nx >= a && nx <= b && (!only || only.has(i))) { vset(r, v); list.push(i); } });
+    if (list.length) { list.forEach((i) => putLater(i)); drawRoll(); drawVel(); drawLanes(); drawCards(); }
+  };
+  s.addEventListener("pointerdown", (e) => { if (!S.notes.length) return; snapshot(); lastX = null; s.setPointerCapture(e.pointerId); sweep(e); s.onpointermove = sweep; });
+  s.addEventListener("pointerup", () => { s.onpointermove = null; lastX = null; putNow(); });
+}
 
 /* ------------------------------------------------------------------ the mouse and keys --- */
 function hit(x, y) {
@@ -480,31 +714,141 @@ function hit(x, y) {
   }
   return null;
 }
+/* the pens' band around a note: GLIDE = the rows themselves; PRESS / SLIDE = 3 rows above and below, bottom 0, top 127 */
+function penBand(r) { const c = L.Y(r.note) + L.rh / 2, h = Math.max(3 * L.rh, 36); return { c, y0: c - h, y1: c + h }; }
+function penAt(d, x, y) {
+  const r = S.notes[d.i], t = L.t0 + (x - L.kw) / (L.W - L.kw - 4) * (L.t1 - L.t0);
+  const k = clamp(Math.round((t - r.start) / r.len * 15), 0, 15), key = ["bend", "press", "slide"][d.pen];
+  let v;
+  if (d.pen === 0) v = semi(clamp((L.Y(r.note) + L.rh / 2 - y) / L.rh, -S.semis, S.semis));
+  else { const b = penBand(r); v = clamp(Math.round((b.y1 - y) / (b.y1 - b.y0) * 127), 0, 127); }
+  const k0 = d.k < 0 ? k : d.k;
+  for (let j = Math.min(k0, k); j <= Math.max(k0, k); j++) r[key][j] = v;   /* (a sweep sets the points it passes) */
+  d.k = k;
+  putLater(d.i);
+  drawRoll(); drawOverview(); drawLanes(); drawVel();
+}
+function drawPen(s) {                                   /* the picked note's curve for the pen, big, over the roll */
+  if (!(S.tool in PENS) || S.sel < 0 || !L) return;
+  const r = S.notes[S.sel], p = PENS[S.tool], col = ["#ffffff", "#f5b70a", "#5ac8ff"][p];
+  if (r.plain) return;
+  const x0 = L.X(r.start), x1 = L.X(r.start + r.len), px = (k) => x0 + (x1 - x0) * k / 15;
+  let py;
+  if (p === 0) { const c = L.Y(r.note) + L.rh / 2; py = (v) => c - v * S.semis / 8192 * L.rh;
+    el(s, "rect", { x: x0, y: L.top, width: x1 - x0, height: L.H - L.top, fill: "rgba(255,255,255,.04)" }); }
+  else { const b = penBand(r); py = (v) => b.y1 - v / 127 * (b.y1 - b.y0);
+    el(s, "rect", { x: x0, y: b.y0, width: x1 - x0, height: b.y1 - b.y0, fill: p === 1 ? "rgba(245,183,10,.12)" : "rgba(90,200,255,.12)", stroke: col, "stroke-opacity": 0.5 });
+    el(s, "text", { x: x0 + 4, y: b.y0 + 12, "font-size": 11, fill: col }, p === 1 ? "PRESS 100 %" : "SLIDE TOP"); }
+  const a = r[["bend", "press", "slide"][p]];
+  el(s, "path", { d: a.map((v, k) => (k ? "L" : "M") + px(k).toFixed(1) + "," + py(v).toFixed(1)).join(" "), fill: "none", stroke: col, "stroke-width": 3, "stroke-linejoin": "round" });
+  a.forEach((v, k) => el(s, "circle", { cx: px(k), cy: py(v), r: 3.5, fill: col, stroke: "#000", "stroke-width": 1 }));
+}
 function rollMouse() {
   const s = $("roll");
   let drag = null, last = { t: 0, x: 0, y: 0 };
+  const gridT = () => QTICKS[S.quant] || TPS;
+  const tAt = (x) => L.t0 + (x - L.kw) / (L.W - L.kw - 4) * (L.t1 - L.t0);
+  const nAt = (y) => clamp(L.hi - Math.floor((y - L.top) / L.rh), 0, 127);
+  const inGrid = (x, y) => x >= L.kw && y >= L.top;
+  let erased = false;
+  const eraseAt = (x, y) => { const h = hit(x, y); if (!h) return; if (!erased) { snapshot(); erased = true; } deleteAt(h.i); drawAll(); };
   s.addEventListener("pointerdown", (e) => {
     const [x, y] = svgPoint(s, e), h = hit(x, y);
-    if (!h) {                                            /* (a double-click on an empty spot adds a note: by hand, as the
-                                                          * redraw replaces what was clicked) */
-      const dbl = e.timeStamp - last.t < 450 && Math.abs(x - last.x) < 6 && Math.abs(y - last.y) < 6;
-      last = { t: dbl ? 0 : e.timeStamp, x, y };
-      if (dbl && x >= L.kw && y >= L.top) { addNote(L.t0 + (x - L.kw) / (L.W - L.kw - 4) * (L.t1 - L.t0), clamp(L.hi - Math.floor((y - L.top) / L.rh), 0, 127)); return; }
-      if (S.sel >= 0) { S.sel = -1; drawAll(); }
+    if (S.tool === "erase") { erased = false; s.setPointerCapture(e.pointerId); drag = { erase: true }; eraseAt(x, y); return; }
+    if (S.tool in PENS) {                                /* a gesture pen: the note under it, or the one picked */
+      const i = h ? h.i : S.sel;
+      if (i < 0) { toast("Start the pen on a note.", true); return; }
+      if (S.notes[i].plain) { toast("A KEY note has no gestures (it plays on its track's channel).", true); return; }
+      S.sel = i; S.picks.clear(); snapshot();
+      drag = { pen: PENS[S.tool], i, k: -1 };
+      s.setPointerCapture(e.pointerId);
+      penAt(drag, x, y);
       return;
     }
+    if (S.tool === "glide") {
+      if (!h || S.notes[h.i].plain) { toast(h ? "A KEY note cannot glide (no own channel)." : "Start the glide on a note.", !!h); return; }
+      S.sel = h.i; S.picks.clear();
+      drag = { glide: h.i, x, y };
+      s.setPointerCapture(e.pointerId);
+      drawAll();
+      return;
+    }
+    if (S.tool === "draw" && !h && inGrid(x, y)) {
+      if (S.notes.length >= S.max) { toast("The take is full (192 notes).", true); return; }
+      snapshot();
+      const g = gridT(), t0 = clamp(Math.floor(tAt(x) / g) * g, 0, ticks() - 1);
+      const r = brushNote(t0, Math.min(S.lastLen, 4096 - t0), nAt(y)), i = S.notes.length;
+      S.notes.push(r); S.sel = i; S.picks.clear();
+      sendPut(i).then((rc) => { if (rc) { toast(rc === 5 ? "The take is full (192 notes)." : "The FM-1 refused that note.", true); readAll(); } });
+      drag = { draw: i, x, start: t0 };
+      s.setPointerCapture(e.pointerId);
+      drawAll();
+      return;
+    }
+    if (!h) {
+      if (S.tool !== "sel") return;
+      /* (a double-click on an empty spot adds a note: by hand, as the redraw replaces what was clicked) */
+      const dbl = e.timeStamp - last.t < 450 && Math.abs(x - last.x) < 6 && Math.abs(y - last.y) < 6;
+      last = { t: dbl ? 0 : e.timeStamp, x, y };
+      if (dbl && inGrid(x, y)) { addNote(tAt(x), nAt(y)); return; }
+      drag = { box: true, x, y, add: e.shiftKey };
+      s.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (e.shiftKey) {                                    /* shift-click: the note in or out of the pick */
+      if (S.picks.has(h.i)) S.picks.delete(h.i); else S.picks.add(h.i);
+      if (S.sel >= 0 && S.sel !== h.i) S.picks.add(S.sel);
+      S.sel = h.i;
+      drawAll();
+      return;
+    }
+    if (!S.picks.has(h.i)) S.picks.clear();
     S.sel = h.i;
-    const r = S.notes[h.i];
-    drag = { i: h.i, edge: h.edge, x, y, start: r.start, len: r.len, note: r.note, moved: false };
+    const r = S.notes[h.i], group = S.picks.size > 1 ? [...S.picks].map((i) => [i, S.notes[i].start, S.notes[i].note, S.notes[i].len]) : null;
+    drag = { i: h.i, edge: h.edge, x, y, start: r.start, len: r.len, note: r.note, moved: false, group };
     s.setPointerCapture(e.pointerId);
     drawAll();
   });
   s.addEventListener("pointermove", (e) => {
     const [x, y] = svgPoint(s, e);
-    if (!drag) { const h = hit(x, y); s.style.cursor = h ? (h.edge ? "ew-resize" : "move") : "crosshair"; return; }
+    if (!drag) {
+      const h = hit(x, y);
+      s.style.cursor = S.tool in PENS ? "crosshair" : S.tool === "erase" ? (h ? "not-allowed" : "default") : S.tool === "draw" ? (h ? "move" : "copy") :
+        S.tool === "glide" ? (h ? "alias" : "default") : h ? (h.edge ? "ew-resize" : "move") : "crosshair";
+      return;
+    }
+    if (drag.erase) { eraseAt(x, y); return; }
+    if (drag.pen !== undefined) { penAt(drag, x, y); return; }
+    if (drag.box) {                                      /* the pick box */
+      drawRoll();
+      el(s, "rect", { x: Math.min(x, drag.x), y: Math.min(y, drag.y), width: Math.abs(x - drag.x), height: Math.abs(y - drag.y),
+        fill: "rgba(255,210,63,.1)", stroke: "#ffd23f", "stroke-dasharray": "4 3" });
+      drag.bx = x; drag.by = y;
+      return;
+    }
+    if (drag.glide !== undefined) {                      /* the glide's line, from the note's end to the pointer */
+      drawRoll();
+      const a = S.notes[drag.glide], ax = L.X(a.start + a.len), ay = L.Y(a.note) + L.rh / 2, h = hit(x, y);
+      const ok = h && h.i !== drag.glide ? S.notes[h.i].start > a.start : tAt(x) > a.start;
+      el(s, "path", { d: `M${ax},${ay} C${(ax + x) / 2},${ay} ${(ax + x) / 2},${y} ${x},${y}`, fill: "none", stroke: ok ? "#ffd23f" : "#ff4a4f", "stroke-width": 3, "stroke-dasharray": "6 4" });
+      el(s, "circle", { cx: x, cy: y, r: 6, fill: ok ? "#ffd23f" : "#ff4a4f" });
+      return;
+    }
+    if (drag.draw !== undefined) {
+      const r = S.notes[drag.draw], g = gridT();
+      r.len = clamp(Math.max(g, Math.ceil((tAt(x) - drag.start) / g) * g), 1, 4096 - r.start);
+      S.lastLen = r.len;
+      putLater(drag.draw);
+      drawAll();
+      return;
+    }
     const r = S.notes[drag.i], dt = (x - drag.x) / (L.X(1) - L.X(0)), g = QTICKS[S.quant] || TPS / 2;
+    if (!drag.moved) snapshot();
     if (drag.edge) r.len = clamp(Math.round((drag.len + dt) / g) * g || g, 1, 4096 - r.start);
-    else {
+    else if (drag.group) {                               /* the picked notes move together */
+      const dn = Math.round((drag.y - y) / L.rh), dd = Math.round((drag.start + dt) / g) * g - drag.start;
+      for (const [i, st, nt] of drag.group) { const q = S.notes[i]; q.start = clamp(st + dd, 0, ticks() - 1); q.note = clamp(nt + dn, 0, 127); putLater(i); }
+    } else {
       r.start = clamp(Math.round((drag.start + dt) / g) * g, 0, ticks() - 1);
       r.note = clamp(drag.note + Math.round((drag.y - y) / L.rh), 0, 127);
     }
@@ -512,7 +856,28 @@ function rollMouse() {
     putLater(drag.i);
     drawAll();
   });
-  s.addEventListener("pointerup", () => { drag = null; });
+  s.addEventListener("pointerup", (e) => {
+    const d = drag; drag = null;
+    if (!d) return;
+    if (d.pen !== undefined) { putNow(); drawAll(); return; }
+    if (d.group) putNow();
+    if (d.box) {
+      const [x, y] = svgPoint(s, e);
+      if (Math.abs(x - d.x) < 5 && Math.abs(y - d.y) < 5) { if (S.sel >= 0 || S.picks.size) { S.sel = -1; S.picks.clear(); } drawAll(); return; }
+      const t0 = tAt(Math.min(x, d.x)), t1 = tAt(Math.max(x, d.x)), n0 = nAt(Math.max(y, d.y)), n1 = nAt(Math.min(y, d.y));
+      if (!d.add) S.picks.clear();
+      S.notes.forEach((r, i) => { if (r.start + r.len >= t0 && r.start <= t1 && r.note >= n0 && r.note <= n1) S.picks.add(i); });
+      S.sel = S.picks.size ? [...S.picks][0] : -1;
+      drawAll();
+      return;
+    }
+    if (d.glide !== undefined) {
+      const [x, y] = svgPoint(s, e), h = hit(x, y), ai = d.glide;
+      if (Math.abs(x - d.x) < 5 && Math.abs(y - d.y) < 5) { glideInto(ai, nextNote(ai)); return; }   /* a click: into the next note */
+      if (h && h.i === ai) { drawAll(); return; }
+      if (!glideInto(ai, h ? h.i : -1, h ? null : { start: Math.round(tAt(x) / gridT()) * gridT(), note: nAt(y) })) drawAll();
+    }
+  });
   s.addEventListener("wheel", (e) => { e.preventDefault(); scrollTo(S.t0 + Math.sign(e.deltaY || e.deltaX) * 4 * TPS); }, { passive: false });
   const ov = $("ov");
   const ovAt = (e) => { const [x] = svgPoint(ov, e); scrollTo(Math.round(((x - 4) / 1092 * 4096 - vis() / 2) / (16 * TPS)) * 16 * TPS); };
@@ -525,6 +890,7 @@ function rollMouse() {
       if (S.sel < 0 || S.notes[S.sel].plain) return;
       const r = S.notes[S.sel], g = laneGeom(li, r), [x] = svgPoint(sv, e);
       k = clamp(Math.round((x - g.x0) / (g.x1 - g.x0) * 15), 0, 15);
+      snapshot();
       sv.setPointerCapture(e.pointerId);
       move(e);
     });
@@ -543,7 +909,18 @@ function rollMouse() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "SELECT") return;
-    if ((e.key === "Delete" || e.key === "Backspace") && S.sel >= 0) { e.preventDefault(); delNote(S.sel); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) { e.preventDefault(); S.picks = new Set(S.notes.keys()); S.sel = S.notes.length ? 0 : -1; drawAll(); return; }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      const tk = { v: "sel", d: "draw", e: "erase", g: "glide", b: "pbend", p: "ppress", s: "pslide" }[e.key.toLowerCase()];
+      if (tk) { setTool(tk); return; }
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && S.picks.size > 1) {
+      e.preventDefault(); snapshot();
+      [...S.picks].sort((x, y) => y - x).forEach((i) => deleteAt(i));
+      S.sel = -1; S.picks.clear(); drawAll();
+    }
+    else if ((e.key === "Delete" || e.key === "Backspace") && S.sel >= 0) { e.preventDefault(); delNote(S.sel); }
     else if ((e.key === "q" || e.key === "Q") && S.sel >= 0) {
       const r = S.notes[S.sel], g = QTICKS[S.quant] || TPS;
       r.start = clamp(Math.round(r.start / g) * g, 0, ticks() - g);
@@ -611,7 +988,9 @@ $("btnConn").onclick = async () => {
   catch (e) { $("coverText").textContent = e.message; }
 };
 buildSide();
+buildTools();
 rollMouse();
+velMouse();
 drawLegend();
 drawAll();
 if (MOCK) $("btnConn").click();

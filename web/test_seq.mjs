@@ -66,7 +66,7 @@ let d = await fromDevice();
 check("PITCH +2 on its card: the FM-1's note is D4", d[0].note === 62);
 
 // PRESS: a sweep across the lane sets the points it passes
-const lane = await page.$("#lnPress"); const lb = await lane.boundingBox();
+const lane = await page.$("#lnPress"); await lane.scrollIntoViewIfNeeded(); const lb = await lane.boundingBox();   // (below the roll and its lane)
 await page.mouse.move(lb.x + lb.width * 0.06, lb.y + lb.height * 0.35); await page.mouse.down();
 await page.mouse.move(lb.x + lb.width * 0.5, lb.y + lb.height * 0.35, { steps: 8 }); await page.mouse.up();
 await page.waitForTimeout(300);
@@ -74,6 +74,7 @@ d = await fromDevice();
 check("PRESS swept: the FM-1's points 0..7 high and level, the rest as recorded", d[0].press[0] > 80 && d[0].press[0] === d[0].press[6] && d[0].press[12] === 70);
 
 // add a note (double-click on an empty spot), then Delete it
+await page.evaluate(() => document.getElementById("roll").scrollIntoView({ block: "center" })); await page.waitForTimeout(100);
 const before = (await fromDevice()).length;
 const em = await ev(`(() => { const s = document.getElementById("roll"), b = s.getBoundingClientRect(), vb = s.viewBox.baseVal;
   return [b.left + L.X(60 * 8 + 2) * b.width / vb.width, b.top + (L.Y(L.hi - 1) + 2) * b.height / vb.height]; })()`);
@@ -86,20 +87,78 @@ await page.keyboard.press("Delete");
 await page.waitForTimeout(300);
 check("Delete removes the picked note on the FM-1", (await fromDevice()).length === before);
 
+// the tools: DRAW paints a note with the brush, GLIDE joins two notes into one gliding finger, ERASE, UNDO
+const at = (t, n) => ev(`(() => { const s = document.getElementById("roll"), b = s.getBoundingClientRect(), vb = s.viewBox.baseVal;
+  return [b.left + L.X(${t}) * b.width / vb.width, b.top + (L.Y(${n}) + L.rh / 2) * b.height / vb.height]; })()`);
+const free = await ev(`(() => { const busy = (t, n) => S.notes.some((r) => r.note === n && t >= r.start - 8 && t <= r.start + r.len + 8);
+  for (let n = L.hi - 1; n > L.lo + 4; n--) if (!busy(16, n) && !busy(48, n - 3) && !busy(40, n - 3)) return n; return -1; })()`);
+const n1 = (await fromDevice()).length;
+await page.keyboard.press("d");
+let p1 = await at(2 * 8 + 2, free), p2 = await at(5 * 8 - 2, free);
+await page.mouse.move(p1[0], p1[1]); await page.mouse.down(); await page.mouse.move(p2[0], p2[1], { steps: 4 }); await page.mouse.up();
+p1 = await at(6 * 8 + 2, free - 3); await page.mouse.click(p1[0], p1[1]);
+await page.waitForTimeout(400);
+d = await fromDevice();
+const a1 = d.find((r) => r.note === free && r.start === 16), b1 = d.find((r) => r.note === free - 3 && r.start === 48);
+check("DRAW paints notes on the FM-1 (the brush's STRIKE, the drag's length)", d.length === n1 + 2 && a1 && a1.len === 24 && a1.strike === 70 && b1);
+await page.keyboard.press("g");
+p1 = await at(3 * 8, free); p2 = await at(6 * 8 + 4, free - 3);
+await page.mouse.move(p1[0], p1[1]); await page.mouse.down(); await page.mouse.move(p2[0], p2[1], { steps: 5 }); await page.mouse.up();
+await page.waitForTimeout(400);
+d = await fromDevice();
+const semis = await ev("S.semis"), m1 = d.find((r) => r.note === free && r.start === 16);
+check("GLIDE: the two notes are one note that bends down 3 semitones", d.length === n1 + 1 && m1 && m1.len >= 40 &&
+  Math.abs(m1.bend[15] * semis / 8192 + 3) < 0.05 && m1.bend[0] === 0 && !d.some((r) => r.note === free - 3 && r.start === 48));
+await page.keyboard.press("e");
+p1 = await at(3 * 8, free); await page.mouse.click(p1[0], p1[1]);
+await page.waitForTimeout(300);
+check("ERASE deletes the note clicked", (await fromDevice()).length === n1);
+await page.keyboard.press("Control+z"); await page.waitForTimeout(800);
+await page.keyboard.press("Control+z"); await page.waitForTimeout(800);
+d = await fromDevice();
+check("UNDO twice: the glide's two notes are back on the FM-1", d.length === n1 + 2 && d.some((r) => r.note === free - 3 && r.start === 48));
+// GLIDE tool, one click: the note glides into the next note; the pens draw a gesture right on a note
+await page.keyboard.press("g");
+const nxt = await ev(`(() => { const i = S.notes.findIndex((r) => r.note === ${free} && r.start === 16), j = nextNote(i); return [S.notes[j].note, S.notes[j].start]; })()`);
+p1 = await at(3 * 8, free); await page.mouse.click(p1[0], p1[1]);
+await page.waitForTimeout(400);
+d = await fromDevice();
+const m2 = d.find((r) => r.note === free && r.start === 16);
+check(`GLIDE click: into the next note (${nxt[1]} ticks, one note bending ${nxt[0] - free})`, d.length === n1 + 1 && m2 &&
+  m2.bend.some((v) => Math.abs(v * semis / 8192 - (nxt[0] - free)) < 0.6) && !d.some((r) => r.note === nxt[0] && r.start === nxt[1]));
+await page.keyboard.press("p");
+const pa = await at(16, free), pb = await at(16 + m2.len - 1, free);
+const top = await ev("penBand(S.notes[S.sel]).y0"), bb = await page.$("#roll").then((e) => e.boundingBox()), vbh = await ev("document.getElementById('roll').viewBox.baseVal.height");
+const ytop = bb.y + (top + 1) * bb.height / vbh;
+await page.mouse.move(pa[0], ytop); await page.mouse.down(); await page.mouse.move(pb[0], ytop, { steps: 12 }); await page.mouse.up();
+await page.waitForTimeout(400);
+d = await fromDevice();
+const m3 = d.find((r) => r.note === free && r.start === 16);
+check("PRESS PEN: a stroke along the band's top sets the note's PRESS high on the FM-1", m3 && m3.press.every((v) => v >= 120));
+await page.keyboard.press("b");
+const yUp = bb.y + (await ev(`L.Y(${free} + 2) + L.rh / 2`)) * bb.height / vbh;
+await page.mouse.move(pa[0], yUp); await page.mouse.down(); await page.mouse.move(pb[0], yUp, { steps: 12 }); await page.mouse.up();
+await page.waitForTimeout(400);
+d = await fromDevice();
+const m4 = d.find((r) => r.note === free && r.start === 16);
+check("GLIDE PEN: a line two rows up bends the whole note +2 semitones", m4 && m4.bend.every((v) => Math.abs(v * semis / 8192 - 2) < 0.6));
+await page.keyboard.press("v");
+
 // LENGTH, SAVE, a change, REVERT
 await page.selectOption("#selLen", "4");
 await page.waitForTimeout(200);
 check("LENGTH 4 bars: the FM-1's take is 4 bars", (await ev("S.bars")) === 4);
+const nSaved = (await fromDevice()).length;
 await page.click("#btnSave");
 await page.waitForFunction(() => /Take saved/.test(document.getElementById("toast").textContent));
 check("SAVE TAKE: saved on the FM-1", (await page.textContent("#saved")) === "SAVED");
 await ev("delNote(0)");
 await page.waitForTimeout(200);
-check("a change after it: CHANGED", (await page.textContent("#saved")) === "CHANGED" && (await ev("S.notes.length")) === before - 1);
+check("a change after it: CHANGED", (await page.textContent("#saved")) === "CHANGED" && (await ev("S.notes.length")) === nSaved - 1);
 await page.click("#btnRevert");
 await page.waitForFunction(() => /saved take is back/.test(document.getElementById("toast").textContent));
 d = await fromDevice();
-check("REVERT: the saved take back (its notes, 4 bars, the edited PITCH)", d.length === before && (await ev("S.bars")) === 4 && d.some((r) => r.note === 62 && r.start === 0));
+check("REVERT: the saved take back (its notes, 4 bars, the edited PITCH)", d.length === nSaved && (await ev("S.bars")) === 4 && d.some((r) => r.note === 62 && r.start === 0));
 check("no errors in the page", errors.length === 0);
 if (errors.length) console.log(errors.join("\n"));
 if (shot) {
