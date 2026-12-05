@@ -48,6 +48,7 @@
   <p class="small"><span data-t="brick"></span>
     <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener" style="color:inherit">FM-1-transporter</a></p>
   <p><button id="go" disabled data-t="install"></button> &nbsp; <span class="pkg" id="pkg"></span></p>
+  <p class="small">Prefer a file? <a id="dl" href="#" download>Download the .fwsc</a> · <a href="https://github.com/theprinterlightstudio-lab/MPE-Firmware" target="_blank" rel="noopener">Source on GitHub</a></p>
   <details style="margin-top:24px">
     <summary data-t="stockTitle"></summary>
     <p class="small" data-t="back"></p>
@@ -166,6 +167,7 @@ window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault
     say(`ARBI MPE 1 ${meta.version}`);
     $("pkg").textContent = `${meta.pkg.split("/").pop()} · ${(pkg.length / 1024).toFixed(0)} KB · ${meta.product}`;
     if (window.VFM1) window.VFM1.setImage(image);
+    $("dl").href = meta.pkg;
     $("go").disabled = false;
   } catch (e) { sayK("loadfail", e.message); }
 })();

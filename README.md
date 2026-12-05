@@ -4,6 +4,10 @@ MPE firmware for the **M-VAVE FM-1**, made for the **ROLI Seaboard RISE 2**: eve
 Press, Lift, Strike and Glide on every sound. Built on [Felucca](https://github.com/hugelton/Felucca) 1.6.1 by
 Leo Kuroshita (Hügelton Instruments) and its MPE fork (monch1962/mvave-fm1-mpe, felucca-engines). GPL-3.0.
 
+**Download:** [ARBI-MPE-1-V1.0.fwsc](site/firmware/ARBI-MPE-1-V1.0.fwsc) (raw file:
+<https://theprinterlightstudio-lab.github.io/MPE-Firmware/firmware/ARBI-MPE-1-V1.0.fwsc>) ·
+**Web suite:** <https://theprinterlightstudio-lab.github.io/MPE-Firmware/>
+
 ## Web suite
 
 Everything runs in Chrome or Edge, over USB MIDI. The site is the `site/` folder (built by `web/make_suite.py`):

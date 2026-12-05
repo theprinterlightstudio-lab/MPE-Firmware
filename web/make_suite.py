@@ -77,6 +77,8 @@ def main(pkg=None, out=None):
     for f in PAGES + FILES:
         if (HERE / f).exists():
             shutil.copy(HERE / f, out / f)
+    home = out / "index.html"                            # the home page's download link: this package's name
+    home.write_text(home.read_text(encoding="utf-8").replace("@FWSC@", name), encoding="utf-8")
     (out / ".nojekyll").write_text("")                   # GitHub Pages: serve the files as they are
 
     emu = ROOT / "build" / "emu"
