@@ -155,6 +155,8 @@
   .as-bar nav a:hover{background:#1e1e22;color:#fff}
   .as-bar nav a.on{background:#e0262b;color:#fff}
   .as-sp{flex:1}
+  .as-gh{padding:7px 12px;border-radius:7px;color:#cfcfd6;border:2px solid #33333b;margin-right:6px}
+  .as-gh:hover{border-color:#e0262b;color:#fff}
   .as-v{display:flex;align-items:center;gap:8px;background:#18181c;border:2px solid #33333b;border-radius:8px;padding:5px 10px;cursor:pointer;white-space:nowrap;color:#fff;font:inherit}
   .as-v.on{border-color:#ffd23f}
   .as-v b{color:#a2a2ad}.as-v.on b{color:#ffd23f}
@@ -193,6 +195,7 @@
     bar.innerHTML = `<a class="as-logo" href="${base}index.html"><span class="as-dots"><i></i><i></i><i></i><i></i><i></i></span>ARBI MPE 1</a>
       <nav>${LINKS.map(([k, t, h]) => `<a href="${base}${h}" class="${k === page ? "on" : ""}">${t}</a>`).join("")}</nav>
       <span class="as-sp"></span>
+      <a class="as-gh" href="https://github.com/theprinterlightstudio-lab/MPE-Firmware" target="_blank" rel="noopener" title="Source code and downloads">GITHUB ↗</a>
       ${page === "virtual" ? "" : `<button class="as-v" type="button"><span class="as-led"></span>VIRTUAL FM-1 <b>OFF</b></button>`}`;
     document.body.prepend(bar);
     vbtn = bar.querySelector(".as-v");
