@@ -32,7 +32,7 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.exposeFunction("__toDevice", async (hex) => {
   const out = await toDevice(hex);
-  const frames = out.match(/F0.*?F7/g) || [];
+  const frames = (out.match(/../g) || []).join(" ").match(/F0( [0-7][0-9A-F])* F7/g)?.map((f) => f.replace(/ /g, "")) || [];  /* whole bytes */
   await page.evaluate((fs) => fs.forEach((f) => window.__fromDevice(f)), frames);
 });
 await page.addInitScript(() => {

@@ -27,13 +27,14 @@ let bad = 0;
 const check = (what, ok) => { console.log(`seq.html: ${what.padEnd(84)} ${ok ? "ok" : "FAIL"}`); if (!ok) bad++; };
 
 const browser = await chromium.launch();
+
 const page = await browser.newPage({ viewport: { width: 1680, height: 1150 }, deviceScaleFactor: shot ? 2 : 1 });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.exposeFunction("__toDevice", async (hex) => {
   const out = await toDevice(hex);
-  const frames = out.match(/F0.*?F7/g) || [];
+  const frames = (out.match(/../g) || []).join(" ").match(/F0( [0-7][0-9A-F])* F7/g)?.map((f) => f.replace(/ /g, "")) || [];  /* whole bytes */
   await page.evaluate((fs) => fs.forEach((f) => window.__fromDevice(f)), frames);
 });
 await page.addInitScript(() => {
@@ -109,6 +110,22 @@ d = await fromDevice();
 const semis = await ev("S.semis"), m1 = d.find((r) => r.note === free && r.start === 16);
 check(`GLIDE (CONNECT): both notes stay, the first ends where the second starts, bending down 3 (range ±${semis})`, d.length === n1 + 2 && m1 &&
   m1.len === 32 && Math.abs(m1.bend[15] * semis / 8192 + 3) < 0.05 && m1.bend[0] === 0 && d.some((r) => r.note === free - 3 && r.start === 48));
+// the connector follows the next note: its pitch moves, or its own first glide value changes
+const follow = async (code) => { await ev(`(async () => { const bi = S.notes.findIndex((r) => r.note === ${free - 3} + (window.__dn || 0) && r.start === 48);
+  snapshot(); const b = S.notes[bi]; ${code}; putLater(bi); await putNow(); drawAll(); })()`); await page.waitForTimeout(400); return fromDevice(); };
+d = await follow("b.note += 1; window.__dn = 1");
+let mf = d.find((r) => r.note === free && r.start === 16);
+check("CONNECT follows: the next note moved up 1, the glide now lands 2 down", mf && mf.len === 32 && Math.abs(mf.bend[15] * semis / 8192 + 2) < 0.05 && mf.bend[0] === 0);
+d = await follow("b.bend[0] = Math.round(0.5 * 8192 / S.semis)");
+mf = d.find((r) => r.note === free && r.start === 16);
+check("CONNECT follows: the next note starts bent +0.5, the glide lands there (1.5 down)", mf && Math.abs(mf.bend[15] * semis / 8192 + 1.5) < 0.05);
+d = await follow("b.start += 8");
+mf = d.find((r) => r.note === free && r.start === 16);
+check("CONNECT follows: the next note moved later, the first note stretches to it", mf && mf.len === 40 && Math.abs(mf.bend[15] * semis / 8192 + 1.5) < 0.05 && mf.bend.slice(0, 10).every((v) => v === 0) && mf.bend[12] < mf.bend[11]);
+for (let k = 0; k < 3; k++) { await page.keyboard.press("Control+z"); await page.waitForTimeout(800); }
+await ev("window.__dn = 0");
+d = await fromDevice();
+check("UNDO three times: the connector as first drawn", d.some((r) => r.note === free && r.start === 16 && r.len === 32 && Math.abs(r.bend[15] * semis / 8192 + 3) < 0.05));
 await page.keyboard.press("e");
 p1 = await at(3 * 8, free); await page.mouse.click(p1[0], p1[1]);
 await page.waitForTimeout(300);
