@@ -154,7 +154,8 @@ static const char *const SCROFF_N[5] = {"NEVER", "5 MIN", "15 MIN", "30 MIN", "6
 static const char *const ANIM_N[3] = {"ON", "OFF", "IDLE"};
 static const uint8_t ANIM_ORD[3] = {1, 0, 2};          /* (a value's place in the menu's order, and back: its own inverse) */
 /* 1.3 (Discussions #112, #134): what HOME shows under its cards (ui.c ui_home_view): the scope, or the four tracks */
-static const char *const HOME_N[HV_COUNT] = {"SCOPE", "TRACKS", "LEVELS"};   /* (1.5, #134: LEVELS) */
+static const char *const HOME_N[HV_COUNT] = {"SCOPE", "TRACKS", "LEVELS",   /* (1.5, #134: LEVELS) */
+                                             "ORBIT 25", "ORBIT 49", "FULL 25", "FULL 49"};   /* (ARBI: the visualizer) */
 
 /* MENU > USB SERIAL (#67). The serial console is a developer tool (README: FELUCCA_CDC). ON (the default) presents it,
  * the descriptors byte for byte as before; OFF re-enumerates as audio + MIDI only, device class 0 (the bytes of a
@@ -315,7 +316,7 @@ static void menu_put(uint32_t row, uint32_t v)
     case MI_HOLD: settings_hold = (uint8_t)v; break;
     case MI_LARGE:                                     /* #15 (ui.c large_kind); MPE fork: XL, ui_xl.c, LARGE on too */
         ui_prefs = (uint8_t)(v ? ui_prefs | PREF_LARGE : ui_prefs & ~PREF_LARGE);
-        ui_xl = (uint8_t)((ui_xl & 2u) | (v == 2u));   /* (bit 1: main.c's first-boot LARGE, kept) */
+        ui_xl = (uint8_t)((ui_xl & 6u) | (v == 2u));   /* (bits 1, 2: main.c's first-boot LARGE, BANNER, kept) */
         ui.force = 1;
         break;
     case MI_SCROFF: scr_put(v); break;                 /* (read every frame: ui.c scr_frame) */

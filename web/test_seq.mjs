@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// ARBI MPE 1: web/seq.html (the piano roll) against the firmware's own editor handler (tests/sound_bridge.c with a
+// take loaded: `sound_bridge take`). A fake Web MIDI port pipes every SysEx frame to the bridge and its answer back.
+// Needs Playwright (Chromium).
+//   cc -O1 -w -Ibuild/gen -Ifirmware/src -o build/host/sound_bridge tests/sound_bridge.c -lm
+//   node web/test_seq.mjs [path/to/sound_bridge] [screenshot.png]
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const bridgePath = process.argv[2] || path.join(here, "..", "build", "host", "sound_bridge");
+const shot = process.argv[3];
+let chromium;
+try { ({ chromium } = createRequire(import.meta.url)("playwright")); }
+catch { console.log("test_seq: SKIPPED (no playwright)"); process.exit(0); }
+
+const dev = spawn(bridgePath, ["take"], { stdio: ["pipe", "pipe", "inherit"] });
+const lines = createInterface({ input: dev.stdout });
+const waiting = [];
+lines.on("line", (l) => { const w = waiting.shift(); if (w) w(l); });
+const toDevice = (hex) => new Promise((res) => { waiting.push(res); dev.stdin.write(hex + "\n"); });
+
+let bad = 0;
+const check = (what, ok) => { console.log(`seq.html: ${what.padEnd(84)} ${ok ? "ok" : "FAIL"}`); if (!ok) bad++; };
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1680, height: 1150 }, deviceScaleFactor: shot ? 2 : 1 });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+await page.exposeFunction("__toDevice", async (hex) => {
+  const out = await toDevice(hex);
+  const frames = out.match(/F0.*?F7/g) || [];
+  await page.evaluate((fs) => fs.forEach((f) => window.__fromDevice(f)), frames);
+});
+await page.addInitScript(() => {
+  const input = { name: "Felucca", state: "connected", onmidimessage: null };
+  const output = { name: "Felucca", state: "connected", send: (b) => window.__toDevice(Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("").toUpperCase()) };
+  window.__fromDevice = (hex) => { const d = new Uint8Array(hex.match(/../g).map((h) => parseInt(h, 16))); input.onmidimessage && input.onmidimessage({ data: d }); };
+  navigator.requestMIDIAccess = async () => ({ inputs: new Map([["i", input]]), outputs: new Map([["o", output]]), onstatechange: null });
+});
+await page.goto("file://" + path.join(here, "seq.html"));
+await page.click("#btnConn");
+await page.waitForFunction(() => document.getElementById("cover").hidden, null, { timeout: 30000 });
+await page.waitForFunction(() => S.notes.length === 12);
+const ev = (f) => page.evaluate(f);
+const fromDevice = async () => { await ev("readAll()"); return ev("S.notes.map((r) => ({...r}))"); };
+
+check("connects: the FM-1's take, 12 notes, 8 bars, MPE ON", (await page.textContent("#size")).includes("12 / 192 · 8 BARS") && (await page.textContent("#mpe")).startsWith("MPE ON"));
+check("the roll draws each note (a bar with its gradient, the GLIDE line on the bent ones)", (await page.$$eval("#roll path", (p) => p.length)) >= 14);
+
+// pick note 1 (C4 at bar 1) in the roll
+const pt = await ev(`(() => { const r = S.notes[0], s = document.getElementById("roll"), b = s.getBoundingClientRect(), vb = s.viewBox.baseVal;
+  return [b.left + (L.X(r.start) + 8) * b.width / vb.width, b.top + (L.Y(r.note) + L.rh / 2) * b.height / vb.height]; })()`);
+await page.mouse.click(pt[0], pt[1]);
+check("a click picks the note: NOTE 1 · C4 · BAR 1, its cards", (await page.textContent("#nTitle")) === "NOTE 1 · C4 · BAR 1" && (await page.textContent("#cards .k .v")) === "C4");
+
+// PITCH up two by the wheel, STRIKE by a drag
+await page.hover("#cards .k:nth-child(1)");
+await page.mouse.wheel(0, -100); await page.mouse.wheel(0, -100);
+await page.waitForTimeout(300);
+let d = await fromDevice();
+check("PITCH +2 on its card: the FM-1's note is D4", d[0].note === 62);
+
+// PRESS: a sweep across the lane sets the points it passes
+const lane = await page.$("#lnPress"); const lb = await lane.boundingBox();
+await page.mouse.move(lb.x + lb.width * 0.06, lb.y + lb.height * 0.35); await page.mouse.down();
+await page.mouse.move(lb.x + lb.width * 0.5, lb.y + lb.height * 0.35, { steps: 8 }); await page.mouse.up();
+await page.waitForTimeout(300);
+d = await fromDevice();
+check("PRESS swept: the FM-1's points 0..7 high and level, the rest as recorded", d[0].press[0] > 80 && d[0].press[0] === d[0].press[6] && d[0].press[12] === 70);
+
+// add a note (double-click on an empty spot), then Delete it
+const before = (await fromDevice()).length;
+const em = await ev(`(() => { const s = document.getElementById("roll"), b = s.getBoundingClientRect(), vb = s.viewBox.baseVal;
+  return [b.left + L.X(60 * 8 + 2) * b.width / vb.width, b.top + (L.Y(L.hi - 1) + 2) * b.height / vb.height]; })()`);
+await page.mouse.dblclick(em[0], em[1]);
+await page.waitForTimeout(300);
+d = await fromDevice();
+check("double-click adds a note on the FM-1 (on the 1/16 grid, 4 steps long)", d.length === before + 1 && d.at(-1).start === 60 * 8 && d.at(-1).len === 32);
+await ev("S.sel = S.notes.length - 1");
+await page.keyboard.press("Delete");
+await page.waitForTimeout(300);
+check("Delete removes the picked note on the FM-1", (await fromDevice()).length === before);
+
+// LENGTH, SAVE, a change, REVERT
+await page.selectOption("#selLen", "4");
+await page.waitForTimeout(200);
+check("LENGTH 4 bars: the FM-1's take is 4 bars", (await ev("S.bars")) === 4);
+await page.click("#btnSave");
+await page.waitForFunction(() => /Take saved/.test(document.getElementById("toast").textContent));
+check("SAVE TAKE: saved on the FM-1", (await page.textContent("#saved")) === "SAVED");
+await ev("delNote(0)");
+await page.waitForTimeout(200);
+check("a change after it: CHANGED", (await page.textContent("#saved")) === "CHANGED" && (await ev("S.notes.length")) === before - 1);
+await page.click("#btnRevert");
+await page.waitForFunction(() => /saved take is back/.test(document.getElementById("toast").textContent));
+d = await fromDevice();
+check("REVERT: the saved take back (its notes, 4 bars, the edited PITCH)", d.length === before && (await ev("S.bars")) === 4 && d.some((r) => r.note === 62 && r.start === 0));
+check("no errors in the page", errors.length === 0);
+if (errors.length) console.log(errors.join("\n"));
+if (shot) {
+  await page.selectOption("#selLen", "8"); await ev("S.sel = 1; S.zoom = 2; scrollTo(0); drawAll()");
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: shot });
+}
+await browser.close();
+dev.kill();
+console.log(bad ? "SEQ PAGE TEST FAILED" : "seq.html tests passed");
+process.exit(bad ? 1 : 0);

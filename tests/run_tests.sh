@@ -258,6 +258,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "scales: white-key mapping and note lifecycle" "$OUT/scale_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_test" tests/chord_test.c -lm
     run "chord keys: diatonic and fixed chords, voicings, MONO root, releases, recording, ARP, MIDI IN, kits" "$OUT/chord_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/chord_box_test" tests/chord_box_test.c -lm
+    run "ARBI CHORD BOX: the low 12 keys play I..VII (SUS2 SUS4 DIM AUG 7TH, 9TH) on BOX TRK, SCL > BOX, settings, HOME split" "$OUT/chord_box_test"
     $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/speaker_test" tests/speaker_test.c -lm
     run "SPEAKER EQ: FLAT / LOWCUT / BASS+ responses, BASS+ harmonics of the bass, the sub cut, no offset after, headroom on a full-scale kick (#180)" "$OUT/speaker_test"
     run "DSP render (ANALOG preset 0)" "$OUT/hostsim" 0 0 1 "$OUT/render.wav"
@@ -269,6 +271,10 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "M1 scaffold (Phase 2): ID 14 stable, E0-E7 contract, project/upreset serialization, unavailable handling" "$OUT/m1_scaffold_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/home_filter_test" tests/home_filter_test.c -lm
     run "HOME FILTER (FAM_TRK): engine-aware CC74/CC71/P_ED_FLT/DRV resolver, UNAVAIL, dynamic labels, page cycle" "$OUT/home_filter_test"
+    $CC -O2 -w -Ibuild/gen -Ifirmware/src -o "$OUT/m1_sound_test" tests/m1_sound_test.c -lm
+    mkdir -p build/m1_demo
+    run "M1 sound (Phase 3): every preset sounds, pitch, each parameter acts, bounded corners, cutoff / shape routings, cost, demos" \
+        "$OUT/m1_sound_test" build/m1_demo
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/persist_r6r7_test" tests/persist_r6r7_test.c -lm
     run "M1 Phase 2.1: R6 -> R7 settings migration, MIDI LEARN export / reload / idempotence" "$OUT/persist_r6r7_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/motion_test" tests/motion_test.c -lm
@@ -291,6 +297,22 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "1.2 (FUN10): LFO 2 SYNC / TRIG / POL, NUDGE (record, QUANTIZE, play, controls), 128 motion records, FUN10 / FUN9 / FUN8 / FUN7, user presets" "$OUT/fun10_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/midi_control_test" tests/midi_control_test.c -lm
     run "USB/TRS clock, bend, sustain, ownership and panic recovery" "$OUT/midi_control_test"
+    $CC -O1 -w -DFELUCCA_ROLL=0 -Ibuild/gen -Ifirmware/src -o "$OUT/midi_control_test_lanes" tests/midi_control_test.c -lm
+    run "MIDI control, a FELUCCA_ROLL=0 build (the per-track gesture lanes instead of the piano roll)" "$OUT/midi_control_test_lanes"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/roll_test" tests/roll_test.c -lm
+    run "ARBI piano roll (MPE ON): recording with gestures, playback per channel, OVERDUB REPLACE GESTURE, QUANT, loop, edits, SAVE REVERT, ROLL NOTE TAKE pages" "$OUT/roll_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/gesture_depth_test" tests/gesture_depth_test.c -lm
+    run "ARBI gesture DEPTH: dB levels, PRESS hold at release, DEPTH row (OCT+), live dot; all 0 = as before" "$OUT/gesture_depth_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/orbit_test" tests/orbit_test.c -lm
+    run "ARBI HOME ORBIT: the visualizer's menu value, a finger's place / size / trail, the scope when silent" "$OUT/orbit_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/sound_editor_test" tests/sound_editor_test.c -lm
+    run "ARBI sound editor: SOUND (82) gestures and routes, SAVE in place (factory store, own user slot), reload, FORGET, full, power cycle" "$OUT/sound_editor_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/take_editor_test" tests/take_editor_test.c -lm
+    run "ARBI piano roll over the editor: TAKE (83) head, notes put / read / replaced / deleted, LENGTH QUANT MODE, SAVE CLEAR REVERT, full" "$OUT/take_editor_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/e2_presets_test" tests/e2_presets_test.c -lm
+    run "ARBI Equator2-style sounds: ANALOG / M1 appended, extra records load (TYPE, LFO, matrix, curves, routes)" "$OUT/e2_presets_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/panic_test" tests/panic_test.c -lm
+    run "ARBI PANIC: REC + HOME together silences every track, MIDI out All Notes Off, neither button's own job" "$OUT/panic_test"
     $CC -O1 -w -Ifirmware/src -o "$OUT/bigscreen_test" tests/bigscreen_test.c
     run "MPE fork: Big Screen, read back by FM Buddy's viewer == the panel" "$OUT/bigscreen_test"
     $CC -O1 -w -o "$OUT/keyvel_test" tests/keyvel_test.c -lm
@@ -342,6 +364,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "metronome and count-in: beats sample for sample (internal and external clock), accent, level, MASTER, not in USB, count-in timing, notes onto step 1" "$OUT/click_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/persistence_test" tests/persistence_test.c -lm
     run "persistence: deferred settings, retry and failed-save rollback" "$OUT/persistence_test"
+    $CC -w -DFELUCCA_ROLL=0 -Ibuild/gen -Ifirmware/src -o "$OUT/persistence_test_lanes" tests/persistence_test.c -lm
+    run "persistence, a FELUCCA_ROLL=0 build (the gesture lanes' flash)" "$OUT/persistence_test_lanes"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/backup_test" tests/backup_test.c -lm
     run "full backup: CRC before writes, stale runtime, USB reset / timeout, malformed objects, older projects" "$OUT/backup_test"
     $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/fm6bank_test" tests/fm6bank_test.c -lm
@@ -351,8 +375,11 @@ if [ -f build/gen/felucca_tables.h ]; then
         env MENU_JSON="$OUT/menu.json" "$OUT/editor_test"
     $CC -w -DFELUCCA_CPU2=0 -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test_c1" tests/editor_test.c -lm
     run "editor, a FELUCCA_CPU2=0 build: MENU settings without 2ND CORE (ids 0..31)" "$OUT/editor_test_c1"
-    # Phase 2.1: the EDIT map and the stable IDs must hold in every SLICE / M1 combination.
-    for sl in 0 1; do
+    # Phase 2.1: the EDIT map and the stable IDs must hold in every SLICE / M1 combination. (ARBI MPE 1: SLICE is off by
+    # default, so build/gen has no BREAK; SLICE=1 is checked only on a build made with FELUCCA_SLICE=1.)
+    sls=0
+    grep -q '^#define SLC_BREAK_BPM ' build/gen/felucca_samples.h && sls="0 1"
+    for sl in $sls; do
         for m1 in 0 1; do
             cfg="s${sl}m${m1}"
             $CC -w -DFELUCCA_SLICE=$sl -DFELUCCA_M1=$m1 -Ibuild/gen -Ifirmware/src -o "$OUT/ui_test_$cfg" tests/ui_test.c -lm
@@ -459,8 +486,7 @@ if [ -f build/gen/felucca_tables.h ]; then
         run "SLICE: tables, onsets, reverse, keys, modes, MAN slices and their store, demos" "$OUT/slice_test" \
             build/slice_demo/loop build/slice_demo
     else
-        echo "== SLICE: build/ was made with FELUCCA_SLICE=0 (no BREAK); run ./build.sh without it first"
-        fail=1
+        echo "== SLICE: not in this build (ARBI MPE 1: FELUCCA_SLICE off by default, core.h); its test skipped"
     fi
     # SAMPLE's PIANO (1.5: as 1.1.5), SLICE's PIANO (its middle C zone), 1.2's PIANO HD in a user slot
     if grep -q '^    {"PIANO", 0, 5},' build/gen/felucca_samples.h; then
@@ -518,6 +544,9 @@ run "installer CLI (fm1_install.py) against a simulated FM-1" python3 tests/inst
 if command -v node >/dev/null 2>&1; then
     run "web pages: editor protocol + samples, package builder, update protocol" node web/test_web.mjs
     run "web backup: capture, validation before writes, restore order" node web/test_backup.mjs
+    $CC -w -Ibuild/gen -Ifirmware/src -o "$OUT/sound_bridge" tests/sound_bridge.c -lm
+    run "ARBI sound editor page (web/sound.html) against the firmware's own handler (skipped without playwright)" node web/test_sound.mjs "$OUT/sound_bridge"
+    run "ARBI piano roll page (web/seq.html) against the firmware's own handler (skipped without playwright)" node web/test_seq.mjs "$OUT/sound_bridge"
 else
     echo "== skip web tests (no node)"
 fi

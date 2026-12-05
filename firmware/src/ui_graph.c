@@ -45,6 +45,7 @@ static void graph_bt(void)
 }
 #endif
 #include "ui_grid64.c"                               /* MPE fork: SEQ > GRID, the 64 steps */
+#include "ui_roll.c"                                 /* ARBI MPE 1: SEQ in MPE mode, the piano roll */
 
 /* Matches voice.c: attack is linear, decay and release are exponential
  * (env += (target - env) * k each tick, ~99 % after the set time). Time
@@ -1161,7 +1162,7 @@ static int32_t song_follow(const song_lay_t *L)
 
 /* MENU > LARGE's strip under the tall cards (ui.c LK_TALL): HOME's scope, ENV's ADSR, LFO's wave,
  * MIXER's tracks drawn small; on the other pages the page's title and number (their charts need the whole panel) */
-enum { SK_NONE, SK_SCOPE, SK_ADSR, SK_LFO, SK_TRK, SK_TITLE, SK_GEST };   /* (SK_GEST: MPE fork, ui_gest.c) */
+enum { SK_NONE, SK_SCOPE, SK_ADSR, SK_LFO, SK_TRK, SK_TITLE, SK_GEST, SK_ROLL };   /* (SK_ROLL: ARBI, ui_roll.c) */   /* (SK_GEST: MPE fork, ui_gest.c) */
 static uint32_t strip_kind(void)
 {
     uint32_t g;
@@ -1170,7 +1171,8 @@ static uint32_t strip_kind(void)
     if (ui.home)
         return SK_SCOPE;
     g = cur_page()->graph;
-    return g == GR_ADSR ? SK_ADSR : g == GR_LFO ? SK_LFO : g == GR_TRK ? SK_TRK : g == GR_GEST ? SK_GEST : SK_TITLE;
+    return g == GR_ADSR ? SK_ADSR : g == GR_LFO ? SK_LFO : g == GR_TRK ? SK_TRK : g == GR_GEST ? SK_GEST :
+           FELUCCA_ROLL && (g == GR_PNOTE || g == GR_PTAKE) ? SK_ROLL : SK_TITLE;
 }
 /* the page's title and its number in its family ("ENV DEST 2/2", EDIT: the engine's "OSC 1/2"); the piano roll: its
  * scale ("C MIN"); ti holds 20 (the footer, the strip) */
@@ -1251,10 +1253,14 @@ static uint32_t graph_signature(void)
     }
     if (pg->graph == GR_MOD)
         h ^= (mod_ui_slot + 1u) * 40503u;
+    if (pg->graph == GR_CBOX)                        /* ARBI, SCL > BOX: the settings, the last chord */
+        h = (h ^ (cbox_pack() + 256u * cbox_last.gen)) * 16777619u;
 #if FELUCCA_BT
     if (pg->graph == GR_BT)                          /* MPE fork, GLO > BT: the scan, the link (radio.c) */
         h ^= (ui.frame / 8u) * 2654435761u + bt_pick * 7919u;
 #endif
+    if (roll_page_g(pg->graph))                      /* ARBI: the piano roll's (ui_roll.c) */
+        h ^= ur_sig() * 2654435761u;
     if (pg->graph == GR_GROUTE)                      /* MPE fork: the routes */
         h ^= gr_sig() * 2654435761u;
     if (pg->graph == GR_GEST) {                      /* MPE fork: the curves (the sound's, GLOBAL's), the knob turned */
@@ -2311,6 +2317,313 @@ static int graph_fingers(void)
     }
     return n != 0u;
 }
+/* ARBI: MENU > DISPLAY > HOME ORBIT 25 / 49 (FULL 25 / 49: ui_draw.c, the whole screen), the visualizer. A keyboard
+ * surface of 25 keys (49: wide), its low C following the fingers by octaves (orb_lo); every sounding voice of the four
+ * parts a disc on it: across its pitch (the note plus its finger's GLIDE, between the keys' centres), up its SLIDE
+ * (CC74), its size its PRESS; behind it a trail of its last ORB_TR places, smaller and fainter, which also fades out
+ * after the note ends; its note name beside it (L on the tall panel, M on the LARGE strip). A voice not played by an
+ * MPE finger (the keys, the sequencer, the arp): its velocity up, its envelope as the size. Drawn when nothing plays too. */
+#define ORB_TR 8u
+static struct { uint8_t x[ORB_TR], y[ORB_TR], r[ORB_TR], head, note; } orb[NPART * NVOICE];
+static uint32_t orb_frame;
+static uint8_t orb_lo = 48, orb_half, orb_was;      /* the field's low C (C3); FULL: the half drawn next; FULL shown */
+static const uint8_t ORB_CX2[12] = {1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13};   /* a key's centre, half white keys */
+#define ORB_BLACK 0x54Au                              /* C# D# F# G# A# */
+static int32_t orb_x0 = 4, orb_fw = 232;              /* the field's left edge, width (ARBI: the CHORD BOX's right half) */
+/* ARBI: HOME with the CHORD BOX ON (chord_box.c): the box's track is not the Seaboard's, its chords stay off the field */
+static int orb_skip(uint32_t p) { return orb_x0 != 4 && p == cbox_trk && p != song.sel; }
+static int32_t orb_span(void) { return orb_wide() ? 48 : 24; }
+static int32_t orb_kw16(void) { return orb_fw * 16 / (orb_span() / 12 * 7 + 1); }   /* a white key, 1/16 px */
+static int32_t orb_x16(int32_t d)                    /* key d up from orb_lo: its centre, 1/16 px from x 4 */
+{
+    return ((d / 12) * 14 + ORB_CX2[d % 12]) * orb_kw16() / 2;
+}
+static int32_t orb_px(int32_t p16)                    /* a pitch (1/16 st) to x, held at the field's ends */
+{
+    int32_t d16 = clamp(p16 - orb_lo * 16, 0, orb_span() * 16), d = d16 >> 4, f = d16 & 15, x = orb_x16(d);
+    if (d < orb_span())
+        x += (orb_x16(d + 1) - x) * f / 16;
+    return orb_x0 + (x >> 4);
+}
+static uint32_t orb_isqrt(uint32_t v)
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v)
+        b >>= 2;
+    for (; b; b >>= 2)
+        if (v >= r + b) {
+            v -= r + b;
+            r = (r >> 1) + b;
+        } else
+            r >>= 1;
+    return r;
+}
+static uint16_t orb_col(uint32_t k)                   /* a voice slot's colour: red, amber, white, sky */
+{
+    k &= 3u;
+    if (ux.mono)
+        return k & 1u ? T_MID : T_TEXT;
+    return k == 0u ? RGB(235, 64, 44) : k == 1u ? UX_AMBER : k == 2u ? T_TEXT : RGB(110, 200, 255);
+}
+/* a filled disc, its edge pixels blended with the surface under it (1/16 px) */
+static void orb_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
+{
+    int32_t dy;
+    for (dy = -r; dy <= r; dy++) {
+        int32_t hw = (int32_t)orb_isqrt((uint32_t)(r * r + r - dy * dy) * 256u), w = hw >> 4, f = hw & 15;
+        cv_rect(cx - w, cy + dy, 2 * w + 1, 1, c);
+        if (f) {
+            uint16_t e = ux_mix(RGB(24, 24, 24), c, f * 100 / 16);
+            cv_pset(cx - w - 1, cy + dy, e);
+            cv_pset(cx + w + 1, cy + dy, e);
+        }
+    }
+}
+/* this frame's places (a field H px tall, discs up to rmax); the field follows the fingers by octaves */
+static void orb_update(int32_t H, int32_t rmax)
+{
+    uint32_t p, i, lo = 127, hi = 0, lo0 = orb_lo;
+    int32_t span = orb_span();
+    if (ui.frame - orb_frame > 8u)                    /* (back on HOME: no old trails) */
+        memset(orb, 0, sizeof orb);
+    orb_frame = ui.frame;
+    for (p = 0; p < NPART; p++)
+        for (i = 0; i < NVOICE; i++) {
+            const voice_t *v = &trk[p].v[i];
+            if (v->active && v->gate && !orb_skip(p)) {
+                lo = v->note < lo ? v->note : lo;
+                hi = v->note > hi ? v->note : hi;
+            }
+        }
+    if (lo <= hi) {
+        if (lo < orb_lo)
+            orb_lo = (uint8_t)(lo - lo % 12u);
+        else if ((int32_t)hi > orb_lo + span)
+            orb_lo = (uint8_t)(((int32_t)hi - span + 11) / 12 * 12);
+        if (orb_lo > 127 - span)
+            orb_lo = (uint8_t)((127 - span) / 12 * 12);
+        if (orb_lo != lo0)                            /* (another octave: the old places mean nothing) */
+            memset(orb, 0, sizeof orb);
+    }
+    for (p = 0; p < NPART; p++)
+        for (i = 0; i < NVOICE; i++) {
+            const voice_t *v = &trk[p].v[i];
+            uint32_t k = p * NVOICE + i, live = v->active && v->gate && !orb_skip(p);
+            int32_t p16 = (int32_t)v->note * 16, up = v->vel, pr, r, x, y;
+            if (live && v->note != orb[k].note) {
+                memset(&orb[k], 0, sizeof orb[k]);
+                orb[k].note = v->note;
+            }
+            orb[k].head = (uint8_t)((orb[k].head + 1u) % ORB_TR);
+            orb[k].r[orb[k].head] = 0;
+            if (!live)
+                continue;
+            if (song.g[G_ROUTE] == ROUTE_MPE && v->mch < 16u) {   /* an MPE finger: its own channel */
+                const midi_channel_t *c = &midi_ch[v->mch];
+                p16 += (int32_t)c->bend * (c->rpn ? (int32_t)c->semis : (int32_t)mpe_bend) / 512;
+                up = c->cc74;
+                pr = c->at;
+            } else
+                pr = clamp(v->env_out >> 8, 0, 127);
+            pr = (int32_t)orb_isqrt((uint32_t)clamp(pr, 0, 127) * 127u);   /* (a light press shows: grows fast, then less) */
+            r = 3 + pr * (rmax - 3) / 127;
+            x = clamp(orb_px(p16), orb_x0 + r, orb_x0 + orb_fw - r);
+            y = H - 3 - r - clamp(up, 0, 127) * (H - 6 - 2 * r) / 127;
+            orb[k].x[orb[k].head] = (uint8_t)x;
+            orb[k].y[orb[k].head] = (uint8_t)y;
+            orb[k].r[orb[k].head] = (uint8_t)r;
+        }
+}
+/* the keyboard surface: white keys as lanes with a soft ridge each, the black keys darker and shorter, a dot at each C */
+static void orb_bg(int32_t H)
+{
+    int32_t span = orb_span(), whites = span / 12 * 7 + 1, kw16 = orb_kw16(), top = 4, bot = H - 4, bh = (bot - top) * 55 / 100;
+    int32_t i, bw = kw16 * 10 / 256;
+    cv_rrect(orb_x0, 2, orb_fw, H - 4, 4, RGB(24, 24, 24), T_SURF);
+    for (i = 0; i < whites; i++) {
+        int32_t cx = orb_x0 + (2 * i + 1) * kw16 / 32;
+        if (i)
+            cv_rect(orb_x0 + i * kw16 / 16, top, 1, bot - top, RGB(8, 8, 8));
+        cv_rect(cx - 2, top + 2, 1, bot - top - 4, RGB(32, 32, 32));
+        cv_rect(cx - 1, top + 2, 2, bot - top - 4, RGB(48, 48, 48));
+        cv_rect(cx + 1, top + 2, 1, bot - top - 4, RGB(32, 32, 32));
+    }
+    for (i = 0; i <= span; i++) {
+        int32_t cx = orb_x0 + (orb_x16(i) >> 4);
+        if (ORB_BLACK >> (i % 12) & 1u) {
+            cv_rect(cx - bw / 2, top, bw, bh, RGB(0, 0, 0));
+            cv_rect(cx, top + 2, 1, bh - 6, RGB(24, 24, 24));
+        } else if (i % 12 == 0)
+            cv_rect(cx - 1, bot - 7, 3, 3, RGB(96, 96, 96));
+    }
+}
+/* the trails, the fingers and their notes (a field H px tall, discs up to rmax) */
+static void orb_paint(int32_t H, int32_t rmax, const aafont_t *f)
+{
+    const int tall = f == &AF_L;
+    int32_t lb[8][4];
+    uint32_t i, a, nl = 0;
+    (void)rmax;
+    for (a = ORB_TR - 1u; a > 0u; a--)                /* the trails, oldest first */
+        for (i = 0; i < NPART * NVOICE; i++) {
+            uint32_t j = (orb[i].head + ORB_TR - a) % ORB_TR;
+            int32_t r = orb[i].r[j] * (int32_t)(ORB_TR - a) / (int32_t)ORB_TR;
+            if (orb[i].r[j])
+                orb_disc(orb[i].x[j], orb[i].y[j], r > 1 ? r : 1,
+                         ux_mix(RGB(24, 24, 24), orb_col(i), 25 + 55 * (int32_t)(ORB_TR - a) / (int32_t)ORB_TR));
+        }
+    for (i = 0; i < NPART * NVOICE; i++)              /* the fingers */
+        if (orb[i].r[orb[i].head])
+            orb_disc(orb[i].x[orb[i].head], orb[i].y[orb[i].head], orb[i].r[orb[i].head], orb_col(i));
+    for (i = 0; i < NPART * NVOICE && nl < 8u; i++) { /* their notes, right of the disc, else left; none over another */
+        uint32_t j = orb[i].head, side;
+        int32_t x = orb[i].x[j], y = orb[i].y[j], r = orb[i].r[j], tw, tx = 0, ty, cy0, cy1;
+        char nb[6];
+        if (!r)
+            continue;
+        note_name(nb, orb[i].note);
+        tw = text_w(f, nb);
+        ty = tall ? y + CAP_IN(L, 0) : y + CAP_IN(M, 0);
+        cy0 = ty + (tall ? AF_L_CAP_Y : AF_M_CAP_Y);
+        cy1 = cy0 + (tall ? AF_L_CAP_H : AF_M_CAP_H);
+        if (cy0 < 6) { ty += 6 - cy0; cy1 += 6 - cy0; cy0 = 6; }
+        if (cy1 > H - 6) { ty -= cy1 - (H - 6); cy0 -= cy1 - (H - 6); cy1 = H - 6; }
+        for (side = 0; side < 2u; side++) {
+            tx = side ? x - r - 4 - tw : x + r + 4;
+            if (tx < orb_x0 + 4 || tx + tw > orb_x0 + orb_fw)
+                continue;
+            for (a = 0; a < nl; a++)
+                if (tx < lb[a][2] && tx + tw > lb[a][0] && cy0 < lb[a][3] && cy1 > lb[a][1])
+                    break;
+            if (a < nl)
+                continue;
+            for (a = 0; a < NPART * NVOICE; a++) {    /* (nor over another finger) */
+                int32_t ox = orb[a].x[orb[a].head], oy = orb[a].y[orb[a].head], orr = orb[a].r[orb[a].head];
+                if (a != i && orr && tx < ox + orr && tx + tw > ox - orr && cy0 < oy + orr && cy1 > oy - orr)
+                    break;
+            }
+            if (a == NPART * NVOICE)
+                break;
+        }
+        if (side == 2u)
+            continue;
+        lb[nl][0] = tx - 2; lb[nl][1] = cy0 - 2; lb[nl][2] = tx + tw + 2; lb[nl][3] = cy1 + 2;
+        nl++;
+        cv_text(tx, ty, f, nb, orb_col(i));
+    }
+}
+/* HOME's panel (MENU > LARGE: the strip), the panel already drawn under it */
+static void graph_orbit(void)
+{
+    const int tall = cv_h >= 100u;
+    orb_update((int32_t)cv_h, tall ? 34 : 18);
+    cv_bg = RGB(24, 24, 24);                          /* (the notes' text on the surface) */
+    orb_bg((int32_t)cv_h);
+    orb_paint((int32_t)cv_h, tall ? 34 : 18, tall ? &AF_L : &AF_M);
+    cv_bg = T_SURF;
+}
+/* HOME FULL (ui_draw.c): the field under the header, the whole screen's width and height; one half per frame (the panel
+ * takes ~35 ms a half: the main loop is not held for a whole screen's transfer), both after ui.force */
+#define ORB_FULL_H (240 - Y_LABEL)
+#define ORB_FULL_R 60
+static void orb_full_half(int32_t y0, int32_t h)
+{
+    cv_begin(240, (uint32_t)h, T_BG);
+    cv_oy = -y0;
+    cv_rrect(3, 0, 234, ORB_FULL_H, 5, T_SURF, T_BG);
+    cv_bg = RGB(24, 24, 24);
+    orb_bg(ORB_FULL_H);
+    orb_paint(ORB_FULL_H, ORB_FULL_R, &AF_L);
+    cv_oy = 0;
+    cv_bg = T_SURF;
+    cv_blit(0, (uint32_t)(Y_LABEL + y0));
+}
+static void orb_full(void)
+{
+    const int32_t h1 = ORB_FULL_H / 2;
+    if (ui.force || !orb_half) {
+        orb_update(ORB_FULL_H, ORB_FULL_R);
+        orb_full_half(0, h1);
+    }
+    if (ui.force || orb_half)
+        orb_full_half(h1, ORB_FULL_H - h1);
+    orb_half ^= 1u;
+}
+/* HOME FULL now: on HOME, no button or knob for ORB_PEEK_MS */
+static int orb_full_now(void)
+{
+    return ui.home && (ui_home_view == HV_FULL || ui_home_view == HV_FULL49) && fm1_ms - orb_touch >= ORB_PEEK_MS;
+}
+/* ARBI: the CHORD BOX (chord_box.c). A chord's name big (AF_L has no '#': a sharp drawn in M), centred in x0 .. x0 + w */
+static void cbox_big(int32_t x0, int32_t w, int32_t y, const char *s, uint16_t fg)
+{
+    char a[12], b[12];
+    uint32_t i = 0;
+    int32_t x, ym = y + AF_L_CAP_Y - AF_M_CAP_Y;
+    while (s[i] && s[i] != '#')
+        i++;
+    if (!s[i]) {
+        cv_text_in(x0, y, w, &AF_L, s, fg, T_SURF);
+        return;
+    }
+    str_cpy(a, s, i + 1u < 12u ? i + 1u : 12u);
+    str_cpy(b, s + i + 1u, 12);
+    x = x0 + (w - text_w(&AF_L, a) - text_w(&AF_M, "#") - text_w(&AF_L, b)) / 2;
+    x = cv_text_on(x, y, &AF_L, a, fg, T_SURF);
+    x = cv_text_on(x, ym, &AF_M, "#", fg, T_SURF);
+    cv_text_on(x, y, &AF_L, b, fg, T_SURF);
+}
+/* HOME with BOX ON: the panel's left half (x 4..119) the last chord, its degree, the box's key and track */
+static void graph_cbox_left(int32_t H)
+{
+    char name[12], deg[6], ln[24];
+    const int tall = H >= 100;
+    cv_rect(4, 2, 116, H - 4, T_SURF);
+    cv_rect(120, 6, 1, H - 12, T_DIM);
+    str_cpy(ln, "T", 2);
+    fmt_int(ln + 1, cbox_trk + 1u);
+    str_cpy(ln + str_len(ln), " ", 2);
+    str_cpy(ln + str_len(ln), N_NOTE[cbox_key % 12u], 4);
+    str_cpy(ln + str_len(ln), cbox_min ? " MIN" : " MAJ", 6);
+    if (cbox_last.deg > 6u) {
+        cbox_big(4, 116, tall ? CAP_IN(L, H) : CAP_IN(L, H - 18), "BOX", T_DIM);
+        cv_text_in(4, tall ? H - 22 : H - 17, 116, &AF_S, ln, T_MID, T_SURF);
+        return;
+    }
+    cbox_names(name, deg, cbox_last.deg, cbox_last.root, cbox_last.mask, cbox_last.nine);
+    if (tall) {
+        cv_text_in(4, 6, 116, &AF_S, ln, T_MID, T_SURF);
+        cbox_big(4, 116, CAP_IN(L, H) - 4, name, T_TEXT);
+        cv_text_in(4, H - 26, 116, &AF_M, deg, UX_AMBER, T_SURF);
+    } else {
+        cbox_big(4, 116, CAP_IN(L, H - 18) + 1, name, T_TEXT);
+        str_cpy(ln + str_len(ln), "  ", 3);
+        str_cpy(ln + str_len(ln), deg, 6);
+        cv_text_in(4, H - 18, 116, &AF_S, ln, UX_AMBER, T_SURF);
+    }
+}
+/* SCL > BOX: the key's seven chords, the last one played lit */
+static void graph_cbox_page(int32_t H)
+{
+    uint32_t i;
+    if (!cbox_on) {
+        panel_note("CHORD BOX OFF", "[K1] ON: KEYS F3-E4 PLAY CHORDS", 0);
+        return;
+    }
+    for (i = 0; i < 7u; i++) {
+        char name[12], deg[6];
+        uint8_t out[CHORD_MAX];
+        uint32_t root, nine, lit = cbox_last.deg == i;
+        uint16_t mask;
+        int32_t x = 6 + (int32_t)i * 33;
+        uint16_t bg = lit ? UX_AMBER : RGB(220, 220, 220);
+        cbox_chord(cbox_key, cbox_min, i, 0, out, &root, &mask, &nine);
+        cbox_names(name, deg, i, root, mask, 0);
+        cv_rrect(x, 4, 30, H - 8, 3, bg, T_SURF);
+        cv_text_in(x, H / 2 - 22, 30, &AF_M, deg, RGB(20, 20, 20), bg);
+        cv_text_in(x, H / 2 + 4, 30, &AF_S, name, RGB(20, 20, 20), bg);
+    }
+}
 static void draw_graph(void)
 {
     const page_t *pg = cur_page();
@@ -2338,18 +2651,43 @@ static void draw_graph(void)
         uint32_t k = strip_kind();
         cv_oy = k == SK_ADSR || k == SK_LFO || k == SK_GEST ? 3 : 0;
         graph_ht = LG_H_GRAPH - 6;
-        if (k == SK_SCOPE) {                         /* (ARBI, BANNER: the fingers while they play) */
-            if (!graph_fingers())
+        if (k == SK_SCOPE) {                         /* (ARBI, BANNER: the fingers while they play; HOME ORBIT) */
+            const int box = cbox_on && ui.home;      /* (ARBI: the CHORD BOX ON: the visual in the right half) */
+            if (box) {
+                orb_x0 = 124;
+                orb_fw = 112;
+            }
+            if (home_orbit())
+                graph_orbit();
+            else if (!graph_fingers())
                 graph_scope(c);
+            if (box) {
+                graph_cbox_left((int32_t)cv_h);
+                orb_x0 = 4;
+                orb_fw = 232;
+            }
         }
         else if (k == SK_ADSR) graph_adsr(t, c);
         else if (k == SK_LFO) graph_lfo(t, c);
         else if (k == SK_GEST) graph_gest(c);
+        else if (k == SK_ROLL) { cv_oy = 0; ur_graph(LG_H_GRAPH); }   /* (ARBI: NOTE's curves, TAKE's take) */
         else graph_title();
         graph_ht = 100;
     } else if (ui.home) {
         cv_oy = 0;
-        graph_scope(c);
+        if (cbox_on) {                               /* (ARBI: the CHORD BOX ON: the visual in the right half) */
+            orb_x0 = 124;
+            orb_fw = 112;
+        }
+        if (home_orbit())                            /* (ARBI: HOME ORBIT) */
+            graph_orbit();
+        else
+            graph_scope(c);
+        if (cbox_on) {
+            graph_cbox_left((int32_t)cv_h);
+            orb_x0 = 4;
+            orb_fw = 232;
+        }
     } else {
         switch (pg->graph) {
         case GR_ADSR:
@@ -2373,6 +2711,10 @@ static void draw_graph(void)
         case GR_CHORD:
             cv_oy = 0;
             graph_chord(t, c);
+            break;
+        case GR_CBOX:                                /* ARBI: SCL > BOX, the CHORD BOX's chords */
+            cv_oy = 0;
+            graph_cbox_page((int32_t)cv_h);
             break;
         case GR_FX:
             graph_fx(t, c);
@@ -2445,6 +2787,11 @@ static void draw_graph(void)
         case GR_GROUTE:                              /* MPE fork, EDIT > GESTURES */
             cv_oy = 0;
             graph_groute();
+            break;
+        case GR_PNOTE:                               /* ARBI: the piano roll's NOTE, TAKE (ui_roll.c) */
+        case GR_PTAKE:
+            cv_oy = 0;
+            ur_graph((int32_t)graph_h());
             break;
         case GR_RECSET:                              /* MPE fork, GLO > REC */
             cv_oy = 0;

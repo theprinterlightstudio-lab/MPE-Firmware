@@ -1,0 +1,142 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     ARBI MPE 1 web suite: the home page. Installer, editor, sound designer, sequencer and the virtual FM-1.
+     Built on Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARBI MPE 1</title>
+<meta name="description" content="ARBI MPE 1: MPE firmware for the M-VAVE FM-1, made for the Seaboard. Install it, edit it, design sounds and sequence, all in the browser.">
+<script src="suite.js" data-page="index"></script>
+<style>
+:root{--bg:#0c0c0e;--panel:#18181c;--card:#202026;--line:#33333b;--fg:#fff;--dim:#a2a2ad;--red:#e0262b;--red2:#ff3b40;--acc:#ffd23f;--gr:#3dff7a}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:700 17px/1.4 "Segoe UI",Inter,Arial,sans-serif}
+a{color:inherit}
+.hero{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:48px;align-items:center;max-width:1240px;margin:0 auto;padding:48px 28px 28px}
+.logo{width:100%;aspect-ratio:1;border-radius:28px;background:#000 url(arbi-mpe-1.jpg) center/cover;box-shadow:0 0 0 1px #222,0 20px 80px rgba(224,38,43,.25);animation:in 1.2s ease-out both}
+@keyframes in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+.hero h1{font-size:72px;line-height:1;margin:0 0 6px;font-weight:900;letter-spacing:1px}
+.hero h1 span{color:var(--red2)}
+.tag{font-size:22px;color:var(--dim);margin:0 0 22px;letter-spacing:2px}
+.lead{font-size:22px;line-height:1.45;margin:0 0 22px;max-width:34em}
+.lead b{color:var(--acc)}
+.dots{display:flex;gap:10px;margin:0 0 26px}
+.dots i{width:14px;height:14px;border-radius:50%;background:#fff;opacity:.9}
+.dots i.r{background:var(--red2);animation:run 2s steps(1) infinite}
+@keyframes run{0%{transform:translateX(0)}20%{transform:translateX(24px)}40%{transform:translateX(48px)}60%{transform:translateX(72px)}80%{transform:translateX(96px)}}
+.dots{position:relative}.dots i.r{position:absolute;left:0;top:0}
+.check{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-block;background:var(--red);color:#fff;border:0;border-radius:10px;padding:14px 24px;font:900 20px "Segoe UI",Inter,Arial,sans-serif;cursor:pointer;text-decoration:none}
+.btn.ghost{background:transparent;border:3px solid #fff;padding:11px 21px}
+.pill{background:var(--panel);border-radius:10px;padding:12px 16px;font-size:17px;display:flex;align-items:center;gap:10px}
+.led{width:12px;height:12px;border-radius:50%;background:#555;flex:none}
+.led.ok{background:var(--gr);box-shadow:0 0 8px var(--gr)}.led.no{background:var(--acc)}
+.cards{max-width:1240px;margin:0 auto;padding:10px 28px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:18px}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:22px 24px 24px;text-decoration:none;display:flex;flex-direction:column;gap:10px;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--red);transform:translateY(-2px)}
+.card .n{color:var(--red2);font-size:18px;letter-spacing:2px}
+.card h2{margin:0;font-size:34px;font-weight:900;letter-spacing:.5px}
+.card p{margin:0;color:#d4d4da;font-size:18px;font-weight:600;line-height:1.45}
+.card ul{margin:0;padding-left:20px;color:var(--dim);font-size:16px;font-weight:600;line-height:1.5}
+.card .go{margin-top:auto;padding-top:8px;color:var(--acc);font-size:19px;font-weight:900}
+.card.v{background:linear-gradient(135deg,#1a1012,#18181c 60%)}
+.before{max-width:1240px;margin:0 auto;padding:6px 28px 10px}
+.before .box{background:#121215;border-left:6px solid var(--acc);border-radius:10px;padding:16px 22px}
+.before h3{margin:0 0 8px;font-size:22px}
+.before ol{margin:0;padding-left:24px;font-size:18px;line-height:1.6;font-weight:600}
+footer{max-width:1240px;margin:0 auto;padding:22px 28px 40px;color:var(--dim);font:500 14px/1.6 "Segoe UI",Inter,Arial,sans-serif}
+footer b{color:#fff}
+@media (max-width:860px){.hero{grid-template-columns:1fr;gap:24px;padding-top:24px}.hero h1{font-size:52px}.logo{max-width:360px}}
+</style>
+</head>
+<body>
+<section class="hero">
+  <div class="logo" role="img" aria-label="ARBI MPE 1"></div>
+  <div>
+    <h1>ARBI <span>MPE</span> 1</h1>
+    <p class="tag">MIDI POLYPHONIC EXPRESSION FOR THE FM-1</p>
+    <div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="r"></i></div>
+    <p class="lead">Firmware for the M-VAVE FM-1, made for the Seaboard: every finger its own voice, with
+      <b>Slide</b>, <b>Press</b>, <b>Lift</b>, <b>Strike</b> and <b>Glide</b> on every sound. Install it, set it up, design
+      sounds and record expressive takes, all from this browser.</p>
+    <div class="check">
+      <a class="btn" href="install.html">INSTALL</a>
+      <button class="btn ghost" id="find" type="button">FIND MY FM-1</button>
+      <div class="pill" id="state"><span class="led" id="led"></span><span id="stext">Chrome or Edge, USB cable straight to the computer</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="cards">
+  <a class="card" href="install.html">
+    <span class="n">1 · INSTALL</span><h2>WEB INSTALLER</h2>
+    <p>Put ARBI MPE 1 on your FM-1 over USB, from the browser. No tools to install.</p>
+    <ul><li>Checks the package before it writes</li><li>Back to the official V15 any time, with a full backup first</li></ul>
+    <span class="go">Install →</span>
+  </a>
+  <a class="card" href="editor.html">
+    <span class="n">2 · SET UP</span><h2>WEB EDITOR</h2>
+    <p>The whole FM-1 from your computer: global settings, MIDI and MPE routing, the four tracks and mixer.</p>
+    <ul><li>Library, user presets, FM6 banks and samples</li><li>Projects and full backups</li></ul>
+    <span class="go">Open the editor →</span>
+  </a>
+  <a class="card" href="sound.html">
+    <span class="n">3 · DESIGN</span><h2>SOUND DESIGNER</h2>
+    <p>Every sound, every engine: M1 with OSC 3, filter, envelopes, and how the Seaboard plays it.</p>
+    <ul><li>Gesture curves for Slide, Press, Lift, Strike, Glide</li><li>SAVE IN PLACE, REVERT, BACK TO FACTORY</li></ul>
+    <span class="go">Design sounds →</span>
+  </a>
+  <a class="card" href="seq.html">
+    <span class="n">4 · RECORD</span><h2>SEQUENCER</h2>
+    <p>MPE on: one piano roll, up to 512 steps, every note with its own gestures. MPE off: 4 tracks × 64 steps.</p>
+    <ul><li>See and edit Press, Slide, Lift and bend per note</li><li>Save the take on the FM-1</li></ul>
+    <span class="go">Open the sequencer →</span>
+  </a>
+  <a class="card v" href="virtual/">
+    <span class="n">5 · TRY</span><h2>VIRTUAL FM-1</h2>
+    <p>The firmware itself, running in the browser: screen, knobs, keys and sound. Play it with the Seaboard.</p>
+    <ul><li>Turn VIRTUAL FM-1 ON in the top bar and every tool here talks to it</li><li>Test installs, sounds and takes without touching the real FM-1</li></ul>
+    <span class="go">Switch it on →</span>
+  </a>
+</section>
+
+<section class="before"><div class="box">
+  <h3>Before you connect</h3>
+  <ol>
+    <li>Use <b>Chrome</b> or <b>Edge</b> on a computer, and allow MIDI with SysEx when asked.</li>
+    <li>Close <b>FM Buddy</b> and any DAW that holds the FM-1's MIDI port: only one program can use it at a time.</li>
+    <li>Plug the USB cable straight into the computer (no hub). Keep the page open while it writes.</li>
+  </ol>
+</div></section>
+
+<footer>
+  <b>ARBI MPE 1</b> is free software under the GPL-3.0, with no warranty. It is built on <b>Felucca</b> by Leo Kuroshita
+  (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>
+  (<a href="https://github.com/hugelton/Felucca" target="_blank" rel="noopener">source</a>), and on the MPE work of
+  felucca-engines. The virtual FM-1 follows charlesvestal's X0X browser build. Full credits and licences:
+  <a href="firmware/LICENSING.md">LICENSING.md</a>, <a href="firmware/LICENSES/">all licence texts</a>.<br>
+  M-VAVE and FM-1 are trademarks of their respective owners; ROLI and Seaboard are trademarks of their respective owners.
+  ARBI MPE 1 is not affiliated with or endorsed by them.
+</footer>
+
+<script>
+"use strict";
+// FIND MY FM-1: lists the MIDI ports (no SysEx, nothing is sent) and says whether an FM-1 is there.
+const $ = (id) => document.getElementById(id);
+$("find").onclick = async () => {
+  const say = (cls, t) => { $("led").className = "led " + cls; $("stext").textContent = t; };
+  if (window.VFM1 && window.VFM1.on) { say("ok", "VIRTUAL FM-1 is ON: the tools here use the Virtual FM-1 tab"); return; }
+  if (!navigator.requestMIDIAccess) { say("no", "This browser has no Web MIDI: use Chrome or Edge"); return; }
+  try {
+    const acc = await navigator.requestMIDIAccess();
+    const ports = [...acc.inputs.values()].map((p) => p.name || "");
+    const fm1 = ports.find((n) => /felucca|arbi|fm-?1/i.test(n));
+    if (fm1) say("ok", `Found: ${fm1}${/felucca|arbi/i.test(fm1) ? " (ARBI MPE 1 / Felucca is running)" : " (official firmware: INSTALL first)"}`);
+    else say("no", ports.length ? `No FM-1 among: ${ports.join(", ")}` : "No MIDI devices: plug in the FM-1 and press again");
+  } catch (e) { say("no", "MIDI was not allowed"); }
+};
+</script>
+</body>
+</html>

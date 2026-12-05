@@ -1198,10 +1198,17 @@ static int mpe_rec_test(void)
     song.rec = 1; seq_start(); events_block(CTL);
     queued(0x92, 67, 90, 1);                           /* a Seaboard note on channel 3 */
     v = voice_of(t, 67);
+#if FELUCCA_ROLL                                       /* ARBI MPE 1: MPE mode records into the piano roll (roll_test.c) */
+    ok = !step_has(t, 67, &at) && v && v->mch == 2u;
+    queued(0x82, 67, 40, 1);
+    ok &= !gate_note(t, 67) && roll.h.n == 1u && roll.note[0].note == 67u && roll.note[0].lift == 40u;
+    bad += check("MPE: armed and playing, a Seaboard note records into the piano roll, not the steps, and still sounds on its own voice", ok);
+#else
     ok = step_has(t, 67, &at) && at < 2u && v && v->mch == 2u;
     queued(0x82, 67, 40, 1);
     ok &= !gate_note(t, 67);
     bad += check("MPE: armed and playing, a Seaboard note records into the step (with its velocity) and still sounds on its own voice", ok);
+#endif
     seq_stop(); events_block(CTL);
     song.rec = 0;
     for (i = 0; i < 64u; i++)
@@ -1315,6 +1322,7 @@ static int mpe_rec_test(void)
         bad += check("MPE: the Seaboard follows the selected track; a held note ends where it started", ok);
     }
 
+#if !FELUCCA_ROLL                                  /* (ARBI MPE 1: with the piano roll, no gesture lanes) */
     /* MPE fork, gest_lane.c: armed, the finger's GLIDE / PRESS / SLIDE written 4 times a step; played back, the step's
      * note starts on the track's play channel, which takes the samples as the sequencer passes them */
     for (i = 0; i < 64u; i++)
@@ -1370,6 +1378,7 @@ static int mpe_rec_test(void)
     t->mw = 0;
     bad += check("MPE: REC MODE DUB: the MOD WHEEL / EXPRESSION / master pressure moved in a take are recorded and played", ok);
     glane_clear(0);
+#endif
     return bad;
 }
 /* MPE's master channel (the one below BASE CH: MIDI CH1): the whole MPE part's. Its bend bends every note on top of

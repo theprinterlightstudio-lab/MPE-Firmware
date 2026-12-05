@@ -1240,3 +1240,79 @@ device gone at ~0.3 s, the MIDI port gone at ~0.57 s and back at ~1.15 s; ON -> 
 at ~0.6 s while the MIDI port was not seen to disappear at all (so do not wait for a disconnect event: after
 a real change, wait ~1.5 s and open again). What the editor sends in that window is lost, `WATCH` ends with the
 bus reset (send `INFO` and `WATCH` again after reconnecting), and a backup in progress answers rc 5 (stale).
+
+## ARBI: SOUND (82; ARBI MPE 1, INFO `58 01 1`)
+
+The sound editor's command (`firmware/src/editor_sound.c`, `web/sound.html`). It acts on the **selected** track's sound
+(select track 1, the MPE part, with `TRACK` first). Firmware without the tag answers nothing.
+
+| op | Request | What it does |
+| --- | --- | --- |
+| 0 | `0` | the reply below |
+| 1 | `1`, 29 bytes: a curve block | the sound's own gesture curves (core.h `mpe_gest`), live |
+| 2 | `2`, 5 routes, 5 × v14 amounts | EDIT > GESTURES: where each gesture goes, live |
+| 3 | `3`, 29 bytes: a curve block | the GLOBAL curves (every sound that has no curve of its own); saved with the settings |
+| 4 | `4` | **SAVE in place** (below) |
+| 5 | `5` | the sound loaded again as it was saved (unsaved edits dropped) |
+| 6 | `6` | **FORGET**: a factory sound's saved edits dropped, the factory sound loaded again (a user preset: rc 1) |
+| 7 | `7` | live: `7, 0`, then per gesture (STRIKE GLIDE SLIDE PRESS LIFT) has 0/1, input v14, curve output v14 (−8192..8191 = −100..100 %) |
+| 8 | `8` | `8, 0, count`, then count × (engine, preset): the factory sounds the store holds |
+
+Reply of ops 0..6: op, rc, track, engine, preset, user (slot + 1, 0 factory), flags (bit 0: a factory sound with edits
+saved in place, bit 1: gestures kept for it in place), the sound's curve block (29), GLOBAL's (29), 5 routes, 5 × v14
+amounts, BEND RNG, SLIDE's CC + 1 (0: CC74), PRESS's source, the sound's name (string), SOV_N (32), GEST_TAB_N (32).
+rc: 0 ok, 1 bad request, 2 flash (or the transport would not stop: a save stops it first, as `PROJECT` does), 5 full.
+
+**Curve block** (29 bytes, all 7 bit): `[4g + k]` gesture g's START + 51 (−50..47: below 0 no dead zone, the curve starts
+that high), P1 / P2 / END + 1 (0..50, 2 % steps); 0 = the default (0 / 34 / 66 / 100 %). `[20]` flags: bit g gesture g
+has its own curve, bit 5 SLIDE is a V. `[21..28]` the DEPTH fields 0..7 (PRESS LEVEL, PRESS BRIGHT, STRIKE LEVEL, STRIKE
+BRIGHT, STRIKE ATTACK, SLIDE BRIGHT, LIFT BRIGHT, LIFT RELEASE; 0 = as before). A byte out of range reads as the default.
+
+**Routes**: 0 DEFAULT (its amount −100..100: 0..200 % of the default expression), 1 OFF, 2 + d a matrix destination d
+(1 PITCH .. 19 E8, the `DST` names of id 50; amount −64..64).
+
+**SAVE in place** writes the sound into the patch it came from, never another one:
+- a **user preset** (user ≠ 0): its own slot is rewritten (`UP_STORE` of that slot, its name and category kept);
+- a **factory sound**: its parameters go into the *sound store*, keyed by (engine, preset); loading that factory sound
+  again anywhere (the browser, Program Change, `PRESET`) gives the saved values. The firmware's factory table is never
+  changed; op 6 brings the original back. The store holds 32 sounds (rc 5 when full).
+- either way the gesture curves, routes and ARP / SCL / CHORD are kept for the sound as the device's own SAVE on a
+  gesture page does (settings, `gest_tab`).
+
+The sound store is flash object 45 (A/B at 0xD0000 / 0xD1000, just below the recorded gestures at the top of user
+sample slot 3, which is **32 KiB** since: a USR3 sample longer than that no longer loads). Its payload: "SOV1", P_COUNT,
+0, 0, 0, then 32 entries of 116 bytes: used, engine, preset, 0, then each parameter + 64 (the track's own: 64). A store
+of another P_COUNT is ignored. The full backup (65-67) does not carry it.
+
+## ARBI: TAKE (83; ARBI MPE 1, INFO `59 01 1`)
+
+The piano roll's take (`firmware/src/roll.c`, `editor_take.c`, `web/seq.html`): MPE mode's one-track sequencer, up to
+512 steps (32 bars) and 192 notes, each note with its own gestures. Time is in ticks, 8 a 1/16 step. Firmware without
+the tag (or built with `FELUCCA_ROLL=0`) answers nothing.
+
+| op | Request | What it does |
+| --- | --- | --- |
+| 0 | `0` | the head (below) |
+| 1 | `1`, from (2 × 7 bits), count | `1, rc, head, from (2), k`, then k ≤ 8 notes from `from` |
+| 2 | `2`, bars (1..32), QUANT (0 OFF, 1 1/32, 2 1/16, 3 1/8, 4 1/4), MODE (0 OVERDUB, 1 REPLACE, 2 GESTURE) | the take's settings (an out-of-range QUANT or MODE kept) |
+| 3 | `3`, index (2 × 7 bits), a note (72 bytes) | note `index` replaced; `index` = n adds it (rc 5: full) |
+| 4 | `4`, index (2 × 7 bits) | the note deleted (the last note takes its index) |
+| 5 | `5` | CLEAR: no notes |
+| 6 | `6` | **SAVE** the take to flash (the transport is stopped first) |
+| 7 | `7` | **REVERT**: the saved take back (rc 1: none saved) |
+
+Every reply (but op 1's, which adds its notes) is `op, rc, head`. rc: 0 ok, 1 bad request (or nothing saved), 2 flash
+(or the transport would not stop), 5 full.
+
+**Head**: bars, n (2 × 7 bits), QUANT, MODE, the part it plays (0..3), BEND range in semitones, flags (bit 0 a take is
+saved, 1 changed since, 2 a note did not fit while recording, 3 playing, 4 recording, 5 MPE mode on), the tick playing
+(2 × 7 bits), a change count (7 bits: it moves with every change, a recorded note too: read the notes again), the most
+notes (2 × 7 bits).
+
+**Note** (72 bytes): start, length (ticks, 2 × 7 bits each), note, STRIKE (1..127), LIFT, flags (bit 0: from the FM-1's
+keys, no gestures), 16 × GLIDE (v14, the pitch bend as received; the BEND range above), 16 × PRESS, 16 × SLIDE (0..127).
+The 16 points spread evenly over the note's length.
+
+The take lives in RAM; SAVE writes it into the recorded gestures' flash (A/B copies of 16 KiB at 0xD2000 / 0xD6000, the
+newer valid copy wins: a save cut short keeps the one before). It loads at power-on. The full backup (65-67) does not
+carry it.

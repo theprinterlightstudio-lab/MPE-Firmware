@@ -72,7 +72,7 @@ static void timer5_start(void)                 /* OSC /4 = 6 MHz, PRD 600 -> 10 
 
 /* MPE fork: the power-on splash's fades (ui_draw.c draw_splash_at): from level a to b over ms, as many frames as
  * the screen takes in that time (TIMER4: the tick does not run yet) */
-#define SPLASH_MS 1200u
+#define SPLASH_MS 2000u                                 /* (ARBI, Dec 5: 1200 -> 2000, on a little longer) */
 #define SPLASH_IN_MS 400u
 #define SPLASH_OUT_MS 250u
 static uint32_t splash_t0;
@@ -179,6 +179,10 @@ static void fm1_main(void)
     uint8_t c1_told = 0;                                /* 2ND CORE MISREAD shown (and ON cleared) */
 #endif
     persist_boot();
+    roll_boot();                                        /* ARBI MPE 1: the piano roll's saved take (roll_store.c) */
+#if FELUCCA_OTA
+    snd_store_boot();                                   /* ARBI: factory sounds saved in place (editor_sound.c) */
+#endif
 #if FELUCCA_OTA
     if (flash_ok)
         ota_boot_cleanup();                             /* staging area left by an update */
@@ -194,7 +198,7 @@ static void fm1_main(void)
         irq_restore(f);
     }
 #endif
-    splash_t0 = fm1_ticks();                           /* MPE fork: the splash fades in (ui_draw.c), 1200 ms in all */
+    splash_t0 = fm1_ticks();                           /* MPE fork: the splash fades in (ui_draw.c), 2000 ms in all */
     splash_fade(0, 16, SPLASH_IN_MS);
     if (felucca_dbg.magic != DBG_MAGIC) {
         memset(&felucca_dbg, 0, sizeof felucca_dbg);
@@ -246,13 +250,18 @@ static void fm1_main(void)
         ui_xl |= 2u;                          /* emulator shows */
         settings_save();
     }
+    if (!(ui_xl & 4u)) {                      /* ARBI (Dec 5): STYLE BANNER the default, once (ui_xl bit 2; another */
+        ui_style = ST_BANNER;                 /* STYLE picked after stays) */
+        ui_xl |= 4u;
+        settings_save();
+    }
     if (!autosave_boot(boot_clean))           /* (1.2) the last session's music, under the splash; */
         song.g[G_ROUTE] = ROUTE_MPE;          /* MPE fork: without one, MIDI IN starts in MPE (a saved one keeps its own) */
 #if FELUCCA_BT
     bt_boot();                                /* MPE fork, the BT build: Bluetooth starts (radio.c; GLO > BT OFF: not) */
 #endif
     while (fm1_ticks() - splash_t0 < (SPLASH_MS - SPLASH_OUT_MS) * 1000u * FM1_TICKS_PER_US) {   /* the splash held
-                                              * (MPE fork: until 1200 ms less its fade out); the pot followed */
+                                              * (MPE fork: until 2000 ms less its fade out); the pot followed */
 #if !FELUCCA_BT
         {   /* the red dot runs along the five, a step every 110 ms (ui_draw.c splash_dots) */
             static uint32_t shown = 99u;

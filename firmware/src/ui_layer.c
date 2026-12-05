@@ -440,6 +440,18 @@ static void rec_clear(void)
         ui_message("STOP TO EDIT");
         return;
     }
+#if FELUCCA_ROLL
+    if (roll_mpe()) {                                   /* ARBI: MPE mode, the piano roll's take (SAVE held on the */
+        roll_ready();                                   /* roll's pages: back to the saved one, ui_roll.c) */
+        if (!roll.h.n) {
+            ui_message("NOTHING TO CLEAR");
+            return;
+        }
+        roll_clear();
+        ui_message("TAKE CLEARED");
+        return;
+    }
+#endif
     if (seq_is_empty(t) && !motion_count(t) && !glane_any[trk_index(t)]) {
         ui_message("NOTHING TO CLEAR");
         return;

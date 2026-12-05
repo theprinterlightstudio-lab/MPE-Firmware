@@ -17,11 +17,17 @@
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
 #ifndef FELUCCA_SLICE
-#define FELUCCA_SLICE 1          /* the SLICE engine (eng_slice.c), engine 13; FELUCCA_SLICE=0 builds without it */
+#define FELUCCA_SLICE 0          /* the SLICE engine (eng_slice.c), engine 13. ARBI MPE 1: off by default (flash room for M1,
+                                  * the gesture DEPTH and the Equator2-style sounds); FELUCCA_SLICE=1 builds it again */
 #endif
 #ifndef FELUCCA_FM4
 #define FELUCCA_FM4 0            /* the DIGITAL engine (eng_digital.c, four-operator FM): kept in the tree, not built
                                   * by default; replaced by FM6, its sounds convert (fm4_convert.c) */
+#endif
+#ifndef FELUCCA_ROLL
+#define FELUCCA_ROLL 1           /* ARBI MPE 1: SEQ in MPE mode is the one-track piano roll (roll.c), every note with its
+                                  * own gestures; it takes the per-track gesture lanes' RAM and flash (gest_lane.c,
+                                  * gest_store.c: built only with FELUCCA_ROLL=0) */
 #endif
 #ifndef FELUCCA_M1
 #define FELUCCA_M1 1             /* the M1 oscillator scaffold: stable ID 14; 0 keeps the ID reserved/unavailable */
@@ -80,6 +86,15 @@ enum {                          /* per-track parameters */
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
+/* ARBI MPE 1: M1's OSC 3 (engines.c m1_render, EDIT > OSC 3) keeps its four values in track values only DIGITAL's
+ * operators used (retired, FELUCCA_FM4; a track is one engine at a time): no new parameter, so P_COUNT and every
+ * stored format (projects: FUN10 has no spare byte left; user presets; the sound store; the editor protocol) stay
+ * as they are. Each slot's TP default (0) is OSC 3's: LEVEL 0 = off (every M1 sound of before), WAVE SAW, TUNE and
+ * FINE 0. M1's own descriptors (params.c M1_O3_DESC: track_desc, param_desc_of) give their names and ranges */
+#define P_O3LVL P_FM1_ATK
+#define P_O3WAV P_FM1_DEC
+#define P_O3TUN P_FM1_REL
+#define P_O3FIN P_FM2_ATK
 
 enum {                          /* global parameters */
     G_BPM, G_SWING, G_CLOCK, G_TUNE,
@@ -381,7 +396,10 @@ typedef struct {
     uint8_t lift;                            /* MPE (LIFT): the last note-off's release velocity, 0 while a note sounds */
 } midi_channel_t;
 #define MCH_PLAY 16u                 /* MPE fork: 16 + track, a track's recorded gestures (gest_lane.c), as a channel */
-static midi_channel_t midi_ch[16 + NTRK];
+#define MCH_ROLL (MCH_PLAY + NTRK)   /* ARBI: the piano roll's notes, each on its own channel (roll.c) */
+#define ROLL_NCH 8u
+#define MCH_END (MCH_ROLL + ROLL_NCH)   /* (a voice's mch below this: an MPE voice) */
+static midi_channel_t midi_ch[MCH_END];
 
 /* MPE expression (Seaboard 5D: STRIKE = VEL, PRESS, GLIDE = bend, SLIDE = CC74, LIFT = release velocity).
  * mpe_bend: the member channels' bend range in semitones until a channel's own RPN 0 (MENU > MIDI > BEND RNG in MPE
@@ -496,6 +514,7 @@ static inline uint8_t gest_byte_fit(uint32_t i, uint32_t v)
 {
     uint32_t k = i % GK_N;
     return i == GEST_FLAGS ? (uint8_t)(v & 63u)
+         : i > GEST_FLAGS && i < GEST_BYTES ? (uint8_t)v       /* (ARBI: the DEPTH fields, gest_depth) */
          : i < GEST_FLAGS && v <= (uint32_t)(gest_max(k) - gest_min(k) + 1) ? (uint8_t)v : 0u;
 }
 static inline int32_t gest_get(const uint8_t *b, uint32_t g, uint32_t k)
@@ -556,6 +575,68 @@ static int32_t gest_curve_bi(uint32_t tr, uint32_t g, int32_t x)
         return y;
     return x < 0 ? -y : y;
 }
+/* ARBI, gesture DEPTH (GLO > STRIKE .. LIFT, OCT+: the DEPTH row): what a gesture does after its curve, per sound.
+ * Eight fields of 3 bits in the curve block's spare bytes 21..23 (LE, field f at bit 3f), in the same block as the curve
+ * (the sound's own when the gesture has its own curve, else GLOBAL's): saved wherever the curves are (SAVE in place,
+ * user presets, the settings; a project keeps the curves only). 0 = as before (every older block: nothing changes);
+ *   LEVEL  1..7: the gesture's level range in dB (6 x v: 6..42 dB), an equal-loudness (dB) law instead of the linear
+ *          gain: PRESS 0 % = -range, 100 % = full; STRIKE velocity 1 = -range, 127 = full. PRESS LEVEL also holds each
+ *          voice's pressure from its note-off (the Seaboard drops it to 0 just before: the tail keeps its level)
+ *   BRIGHT 1..7: the cutoff amount 0, 10 .. 60 (as before: STRIKE 20, PRESS 30, SLIDE 40, LIFT -30: LIFT darkens)
+ *   ATTACK 1..7: how much STRIKE speeds the attack: 1 none, 3 as before, 7 the most (a soft strike slower, a hard faster)
+ *   RELEASE 1..7: how much a fast LIFT shortens the release: 1 none, 7 up to 7 x faster */
+enum { GD_PRESS_LVL, GD_PRESS_BRT, GD_STRIKE_LVL, GD_STRIKE_BRT, GD_STRIKE_ATK, GD_SLIDE_BRT, GD_LIFT_BRT, GD_LIFT_REL,
+       GD_N };
+#define GEST_DEPTH_AT 21u
+#define GD_MAX 7u
+static const uint8_t GD_GEST[GD_N] = {GEST_PRESS, GEST_PRESS, GEST_STRIKE, GEST_STRIKE, GEST_STRIKE, GEST_SLIDE,
+                                      GEST_LIFT, GEST_LIFT};
+static inline uint32_t gd_get(const uint8_t *b, uint32_t f)
+{
+    uint32_t w = (uint32_t)b[GEST_DEPTH_AT] | (uint32_t)b[GEST_DEPTH_AT + 1u] << 8 | (uint32_t)b[GEST_DEPTH_AT + 2u] << 16;
+    return (w >> (3u * (f % GD_N))) & 7u;
+}
+static inline void gd_put(uint8_t *b, uint32_t f, uint32_t v)
+{
+    uint32_t w = (uint32_t)b[GEST_DEPTH_AT] | (uint32_t)b[GEST_DEPTH_AT + 1u] << 8 | (uint32_t)b[GEST_DEPTH_AT + 2u] << 16;
+    w = (w & ~(7u << (3u * (f % GD_N)))) | (v > GD_MAX ? GD_MAX : v) << (3u * (f % GD_N));
+    b[GEST_DEPTH_AT] = (uint8_t)w;
+    b[GEST_DEPTH_AT + 1u] = (uint8_t)(w >> 8);
+    b[GEST_DEPTH_AT + 2u] = (uint8_t)(w >> 16);
+}
+/* field f of part tr's DEPTH (0: as before) */
+static inline uint32_t gest_depth(uint32_t tr, uint32_t f) { return gd_get(gest_src(tr, GD_GEST[f % GD_N]), f); }
+/* a DEPTH BRIGHT field: the cutoff amount it plays (def: as before) */
+static inline int32_t gd_bright(uint32_t tr, uint32_t f, int32_t def)
+{
+    uint32_t v = gest_depth(tr, f);
+    return !v ? def : (def < 0 ? -10 : 10) * (int32_t)(v - 1u);
+}
+/* 0 dB .. -att: the gain (Q15) of an attenuation att in dB x 256 (2^(-att / 6.02), 1/16 octave table, interpolated) */
+static __attribute__((noinline)) int32_t db_gain(int32_t att)
+{
+    static const uint16_t T[17] = {32767, 31378, 30047, 28774, 27554, 26385, 25267, 24196, 23170, 22187, 21247, 20346,
+                                   19483, 18657, 17866, 17109, 16384};
+    int32_t e, n, i, f, g;
+    if (att <= 0)
+        return 32767;
+    e = (int32_t)(((int64_t)att * 10885) >> 16);       /* octaves x 256 (1 / 6.0206) */
+    n = e >> 8;
+    if (n >= 15)
+        return 0;
+    i = (e & 255) >> 4;
+    f = e & 15;
+    g = T[i] + (((int32_t)T[i + 1] - T[i]) * f >> 4);
+    return g >> n;
+}
+/* x 0..32767 (a curve's output) through a LEVEL of v (1..7): its gain, Q15 */
+static inline int32_t gd_level(uint32_t v, int32_t x)
+{
+    x = x < 0 ? 0 : x > 32767 ? 32767 : x;
+    return db_gain((int32_t)(((int64_t)(6 * 256) * (int32_t)v * (32767 - x)) >> 15));   /* (no divide: a hot path) */
+}
+static uint8_t gest_last_vel[NTRK];          /* ARBI: the last note-on's velocity as played (the STRIKE page's dot) */
+
 /* a note's velocity (STRIKE) through the curve: 1..127 */
 static inline uint32_t gest_vel(uint32_t tr, uint32_t vel)
 {

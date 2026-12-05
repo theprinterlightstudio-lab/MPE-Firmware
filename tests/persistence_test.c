@@ -725,8 +725,9 @@ int main(void)
                   irq_races == 3u && song.playing && !transport_req && persist_pending && erases == before);
     bad += mig_test();
     bad += autosave_test();
+#if !FELUCCA_ROLL                                   /* (ARBI MPE 1: with the piano roll, no gesture lanes) */
     {   /* MPE fork, gest_store.c: the recorded gestures saved with project slot C, back with it, gone with its erase;
-         * the gesture area is the top of user slot 3 (USR3 40 KiB) */
+         * the gesture area is the top of user slot 3 (USR3 40 KiB; ARBI: 32 KiB, the sound store below it) */
         uint32_t k, ok3 = 1, tr;
         glane_t want[NTRK][GL_N];
         glane_cc_t wcc[NTRK][GL_N];
@@ -753,13 +754,55 @@ int main(void)
         ok3 &= !memcmp(want, glane, sizeof want) && !memcmp(wcc, glane_cc, sizeof wcc) && glane_any[0] && glane_any[2] &&
                !glane_any[1] && glane_rng[0][1] == 48u;
         ok3 &= st_sector(OBJ_GEST0, 0) == GEST_FL_LO && st_sector(OBJ_GEST0 + 4u, 1) + ST_SECTOR <= GEST_FL_HI &&
-               SMP_USER_BASE + 2u * SMP_USER_SIZE + SMP_USER_CAP(2u) == GEST_FL_LO;
+               SMP_USER_BASE + 2u * SMP_USER_SIZE + SMP_USER_CAP(2u) + 0x2000u == GEST_FL_LO;   /* (ARBI: the sound store between) */
         bad += check("MPE: the recorded gestures saved with the project slot and loaded with it (top of USR3)", ok3);
         ok3 = project_erase(2) == 0 && !gest_store_has(OBJ_GEST0 + 2u);
         project_load(1);
         ok3 &= !glane_any[0] && !glane_any[2];
         bad += check("MPE: erased with the project; a project without gestures loads none", ok3);
     }
+#endif
+#if FELUCCA_ROLL
+    {   /* ARBI MPE 1, roll_store.c: the piano roll's take in the gestures' flash (top of USR3), two copies of 4 sectors */
+        uint32_t i, ok4 = 1, e0;
+        transport_req = 0;
+        song.playing = 0;
+        roll_init();
+        roll.h.steps = 256;
+        roll.h.n = 3;
+        for (i = 0; i < 3u; i++) {
+            memset(&roll.note[i], 0, sizeof roll.note[i]);
+            roll.note[i].start = (uint16_t)(i * 40u);
+            roll.note[i].len = 30;
+            roll.note[i].note = (uint8_t)(60u + i);
+            roll.note[i].strike = 99;
+            roll.note[i].press[5] = (uint8_t)(10u * i);
+            roll.note[i].bend[15] = (int16_t)(-1000 * (int32_t)i);
+        }
+        roll.note[2].flags = RF_NEW | RF_PLAIN;
+        e0 = erases;
+        ok4 &= roll_save() == 0 && erases - e0 == 4u && !roll_rs.dirty;
+        ok4 &= nor[GEST_FL_LO] == 'R' && nor[GEST_FL_LO + 1u] == 'O';   /* (copy A first) */
+        roll_init();
+        ok4 &= roll_load() == 0 && roll.h.n == 3u && roll.h.steps == 256u && roll.note[1].note == 61u &&
+               roll.note[2].bend[15] == -2000 && roll.note[2].flags == RF_PLAIN && roll.note[1].press[5] == 10u;
+        bad += check("ARBI roll: the take saved (4 sectors at the top of USR3) and loaded back", ok4);
+        roll.note[0].note = 70;
+        ok4 = roll_save() == 0 && nor[GEST_FL_LO + 0x4000u] == 'R';     /* (the second save: copy B) */
+        nor[GEST_FL_LO + 0x4000u + ST_PAYLOAD_OFF + 20u] ^= 0x55u;      /* B damaged: A's take */
+        ok4 &= roll_load() == 0 && roll.note[0].note == 60u;
+        fail_after = 1;                                                 /* a save cut short: the take before stays */
+        roll.note[0].note = 71;
+        ok4 &= roll_save() == 2;
+        fail_after = -1;
+        ok4 &= roll_load() == 0 && roll.note[0].note == 60u;
+        bad += check("ARBI roll: the newer valid copy wins; a damaged or torn copy keeps the take before", ok4);
+        nor[GEST_FL_LO] = 0;                                            /* (none valid: the take as it is) */
+        roll.h.n = 1;
+        ok4 = roll_load() == 1 && roll.h.n == 1u;
+        bad += check("ARBI roll: no valid copy: nothing loaded", ok4);
+    }
+#endif
     printf("%s\n", bad ? "PERSISTENCE TEST FAILED" : "persistence test passed");
     return bad != 0;
 }

@@ -1,4 +1,40 @@
-# Felucca — MPE fork
+# ARBI MPE 1
+
+MPE firmware for the **M-VAVE FM-1**, made for the **ROLI Seaboard RISE 2**: every finger its own voice, with Slide,
+Press, Lift, Strike and Glide on every sound. Built on [Felucca](https://github.com/hugelton/Felucca) 1.6.1 by
+Leo Kuroshita (Hügelton Instruments) and its MPE fork (monch1962/mvave-fm1-mpe, felucca-engines). GPL-3.0.
+
+## Web suite
+
+Everything runs in Chrome or Edge, over USB MIDI. The site is the `site/` folder (built by `web/make_suite.py`):
+
+| Page | What it does |
+| --- | --- |
+| `index.html` | Home |
+| `install.html` | **Web installer**: writes `site/firmware/ARBI-MPE-1-V1.0.fwsc` to the FM-1; back to official V15 with a full backup |
+| `editor.html` | **Web editor**: global settings, MIDI / MPE routing, tracks, library, samples, projects, backups |
+| `sound.html` | **Sound designer**: every engine, M1 with OSC 3, gesture curves, SAVE IN PLACE (SysEx 82) |
+| `seq.html` | **Sequencer**: MPE piano roll (512 steps, gestures per note) or 4 × 64 steps (SysEx 83) |
+| `virtual/` | **Virtual FM-1**: the firmware itself in WebAssembly, screen, keys and sound, playable from the Seaboard |
+
+**VIRTUAL FM-1 switch** (top bar of every page): ON, the Editor, Sound Designer and Sequencer talk to the Virtual FM-1
+tab instead of the real FM-1, and the installer runs a full dry-run install against a virtual FM-1 that checks every
+byte. Nothing is sent to hardware.
+
+### Local tester
+
+Windows: double-click **`ARBI-TESTER.bat`** in this folder, then use http://localhost:8791/ (it opens by itself).
+WSL / Linux: `sh arbi-tester.sh`. It rebuilds `site/` from this folder (and the Virtual FM-1 when Emscripten is
+installed at `~/emsdk`) and serves it. Close FM Buddy before connecting the real FM-1.
+
+### Publishing
+
+`site/` is committed; `.github/workflows/pages.yml` publishes it on GitHub Pages on every push to `main` that
+changes it (Settings > Pages > Source: GitHub Actions, once).
+
+---
+
+# Felucca — MPE fork (the base)
 
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 

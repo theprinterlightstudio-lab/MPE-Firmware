@@ -30,9 +30,11 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"CHORUS", "[K1-4]ALL TRACKS[FX]FX"},
     {"SCL", "[K2]SCALE[K3]QUANTIZE[SCL]CHORDS"},
     {"CHORD", "[K1]CHORD[KEYS]ONE FINGER[SCL]SCL"},
+    {"BOX", "[K1]ON[K2]TRACK[K3]KEY[K4]MAJ MIN"},   /* (ARBI: SCL > BOX, the CHORD BOX) */
     {"EDIT 1", H_EDIT},
     {"EDIT 2", H_EDIT},
     {"FILTER", "[K1]LP BP HP[K2]CUTOFF[EDIT]VOICE"},
+    {"OSC 3", "[K1]WAVE[K2]TUNE[K3]FINE[K4]LEVEL"},
     {"LANES", H_LANES},
     {"LANES 2", H_LANES},
     {"SLICES", "[K1]SLICE[K2]MOVE[OCT+]SPLIT, JOIN"},
@@ -48,6 +50,9 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"USER", "[K1]SLOT[OCT+]SAVE[SAVE]PRESETS"},
     {"PRESETS", "[K2]ENGINE[K3]FAV[K4]LIST"},
     {"GRID", "[OCT+]ENTER[OCT-]ERASE[K3]VEL"},             /* (MPE fork: SEQ > GRID) */
+    {"ROLL", "[K3]NOTE[OCT+]QUANT[OCT-]DELETE"},           /* (ARBI: the piano roll, ui_roll.c) */
+    {"NOTE", "[EDIT]SHAPE[SAVE]SAVE TAKE"},
+    {"TAKE", "[OCT+]SAVE[OCT-]REVERT"},
     {"REC", "[K1]CLICK[K3]MODE[K4]CLEAR"},               /* (MPE fork: GLO > REC) */
     {"STRIKE", H_GEST},                                /* MPE fork: the gesture curves (ui_gest.c) */
     {"GLIDE", H_GEST},

@@ -8,7 +8,7 @@
  * zoom: no longer used (the large readout); kept as it was saved, unless it holds the LEDS setting (panel.c).
  * favorites.factory[15][28..31]: CLICK / CLICK LEVEL / COUNT-IN (1.1), STYLE, MENU's flags, the layers seen (bytes no
  * engine uses; 0 in older settings = every one's default); [15][27]: SCREEN OFF (1.1.5; 0 = 30 MIN, the default);
- * [15][26]: MENU > DISPLAY > HOME (1.3; 0 = SCOPE, 1 TRACKS, 2 LEVELS (1.5), ui.c ui_home_view);
+ * [15][26]: MENU > DISPLAY > HOME (1.3; 0 = SCOPE, 1 TRACKS, 2 LEVELS (1.5), 3..6 ORBIT 25 / 49, FULL 25 / 49 (ARBI), ui.c ui_home_view);
  * [15][24]: MENU's 1.2 flags SCOPE MIX, STEP PREVIEW ON, CHORD ENTRY ADD (bits 0-2, ui.c ui_prefs2; 0 = the defaults),
  *   1.5 HELP ON (bit 3), 1.5.5 SELECT PAGE (bit 4; 0 = BPM, as before), 1.5.5 SCREEN WAKE PANEL (bit 5; 0 = +MIDI);
  *   1.6.1 2ND CORE ON (bit 7; 0 = OFF, one core, as before);
@@ -104,7 +104,7 @@ static int settings_import(persist_t *p, int n)
                 b &= ~(3u << (2u * f));
         p->favorites.factory[15][28] = (uint8_t)b;
     }
-    if (p->favorites.factory[15][13] > 3u)         /* MPE fork: LARGE XL (ui.c ui_xl): unknown = off */
+    if (p->favorites.factory[15][13] > 7u)         /* MPE fork: LARGE XL (ui.c ui_xl, bits 0..2): unknown = off */
         p->favorites.factory[15][13] = 0;
     if (p->favorites.factory[15][27] > 7u)         /* SCREEN OFF (1.1.5, ui.c SCR_CODE): unknown = 0 (NEVER since 1.1.5.1) */
         p->favorites.factory[15][27] = 0;
@@ -160,6 +160,9 @@ static int settings_import(persist_t *p, int n)
         mpe_src_press = (uint8_t)(p->mpe_more[2] <= 121u ? p->mpe_more[2] : 0u);
         kv_on = p->mpe_more[3] == 2u;                   /* (GLO > KEYS: 2 = ON; else OFF, the default: the old 0 ON / 1 OFF read OFF) */
         kv_curve = (int8_t)(p->mpe_more[4] >= 1u && p->mpe_more[4] <= 11u ? (int32_t)p->mpe_more[4] - 6 : 0);
+#if defined(FELUCCA_FAVORITES) && defined(CBOX_TAG)
+        cbox_unpack(favorites.factory[ENGI_DIGITAL][30], favorites.factory[ENGI_DIGITAL][31]);   /* ARBI: SCL > BOX */
+#endif
 #if FELUCCA_BT
         bt_off = (uint8_t)(p->mpe_more[5] & 1u);        /* GLO > BT (radio.c): OFF, the remembered device */
         bt_mem = (uint16_t)(p->mpe_more[6] | p->mpe_more[7] << 8);
@@ -201,6 +204,10 @@ static void settings_export(persist_t *p)
     memcpy(p->gest_rt, gest_rt, sizeof p->gest_rt);
 #endif
 #ifdef FELUCCA_FAVORITES
+#ifdef CBOX_TAG
+    favorites.factory[ENGI_DIGITAL][30] = CBOX_TAG;   /* ARBI: SCL > BOX (chord_box.c; DIGITAL is never selectable) */
+    favorites.factory[ENGI_DIGITAL][31] = cbox_pack();
+#endif
     memcpy(&p->favorites, &favorites, sizeof favorites);
     favorites_ml_bind();
 #endif

@@ -2,3 +2,13 @@ build/
 .DS_Store
 __pycache__/
 *.fwsc
+ref/
+.arbi_tmp/
+# the web suite's firmware package is published with the site (the rule above ignores *.fwsc elsewhere)
+!site/firmware/*.fwsc
+# kept on this PC only, not published: the Equator2 audit and name maps list ROLI's own preset names
+docs/EQUATOR2_AUDIT.md
+tools/eq2_names.json
+tools/eq2_extras.json
+tests/zz_*.c
+node_modules/

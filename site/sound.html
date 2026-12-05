@@ -1,0 +1,973 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     ARBI MPE 1 Sound Editor: edit the selected part's sound and its MPE gestures over USB-MIDI SysEx and SAVE it in place.
+     Built on Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments (GPL-3.0). One file, no libraries.
+     Protocol: EDITOR_PROTOCOL.md (cmds 1-27, 72-73) and "ARBI: SOUND (82)". Add ?mock=1 for a simulated device. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARBI MPE 1 Sound Editor</title>
+<script src="suite.js" data-page="sound"></script>
+<style>
+:root{--bg:#0c0c0e;--panel:#18181c;--card:#222228;--card2:#2b2b33;--line:#33333b;--fg:#fff;--dim:#a2a2ad;--red:#e0262b;--red2:#ff4a4f;--band:#7d1013;--acc:#ffd23f;--cy:#46d7ff;--gr:#3dff7a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:700 16px/1.25 "Segoe UI",Inter,Arial,sans-serif;min-width:1280px;user-select:none}
+button,select,input{font:inherit}
+.top{display:flex;align-items:center;gap:16px;background:var(--red);padding:12px 20px;position:sticky;top:0;z-index:5}
+.brand{white-space:nowrap;font-size:26px;font-weight:900;letter-spacing:.5px}
+.brand small{font-size:15px;font-weight:700;opacity:.85;margin-left:8px}
+.pill{white-space:nowrap;background:rgba(0,0,0,.28);padding:7px 14px;border-radius:8px;font-size:17px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#777;margin-right:8px;vertical-align:1px}
+.dot.on{background:var(--gr)}
+.parts{display:flex;gap:4px}
+.parts button{background:rgba(0,0,0,.28);color:#fff;border:0;border-radius:8px;padding:7px 12px;font-weight:900;cursor:pointer}
+.parts button.on{background:#fff;color:#000}
+.sp{flex:1}
+.btn{white-space:nowrap;background:#fff;color:#000;border:3px solid #fff;border-radius:8px;padding:8px 18px;font-size:18px;font-weight:900;cursor:pointer}
+.btn.ghost{background:transparent;color:#fff}
+.btn.small{font-size:14px;padding:6px 10px}
+.btn:disabled{opacity:.35;cursor:default}
+.btn.warn{background:var(--acc);border-color:var(--acc);color:#000}
+.toast{position:fixed;right:20px;top:76px;background:#fff;color:#000;padding:12px 18px;border-radius:10px;font-size:18px;font-weight:900;box-shadow:0 6px 30px rgba(0,0,0,.6);opacity:0;transition:opacity .2s;z-index:9;max-width:560px}
+.toast.show{opacity:1}
+.toast.bad{background:var(--acc)}
+.wrap{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px}
+.side{background:var(--panel);border-radius:12px;padding:14px;align-self:start;position:sticky;top:78px;max-height:calc(100vh - 94px);display:flex;flex-direction:column}
+.side h3{margin:0 0 10px;font-size:18px;color:var(--dim);letter-spacing:1px}
+.etabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.etabs span{background:var(--card);padding:5px 9px;border-radius:6px;font-size:14px;cursor:pointer}
+.etabs span.on{background:var(--red)}
+.plist{overflow:auto;flex:1}
+.plist div{padding:8px 10px;border-radius:6px;font-size:18px;display:flex;align-items:center;gap:6px;cursor:pointer}
+.plist div:hover{background:var(--card)}
+.plist div span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.plist div i{font-style:normal;color:var(--dim);font-size:14px}
+.plist div.sel{background:#fff;color:#000}
+.plist div.sel i{color:#555}
+.plist div b{font-size:11px;background:var(--acc);color:#000;padding:2px 5px;border-radius:4px}
+.note{color:var(--dim);font-size:13px;font-weight:600;margin-top:8px}
+.name{background:var(--panel);border-radius:12px;padding:12px 18px;display:flex;align-items:baseline;gap:18px;margin-bottom:16px}
+.name .n{font-size:40px;font-weight:900;letter-spacing:1px}
+.name .c{font-size:18px;color:var(--dim)}
+.name .s{margin-left:auto;font-size:16px;color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.p{background:var(--panel);border-radius:12px;overflow:hidden}
+.p .h{background:var(--band);padding:8px 14px;font-size:18px;font-weight:900;letter-spacing:1.5px;display:flex;justify-content:space-between;gap:10px}
+.p .h em{font-style:normal;font-size:14px;opacity:.85;letter-spacing:1px}
+.p .b{padding:12px 14px}
+svg.g{display:block;width:100%;background:#0a0a0c;border-radius:8px;border:2px solid var(--line);touch-action:none}
+.knobs{display:grid;gap:10px;margin-top:12px}
+.k{background:var(--card);border-radius:8px;padding:8px 6px;text-align:center;cursor:ns-resize;position:relative;min-width:0}
+.k:hover{background:var(--card2)}
+.k .l{font-size:13px;color:var(--dim);letter-spacing:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k .v{font-size:24px;font-weight:900;white-space:nowrap;overflow:hidden}
+.k .v small{font-size:13px;color:var(--dim);margin-left:2px}
+.k .bar{height:7px;background:#3a3a44;border-radius:4px;margin-top:6px;overflow:hidden;position:relative}
+.k .bar i{position:absolute;top:0;bottom:0;background:var(--red2)}
+.k.off{opacity:.35;cursor:default}
+.k select{width:100%;background:transparent;color:#fff;border:0;font-size:20px;font-weight:900;text-align:center;text-align-last:center;cursor:pointer;padding:0}
+.k select option{background:#222;color:#fff}
+.k.sel{cursor:default}
+.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs span{flex:1;text-align:center;background:var(--card);padding:9px 0;border-radius:8px;font-size:17px;cursor:pointer}
+.tabs span.on{background:#fff;color:#000}
+.gs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}
+.gc{background:var(--card);border-radius:8px;padding:8px;cursor:pointer}
+.gc .t{font-size:15px;display:flex;justify-content:space-between;margin-bottom:4px}
+.gc .t span{color:var(--dim);font-size:12px}
+.gc.on{outline:3px solid #fff}
+.row{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:15px;flex-wrap:wrap}
+.chip{background:var(--card);border-radius:6px;padding:6px 10px;color:#fff;border:0;cursor:pointer}
+.chip b{color:var(--acc)}
+.chip select{background:transparent;color:var(--acc);border:0;font-weight:900;font-size:15px;cursor:pointer}
+.chip select option{background:#222;color:#fff}
+.mx{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:16px}
+.mx td{background:var(--card);padding:5px 8px}
+.mx td:first-child{border-radius:6px 0 0 6px;color:var(--dim);width:28px}
+.mx td:last-child{border-radius:0 6px 6px 0;width:74px;text-align:right}
+.mx select{background:transparent;color:#fff;border:0;font-weight:900;font-size:16px;max-width:100%;cursor:pointer}
+.mx select option{background:#222}
+.mx .amt{cursor:ew-resize;font-weight:900}
+.lbl{font-size:13px;color:var(--dim);letter-spacing:1px;margin-top:12px}
+.foot{padding:0 16px 16px;color:var(--dim);font-size:13px;font-weight:600}
+.foot a{color:var(--dim)}
+.cover{position:fixed;inset:0;background:rgba(12,12,14,.92);display:flex;align-items:center;justify-content:center;z-index:8}
+.cover .box{background:var(--panel);border-radius:14px;padding:30px 36px;max-width:640px;text-align:center}
+.cover h2{font-size:30px;margin:0 0 10px}
+.cover p{color:var(--dim);font-size:17px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">ARBI MPE 1<small>SOUND EDITOR</small></div>
+  <div class="pill" id="conn"><span class="dot" id="cdot"></span><span id="ctext">not connected</span></div>
+  <div class="parts" id="parts"></div>
+  <div class="pill">ENGINE <b id="engname">-</b></div>
+  <div class="sp"></div>
+  <div class="pill" id="live">LIVE <b>-</b></div>
+  <button class="btn ghost small" id="btnForget" title="Drop the edits saved for this factory sound">BACK TO FACTORY</button>
+  <button class="btn ghost" id="btnRevert" title="Load this sound again as it was saved">REVERT</button>
+  <button class="btn" id="btnSave" title="Write this sound into the patch it came from">SAVE IN PLACE</button>
+</div>
+<div class="toast" id="toast"></div>
+<div class="cover" id="cover"><div class="box">
+  <h2>ARBI MPE 1 Sound Editor</h2>
+  <p id="coverText">Connect the FM-1 with USB, then press CONNECT. Chrome or Edge asks to allow MIDI with SysEx: allow it.</p>
+  <button class="btn" id="btnConn">CONNECT</button>
+  <p class="note">No FM-1 here? <a href="?mock=1" style="color:#fff">Try it with a simulated device</a>.</p>
+</div></div>
+<div class="wrap">
+  <aside class="side">
+    <h3>SOUNDS</h3>
+    <div class="etabs" id="etabs"></div>
+    <div class="plist" id="plist"></div>
+    <div class="note">Click = load on the FM-1. EDITED = a factory sound with your changes saved in place.</div>
+  </aside>
+  <main>
+    <div class="name"><span class="n" id="sname">-</span><span class="c" id="sinfo"></span><span class="s" id="sdirty"></span></div>
+    <div class="grid">
+      <div class="p" style="grid-column:span 7"><div class="h"><span id="oscTitle">OSCILLATOR</span><em id="oscSub"></em></div><div class="b">
+        <svg class="g" id="osc" viewBox="0 0 700 190" height="190"></svg>
+        <div class="knobs" style="grid-template-columns:repeat(8,1fr)" id="oscK"></div>
+        <div id="osc3" hidden><div class="h" style="margin-top:10px">OSC 3 <em>a third wave · LEVEL 0 = off</em></div>
+        <div class="knobs" style="grid-template-columns:repeat(4,1fr)" id="osc3K"></div></div>
+      </div></div>
+      <div class="p" style="grid-column:span 5"><div class="h">FILTER <em id="fltSub"></em></div><div class="b">
+        <svg class="g" id="flt" viewBox="0 0 500 190" height="190"></svg>
+        <div class="knobs" style="grid-template-columns:repeat(4,1fr)" id="fltK"></div>
+      </div></div>
+      <div class="p" style="grid-column:span 4"><div class="h">AMP ENVELOPE <em>ADSR · drag the points</em></div><div class="b">
+        <svg class="g" id="env" viewBox="0 0 420 170" height="170"></svg>
+        <div class="knobs" style="grid-template-columns:repeat(4,1fr)" id="envK"></div>
+      </div></div>
+      <div class="p" style="grid-column:span 4"><div class="h">LFO <em id="lfoSub"></em></div><div class="b">
+        <svg class="g" id="lfo" viewBox="0 0 420 170" height="170"></svg>
+        <div class="knobs" style="grid-template-columns:repeat(4,1fr)" id="lfoK"></div>
+      </div></div>
+      <div class="p" style="grid-column:span 4"><div class="h">MOD MATRIX + FX</div><div class="b">
+        <table class="mx" id="mx"></table>
+        <div class="knobs" style="grid-template-columns:repeat(4,1fr);margin-top:6px" id="fxK"></div>
+      </div></div>
+      <div class="p" style="grid-column:span 12" id="gpanel"><div class="h">MPE GESTURES · THIS SOUND <em id="gSub">drag the 4 points · the green dot is your finger on the Seaboard</em></div><div class="b">
+        <div style="display:grid;grid-template-columns:560px 1fr;gap:18px">
+          <div>
+            <div class="tabs" id="gtabs"></div>
+            <svg class="g" id="gbig" viewBox="0 0 540 300" height="300"></svg>
+            <div class="row"><span class="chip">SHAPE <select id="gshape"></select></span><span class="chip" id="gown"></span></div>
+          </div>
+          <div>
+            <div class="knobs" style="grid-template-columns:repeat(4,1fr);margin-top:0" id="gK"></div>
+            <div class="lbl">ROUTE + DEPTH</div>
+            <div class="knobs" style="grid-template-columns:repeat(4,1fr);margin-top:6px" id="rK"></div>
+            <div class="gs" id="gs"></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+  </main>
+</div>
+<div class="foot">ARBI MPE 1 Sound Editor. SAVE IN PLACE writes into the sound that is loaded (a factory sound keeps your edits in the FM-1's sound store; a user preset is rewritten in its own slot), never into another user slot.
+Built on Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>. GPL-3.0. <a href="editor.html">Full editor (sequencer, samples, backup)</a>.</div>
+<script id="data" type="application/json">{"TIME_MS_X10":[10,11,12,12,13,14,15,17,18,19,21,22,24,26,28,30,32,34,37,40,43,46,49,53,57,61,66,71,76,82,88,95,102,109,118,127,136,146,157,169,182,196,210,226,243,261,281,302,325,349,376,404,434,467,502,540,580,624,671,722,776,834,897,964,1037,1115,1199,1289,1386,1490,1602,1723,1852,1992,2141,2303,2476,2662,2862,3077,3309,3558,3825,4113,4423,4755,5113,5497,5911,6355,6834,7348,7900,8494,9133,9820,10559,11353,12207,13125,14113,15174,16315,17543,18862,20281,21806,23447,25210,27106,29145,31337,33695,36229,38954,41884,45034,48422,52064,55980,60190,64718,69586,74820,80447,86498,93004,100000],"LFO_HZ_X100":[5,5,6,6,6,7,7,7,8,8,8,9,9,10,10,11,12,12,13,14,14,15,16,17,18,19,20,21,22,23,24,26,27,28,30,32,33,35,37,39,41,43,46,48,51,53,56,59,63,66,69,73,77,81,86,90,95,100,106,112,118,124,131,138,145,153,161,170,179,189,199,210,221,233,246,259,273,288,303,320,337,355,374,395,416,439,462,487,514,541,571,601,634,668,704,742,782,825,869,916,966,1018,1073,1131,1192,1257,1324,1396,1471,1551,1635,1723,1816,1914,2018,2127,2242,2363,2491,2625,2767,2917,3074,3241,3416,3600,3795,4000],"CUTOFF_HZ":[30,32,33,35,37,38,40,42,45,47,49,52,54,57,60,63,66,70,73,77,81,85,89,94,98,103,108,114,120,126,132,139,146,153,161,169,178,187,196,206,217,228,239,251,264,278,292,306,322,338,355,373,392,412,433,455,478,502,528,555,583,612,643,676,710,746,784,824,865,909,955,1004,1055,1108,1164,1223,1285,1351,1419,1491,1566,1646,1729,1817,1909,2006,2107,2214,2326,2444,2568,2698,2835,2979,3130,3289,3455,3630,3814,4008,4211,4424,4648,4884,5132,5392,5665,5952,6254,6571,6904,7254,7621,8008,8414,8840,9288,9759,10253,10773,11319,11893,12496,13129,13794,14494,15228,16000],"LEVEL_DB_X10":[-999,-555,-550,-545,-540,-535,-530,-525,-520,-515,-510,-505,-500,-495,-490,-485,-480,-475,-470,-465,-460,-455,-450,-445,-440,-435,-430,-425,-420,-415,-410,-405,-400,-395,-390,-385,-380,-375,-370,-365,-360,-355,-350,-345,-340,-335,-330,-325,-320,-315,-310,-305,-300,-295,-290,-285,-280,-275,-270,-265,-260,-255,-250,-245,-240,-235,-230,-225,-220,-215,-210,-205,-200,-195,-190,-185,-180,-175,-170,-165,-160,-155,-150,-145,-140,-135,-130,-125,-120,-115,-110,-105,-100,-95,-90,-85,-80,-75,-70,-65,-60,-55,-50,-45,-40,-35,-30,-25,-20,-15,-10,-5,0,5,10,15,20,25,30,35,40,45,50,55,60,65,70,75],"MOCK":{"P_COUNT":111,"G_COUNT":27,"P_E0":103,"NSTEP":64,"TP":[{"label":"LVL","fmt":6,"min":0,"max":127,"def":104,"names":null,"unit":""},{"label":"ATK","fmt":3,"min":0,"max":127,"def":10,"names":null,"unit":""},{"label":"DEC","fmt":3,"min":0,"max":127,"def":70,"names":null,"unit":""},{"label":"SUS","fmt":1,"min":0,"max":127,"def":90,"names":null,"unit":""},{"label":"REL","fmt":3,"min":0,"max":127,"def":60,"names":null,"unit":""},{"label":"FLT","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"PIT","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"SHP","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"FX","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"RATE","fmt":4,"min":0,"max":127,"def":60,"names":null,"unit":""},{"label":"WAVE","fmt":8,"min":0,"max":4,"def":0,"names":["SIN","TRI","SAW","SQR","S&H"],"unit":""},{"label":"PHS","fmt":0,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"FADE","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"PIT","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"FLT","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"SHP","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"AMP","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"MODE","fmt":8,"min":0,"max":14,"def":0,"names":["OFF","UP","DN","UPDN","RND","ORD","REPEAT","DNUP","UP+8","CONV","DIVG","PINKY","THUMB","WALK","CHORD"],"unit":""},{"label":"RATE","fmt":8,"min":0,"max":9,"def":2,"names":["1/4","1/8","1/16","1/32","8T","16T","1/2","1/1","2BAR","4BAR"],"unit":""},{"label":"OCT","fmt":0,"min":1,"max":4,"def":1,"names":null,"unit":""},{"label":"GATE","fmt":1,"min":1,"max":127,"def":64,"names":null,"unit":""},{"label":"SWG","fmt":1,"min":0,"max":100,"def":0,"names":null,"unit":""},{"label":"PROB","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"HOLD","fmt":8,"min":0,"max":1,"def":0,"names":["OFF","ON"],"unit":""},{"label":"ORD","fmt":8,"min":0,"max":1,"def":0,"names":["NOTE","PLAY"],"unit":""},{"label":"ROOT","fmt":10,"min":0,"max":11,"def":0,"names":null,"unit":""},{"label":"SCL","fmt":8,"min":0,"max":15,"def":0,"names":["CHR","MAJ","MIN","DOR","MIX","PEN","MPEN","HARM","PHRY","LYD","LOC","MEL","BLUES","WHOLE","DIMHW","DIMWH"],"unit":""},{"label":"QNT","fmt":8,"min":0,"max":4,"def":0,"names":["OFF","SNAP","WHITE","SEQ","SEQ+T"],"unit":""},{"label":"TRN","fmt":7,"min":-24,"max":24,"def":0,"names":null,"unit":""},{"label":"LEN","fmt":13,"min":1,"max":64,"def":16,"names":null,"unit":""},{"label":"DIV","fmt":8,"min":0,"max":9,"def":2,"names":["1/4","1/8","1/16","1/32","8T","16T","1/2","1/1","2BAR","4BAR"],"unit":""},{"label":"SWG","fmt":1,"min":0,"max":100,"def":0,"names":null,"unit":""},{"label":"GATE","fmt":1,"min":1,"max":127,"def":64,"names":null,"unit":""},{"label":"DST","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"CHO","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"DLY","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"REV","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"VCE","fmt":8,"min":0,"max":3,"def":0,"names":["POLY","MONO","LEG","UNI"],"unit":""},{"label":"GLD","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"PAN","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"MUTE","fmt":8,"min":0,"max":1,"def":0,"names":["OFF","ON"],"unit":""},{"label":"GLMOD","fmt":8,"min":0,"max":1,"def":0,"names":["RATE","TIME"],"unit":""},{"label":"PRIO","fmt":8,"min":0,"max":2,"def":0,"names":["LAST","LOW","HIGH"],"unit":""},{"label":"ALLOC","fmt":8,"min":0,"max":1,"def":0,"names":["ROT","REUSE"],"unit":""},{"label":"DTUNE","fmt":0,"min":0,"max":127,"def":40,"names":null,"unit":""},{"label":"SLCR","fmt":8,"min":0,"max":2,"def":0,"names":["OFF","GATE","STUT"],"unit":""},{"label":"PAT","fmt":0,"min":1,"max":16,"def":1,"names":null,"unit":""},{"label":"RATE","fmt":8,"min":0,"max":5,"def":1,"names":["1/8","1/16","1/32","8T","16T","32T"],"unit":""},{"label":"DEPTH","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"SRC1","fmt":8,"min":0,"max":14,"def":0,"names":["OFF","LFO","ENV","VEL","KEY","RAND","MODW","AT","EXPR","S&H","SLEW","PRES","SLIDE","LIFT","GLIDE"],"unit":""},{"label":"DST1","fmt":8,"min":0,"max":22,"def":0,"names":["OFF","PITCH","CUT","SHP","AMP","PAN","DIST","CHO","DLY","REV","RATE","VIB","E1","E2","E3","E4","E5","E6","E7","E8","DEPTH","VEL","TIME"],"unit":""},{"label":"AMT1","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"SRC2","fmt":8,"min":0,"max":14,"def":0,"names":["OFF","LFO","ENV","VEL","KEY","RAND","MODW","AT","EXPR","S&H","SLEW","PRES","SLIDE","LIFT","GLIDE"],"unit":""},{"label":"DST2","fmt":8,"min":0,"max":22,"def":0,"names":["OFF","PITCH","CUT","SHP","AMP","PAN","DIST","CHO","DLY","REV","RATE","VIB","E1","E2","E3","E4","E5","E6","E7","E8","DEPTH","VEL","TIME"],"unit":""},{"label":"AMT2","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"SRC3","fmt":8,"min":0,"max":14,"def":0,"names":["OFF","LFO","ENV","VEL","KEY","RAND","MODW","AT","EXPR","S&H","SLEW","PRES","SLIDE","LIFT","GLIDE"],"unit":""},{"label":"DST3","fmt":8,"min":0,"max":22,"def":0,"names":["OFF","PITCH","CUT","SHP","AMP","PAN","DIST","CHO","DLY","REV","RATE","VIB","E1","E2","E3","E4","E5","E6","E7","E8","DEPTH","VEL","TIME"],"unit":""},{"label":"AMT3","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"SRC4","fmt":8,"min":0,"max":14,"def":0,"names":["OFF","LFO","ENV","VEL","KEY","RAND","MODW","AT","EXPR","S&H","SLEW","PRES","SLIDE","LIFT","GLIDE"],"unit":""},{"label":"DST4","fmt":8,"min":0,"max":22,"def":0,"names":["OFF","PITCH","CUT","SHP","AMP","PAN","DIST","CHO","DLY","REV","RATE","VIB","E1","E2","E3","E4","E5","E6","E7","E8","DEPTH","VEL","TIME"],"unit":""},{"label":"AMT4","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"ATK","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"DEC","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"SUS","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"REL","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"LVL","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"ATK","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"DEC","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"SUS","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"REL","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"LVL","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"ATK","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"DEC","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"SUS","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"REL","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"LVL","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"ATK","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"DEC","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"SUS","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"REL","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"LVL","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"CHRD","fmt":8,"min":0,"max":9,"def":0,"names":["OFF","DIA3","DIA7","MAJ","MIN","DOM7","MAJ7","MIN7","SUS4","POW"],"unit":""},{"label":"VOIC","fmt":8,"min":0,"max":4,"def":0,"names":["CLOSE","OPEN","INV1","INV2","+OCT"],"unit":""},{"label":"KICK","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"SNARE","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"CLAP","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"HATCL","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"HATOP","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"TOM","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"RIM","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"BELL","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"SYNC","fmt":8,"min":0,"max":10,"def":0,"names":["OFF","4BAR","2BAR","1/1","1/2","1/4","1/8","8T","1/16","16T","1/32"],"unit":""},{"label":"TRIG","fmt":8,"min":0,"max":1,"def":0,"names":["NOTE","FREE"],"unit":""},{"label":"POL","fmt":8,"min":0,"max":1,"def":0,"names":["BI","UNI"],"unit":""},{"label":"QNTZ","fmt":8,"min":0,"max":1,"def":1,"names":["OFF","ON"],"unit":""},{"label":"SPRD","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"INSRT","fmt":8,"min":0,"max":8,"def":0,"names":["OFF","SOFT","HARD","FOLD","FUZZ","CRUSH","PHASR","FLANG","CHOR"],"unit":""},{"label":"INS A","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"INS B","fmt":1,"min":0,"max":127,"def":96,"names":null,"unit":""},{"label":"INS C","fmt":1,"min":0,"max":127,"def":96,"names":null,"unit":""},{"label":"MIX","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"TYPE","fmt":8,"min":0,"max":2,"def":0,"names":["LP","BP","HP"],"unit":""},{"label":"ESYNC","fmt":8,"min":0,"max":1,"def":0,"names":["OFF","ON"],"unit":""}],"ENG":[{"name":"ANALOG","titles":["OSC","FLT"],"edit":[{"label":"WAVE","fmt":8,"min":0,"max":6,"def":0,"names":["SAW","SQR","TRI","SIN","PWM","SYNC","SUB"],"unit":""},{"label":"DTN","fmt":0,"min":0,"max":127,"def":10,"names":null,"unit":"ct"},{"label":"MIX","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"NOIS","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"CUT","fmt":5,"min":0,"max":127,"def":90,"names":null,"unit":""},{"label":"RES","fmt":1,"min":0,"max":127,"def":30,"names":null,"unit":""},{"label":"DRV","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"KTR","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""}],"presets":[{"name":"SAW LEAD","e":[0,12,64,0,90,30,10,64],"env":[4,70,100,50],"mono":1},{"name":"SOFT PAD","e":[0,20,64,4,60,10,0,32],"env":[80,90,110,95],"mono":0},{"name":"SQR BASS","e":[1,0,0,0,50,70,40,64],"env":[0,60,40,30],"mono":1},{"name":"PWM STR","e":[4,8,40,0,75,20,0,48],"env":[60,80,110,85],"mono":0},{"name":"ACID","e":[0,0,0,0,50,100,25,64],"env":[0,55,20,30],"mono":1},{"name":"SINE KEY","e":[3,6,50,0,127,0,0,0],"env":[2,80,30,70],"mono":0},{"name":"RAVE","e":[4,30,64,0,85,20,30,64],"env":[20,80,110,60],"mono":1},{"name":"SUB BASS","e":[3,0,0,0,40,0,20,0],"env":[0,60,100,20],"mono":1},{"name":"PLUCK","e":[0,8,50,0,30,40,0,64],"env":[0,88,0,60],"mono":0},{"name":"BRASS","e":[0,10,64,0,45,20,10,64],"env":[35,70,90,45],"mono":0},{"name":"WIND","e":[0,0,0,90,30,90,0,0],"env":[60,90,60,80],"mono":0},{"name":"STRINGS","e":[0,25,64,0,70,10,0,32],"env":[70,90,115,90],"mono":0},{"name":"SAW CLOUD","e":[0,124,63,45,63,53,0,75],"env":[0,62,120,69],"mono":0},{"name":"RUBBER BASS","e":[0,64,45,0,45,68,14,64],"env":[0,71,127,25],"mono":1},{"name":"BUZZ LEAD","e":[6,105,0,0,35,90,0,64],"env":[0,48,127,12],"mono":1},{"name":"FIFTH LEAD","e":[1,127,63,33,43,88,0,64],"env":[0,62,120,20],"mono":1},{"name":"ACID SAW","e":[0,0,0,0,35,54,30,34],"env":[0,62,120,27],"mono":1},{"name":"ACID SQUARE","e":[1,0,0,0,45,76,30,34],"env":[0,62,120,27],"mono":1},{"name":"VELVET PAD","e":[0,0,60,0,44,0,0,64],"env":[21,62,120,62],"mono":0},{"name":"DEEP FM BASS","e":[3,0,0,0,35,0,0,0],"env":[0,119,127,11],"mono":1},{"name":"GROWL BASS","e":[0,48,41,0,35,0,0,64],"env":[0,61,127,19],"mono":1},{"name":"WOOD BAR","e":[0,48,0,41,35,0,0,51],"env":[0,39,0,39],"mono":0},{"name":"VINTAGE LEAD","e":[0,0,19,0,109,36,13,64],"env":[0,87,127,8],"mono":0},{"name":"SWEEP LEAD","e":[0,0,50,0,35,0,0,64],"env":[0,62,120,8],"mono":1},{"name":"NASAL LEAD","e":[0,0,0,0,93,79,0,64],"env":[21,62,121,24],"mono":1},{"name":"TINY BOX","e":[3,0,2,0,127,9,0,64],"env":[0,76,0,48],"mono":0},{"name":"DENSE PAD","e":[0,84,36,0,35,29,0,64],"env":[19,62,120,52],"mono":0},{"name":"SPACE STRING","e":[6,0,0,0,111,0,0,64],"env":[0,61,127,77],"mono":0},{"name":"BRIGHT HALO","e":[0,119,0,0,93,0,0,0],"env":[15,58,127,41],"mono":0},{"name":"VELVET SKY","e":[0,126,55,0,80,0,0,0],"env":[21,58,127,41],"mono":0},{"name":"SILK STRINGS","e":[0,88,55,0,72,0,0,64],"env":[26,87,92,55],"mono":0},{"name":"GRAND HEAVEN","e":[6,0,63,0,105,0,0,127],"env":[35,81,66,63],"mono":0},{"name":"NIGHT HEAVEN","e":[0,117,55,0,89,0,0,64],"env":[27,59,127,54],"mono":0},{"name":"LOST MEMORY","e":[3,0,47,0,35,9,0,64],"env":[0,62,56,64],"mono":0},{"name":"DEEP OCEAN","e":[0,127,64,0,127,51,14,127],"env":[56,93,81,80],"mono":0},{"name":"BOWED HALO","e":[3,0,2,4,127,9,0,64],"env":[33,82,42,48],"mono":0},{"name":"SYNAPSE FOG","e":[6,48,0,0,64,43,0,64],"env":[50,65,82,63],"mono":0},{"name":"HERO RISE","e":[0,84,46,0,35,29,0,64],"env":[19,62,120,52],"mono":0},{"name":"NEON PURSUIT","e":[0,48,0,0,56,9,0,64],"env":[11,61,127,57],"mono":0},{"name":"SHADOW CHOIR","e":[0,127,47,0,56,39,10,64],"env":[47,61,127,79],"mono":0}]},{"name":"-","titles":["-","-"],"edit":[{"label":"-","fmt":0,"min":0,"max":7,"def":0,"names":null,"unit":""},{"label":"-","fmt":0,"min":0,"max":14,"def":1,"names":null,"unit":""},{"label":"-","fmt":0,"min":0,"max":14,"def":1,"names":null,"unit":""},{"label":"-","fmt":0,"min":0,"max":14,"def":1,"names":null,"unit":""},{"label":"-","fmt":1,"min":0,"max":127,"def":60,"names":null,"unit":""},{"label":"-","fmt":0,"min":0,"max":127,"def":60,"names":null,"unit":""},{"label":"-","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"-","fmt":0,"min":0,"max":0,"def":0,"names":null,"unit":""}],"presets":[]},{"name":"PHASE","titles":["PHS","LINE"],"edit":[{"label":"WAVE","fmt":8,"min":0,"max":7,"def":0,"names":["SAW","SQR","PLS","DSIN","SPLS","RSAW","RTRI","RTRP"],"unit":""},{"label":"WAVE2","fmt":8,"min":0,"max":8,"def":0,"names":["-","SAW","SQR","PLS","DSIN","SPLS","RSAW","RTRI","RTRP"],"unit":""},{"label":"DCW","fmt":1,"min":0,"max":127,"def":60,"names":null,"unit":""},{"label":"ENV","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"DTN","fmt":0,"min":0,"max":127,"def":0,"names":null,"unit":"ct"},{"label":"LINE","fmt":8,"min":0,"max":1,"def":0,"names":["MIX","RING"],"unit":""},{"label":"SUB","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"FOLD","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""}],"presets":[{"name":"BRASS","e":[0,0,30,90,0,0,0,0],"env":[8,70,90,40],"mono":0},{"name":"ORGAN","e":[3,0,40,0,0,0,0,0],"env":[0,127,127,30],"mono":0},{"name":"STRING","e":[0,4,50,40,12,0,0,0],"env":[40,90,100,70],"mono":0},{"name":"RESO","e":[5,0,60,60,0,0,0,0],"env":[0,70,30,60],"mono":0},{"name":"BELL","e":[6,0,80,50,0,0,0,0],"env":[0,95,0,90],"mono":0},{"name":"WIRE","e":[4,7,70,40,7,0,0,0],"env":[10,80,80,60],"mono":0}]},{"name":"LOFI","titles":["CHIP","MOTN"],"edit":[{"label":"CHIP","fmt":8,"min":0,"max":4,"def":0,"names":["4BIT","4B/2","8BIT","1BIT","STEP"],"unit":""},{"label":"WAVE","fmt":8,"min":0,"max":4,"def":0,"names":["PLS","TRI","SAW","NOIS","WRAM"],"unit":""},{"label":"DUTY","fmt":0,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"CRSH","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"SWP","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"VIB","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"ARP","fmt":8,"min":0,"max":3,"def":0,"names":["OFF","OCT","MAJ","MIN"],"unit":""},{"label":"TONE","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""}],"presets":[{"name":"PULSE LD","e":[0,0,32,0,0,20,0,127],"env":[0,60,90,30],"mono":1},{"name":"WAVE BASS","e":[1,1,0,0,0,0,0,90],"env":[0,50,70,20],"mono":1},{"name":"ARP 8BIT","e":[2,0,96,0,0,0,2,110],"env":[0,60,80,40],"mono":0},{"name":"WAVE LEAD","e":[0,4,92,0,0,18,0,110],"env":[0,70,90,30],"mono":1},{"name":"STEP LEAD","e":[4,0,40,34,0,16,0,127],"env":[0,64,127,55],"mono":1}]},{"name":"SAMPLE","titles":["SET","TONE"],"edit":[{"label":"SET","fmt":8,"min":0,"max":7,"def":0,"names":["PIANO","PIANO","FLUTE","SAX","PIANO","USR1","USR2","USR3"],"unit":""},{"label":"TUNE","fmt":7,"min":-24,"max":24,"def":0,"names":null,"unit":""},{"label":"BITS","fmt":0,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"LOOP","fmt":8,"min":0,"max":1,"def":1,"names":["OFF","ON"],"unit":""},{"label":"CUT","fmt":0,"min":0,"max":127,"def":127,"names":null,"unit":""},{"label":"-","fmt":0,"min":0,"max":0,"def":0,"names":null,"unit":""},{"label":"DRV","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"-","fmt":0,"min":0,"max":0,"def":0,"names":null,"unit":""}],"presets":[{"name":"PIANO","e":[0,0,0,1,127,0,0,0],"env":[0,127,127,70],"mono":0},{"name":"PIANO","e":[0,0,0,1,127,0,0,0],"env":[0,127,127,70],"mono":0},{"name":"FLUTE","e":[2,0,0,1,127,0,0,0],"env":[12,80,120,60],"mono":0},{"name":"SAX","e":[3,0,0,1,127,0,0,0],"env":[12,80,120,60],"mono":0}]},{"name":"VOICE","titles":["VOWL","TONE"],"edit":[{"label":"VOWL","fmt":0,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"VOWL2","fmt":0,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"TALK","fmt":3,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"SHIFT","fmt":7,"min":-12,"max":12,"def":0,"names":null,"unit":""},{"label":"BUZZ","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"BRTH","fmt":1,"min":0,"max":127,"def":10,"names":null,"unit":""},{"label":"Q","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"RAND","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""}],"presets":[{"name":"CHOIR AAH","e":[0,0,0,0,40,22,60,0],"env":[85,90,115,95],"mono":0},{"name":"VOX LEAD","e":[32,0,0,2,90,8,72,0],"env":[6,70,105,55],"mono":1},{"name":"WOW BASS","e":[95,0,68,0,100,0,80,0],"env":[0,70,70,30],"mono":1},{"name":"WHISPER","e":[0,95,88,3,50,120,50,0],"env":[50,90,110,90],"mono":0},{"name":"HEAVEN CHOIR","e":[0,10,100,0,30,30,70,12],"env":[95,90,120,105],"mono":0},{"name":"ANGEL OOH","e":[96,110,90,2,22,34,76,8],"env":[85,90,120,100],"mono":0},{"name":"MONK DRONE","e":[95,127,105,-4,75,12,82,0],"env":[70,90,127,95],"mono":0},{"name":"SOPRANO AH","e":[6,30,60,4,55,14,88,0],"env":[30,80,115,70],"mono":1},{"name":"VOX SWELL","e":[0,95,95,0,45,22,66,0],"env":[105,90,120,110],"mono":0},{"name":"AIR SPIRITS","e":[40,120,100,4,30,100,55,25],"env":[100,100,110,115],"mono":0}]},{"name":"TRIO","titles":["OSC","TONE"],"edit":[{"label":"WAVE","fmt":8,"min":0,"max":15,"def":0,"names":["SAW3","PLS3","PPT","SST","TRI3","S&T","P&S","P+N","NOIS","SYNC","SYNCP","SYNC3","RING","RING3","R+S","R+SP"],"unit":""},{"label":"INT2","fmt":7,"min":-24,"max":24,"def":0,"names":null,"unit":""},{"label":"INT3","fmt":7,"min":-24,"max":24,"def":-12,"names":null,"unit":""},{"label":"DTN","fmt":0,"min":0,"max":50,"def":6,"names":null,"unit":"ct"},{"label":"MODE","fmt":8,"min":0,"max":3,"def":0,"names":["LP","BP","HP","NOT"],"unit":""},{"label":"CUT","fmt":5,"min":0,"max":127,"def":80,"names":null,"unit":""},{"label":"RES","fmt":1,"min":0,"max":127,"def":40,"names":null,"unit":""},{"label":"PW","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""}],"presets":[{"name":"FAT BASS","e":[0,0,-12,9,0,62,45,64],"env":[0,62,60,25],"mono":1},{"name":"ARP LEAD","e":[2,12,0,4,0,88,25,32],"env":[0,60,90,30],"mono":0},{"name":"SYNC LEAD","e":[9,9,0,0,0,82,30,64],"env":[2,70,100,40],"mono":1},{"name":"RING BELL","e":[13,0,18,6,1,96,30,64],"env":[0,92,0,80],"mono":0},{"name":"CHIP CHOIR","e":[1,0,12,7,1,62,95,40],"env":[70,90,110,85],"mono":0}]},{"name":"WHEEL","titles":["BARS","TONE"],"edit":[{"label":"REG","fmt":8,"min":0,"max":15,"def":4,"names":["FLUTE","MELLO","HOLLW","SMOOT","3BAR","BLUES","GOSPL","ROCK","TOPS","CLARI","REED","STRNG","CHAPL","BRITE","BASS","FULL"],"unit":""},{"label":"SUB","fmt":0,"min":-8,"max":8,"def":0,"names":null,"unit":""},{"label":"BODY","fmt":0,"min":-8,"max":8,"def":0,"names":null,"unit":""},{"label":"TOP","fmt":0,"min":-8,"max":8,"def":0,"names":null,"unit":""},{"label":"PERC","fmt":8,"min":0,"max":6,"def":0,"names":["OFF","2ND","3RD","2SOFT","3SOFT","2SLOW","3SLOW"],"unit":""},{"label":"CLICK","fmt":1,"min":0,"max":127,"def":40,"names":null,"unit":""},{"label":"DRV","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"ROTR","fmt":8,"min":0,"max":2,"def":1,"names":["OFF","SLOW","FAST"],"unit":""}],"presets":[{"name":"FULL ORGAN","e":[15,0,0,0,0,30,20,1],"env":[0,64,127,45],"mono":0},{"name":"JAZZ PERC","e":[4,0,0,0,2,50,8,1],"env":[0,64,127,40],"mono":0},{"name":"GOSPEL","e":[6,0,0,0,1,60,40,2],"env":[0,64,127,45],"mono":0},{"name":"SOFT FLUTE","e":[1,0,-2,0,0,10,0,1],"env":[0,64,127,55],"mono":0},{"name":"ROCK DRIVE","e":[7,0,0,0,0,70,100,2],"env":[0,64,127,40],"mono":0}]},{"name":"GRAIN","titles":["GRAN","SPRY"],"edit":[{"label":"SRC","fmt":8,"min":0,"max":7,"def":0,"names":["PIANO","PIANO","FLUTE","SAX","PIANO","USR1","USR2","USR3"],"unit":""},{"label":"POS","fmt":1,"min":0,"max":127,"def":32,"names":null,"unit":""},{"label":"SIZE","fmt":1,"min":0,"max":127,"def":80,"names":null,"unit":""},{"label":"DENS","fmt":1,"min":0,"max":127,"def":80,"names":null,"unit":""},{"label":"PTCH","fmt":7,"min":-24,"max":24,"def":0,"names":null,"unit":""},{"label":"SPRD","fmt":1,"min":0,"max":127,"def":30,"names":null,"unit":""},{"label":"RAND","fmt":1,"min":0,"max":127,"def":10,"names":null,"unit":""},{"label":"TONE","fmt":1,"min":0,"max":127,"def":127,"names":null,"unit":""}],"presets":[{"name":"CLOUD PAD","e":[2,50,92,88,0,40,14,100],"env":[70,90,120,90],"mono":0},{"name":"GLITCH","e":[3,64,24,112,0,100,90,127],"env":[0,70,100,30],"mono":0},{"name":"FROZEN","e":[0,40,108,72,0,0,10,92],"env":[50,100,127,100],"mono":0},{"name":"SHIMMER","e":[0,30,70,100,12,30,24,110],"env":[30,90,110,90],"mono":0}]},{"name":"PHYS","titles":["BODY","EXCT"],"edit":[{"label":"MODEL","fmt":8,"min":0,"max":3,"def":0,"names":["MODAL","STRNG","MEMB","SYMP"],"unit":""},{"label":"STRC","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"BRIT","fmt":1,"min":0,"max":127,"def":80,"names":null,"unit":""},{"label":"DAMP","fmt":1,"min":0,"max":127,"def":80,"names":null,"unit":""},{"label":"POS","fmt":1,"min":0,"max":127,"def":20,"names":null,"unit":""},{"label":"ACC","fmt":1,"min":0,"max":127,"def":90,"names":null,"unit":""},{"label":"BOW","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"EXC","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""}],"presets":[{"name":"BELL TREE","e":[0,70,100,106,12,100,0,6],"env":[0,100,127,96],"mono":0},{"name":"MARIMBA","e":[0,116,38,40,24,90,0,30],"env":[0,90,127,52],"mono":0},{"name":"PLUCK","e":[1,56,72,84,40,96,0,0],"env":[0,100,127,58],"mono":0},{"name":"BOWED METAL","e":[0,98,70,112,10,80,90,0],"env":[60,90,127,90],"mono":0},{"name":"KALIMBA","e":[0,34,16,56,100,90,0,48],"env":[0,100,127,60],"mono":0},{"name":"HAND DRUM","e":[2,112,76,56,44,100,14,24],"env":[0,100,127,64],"mono":0},{"name":"TOMS","e":[2,0,52,40,30,100,40,30],"env":[0,100,127,70],"mono":0},{"name":"DRONE STRING","e":[3,127,80,88,64,100,92,0],"env":[0,100,127,90],"mono":0},{"name":"HARP","e":[3,8,62,74,60,90,0,0],"env":[0,100,127,80],"mono":0}]},{"name":"DRUM","titles":["KIT","HIT"],"edit":[{"label":"KIT","fmt":8,"min":0,"max":11,"def":0,"names":["STD","66","10","77","80","10","66","55","77","DEEP","TIGHT","PERC"],"unit":""},{"label":"TUNE","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"TONE","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"DECY","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"SNAP","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"ACC","fmt":1,"min":0,"max":127,"def":100,"names":null,"unit":""},{"label":"KICK","fmt":8,"min":0,"max":1,"def":0,"names":["PUNCH","ROUND"],"unit":""},{"label":"DRV","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""}],"presets":[{"name":"DRUM KIT","e":[0,64,70,64,64,100,0,0],"env":[0,100,127,100],"mono":0},{"name":"DEEP KIT","e":[9,64,64,64,64,100,0,0],"env":[0,100,127,100],"mono":0},{"name":"TIGHT KIT","e":[10,64,64,56,64,100,0,16],"env":[0,100,127,100],"mono":0},{"name":"PERC KIT","e":[11,64,64,64,64,100,0,0],"env":[0,100,127,100],"mono":0}]},{"name":"NOISE","titles":["SRC","MOVE"],"edit":[{"label":"MODE","fmt":8,"min":0,"max":3,"def":0,"names":["ANLG","DUST","LFSR","META"],"unit":""},{"label":"COLR","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"FREQ","fmt":5,"min":0,"max":127,"def":80,"names":null,"unit":""},{"label":"RES","fmt":1,"min":0,"max":127,"def":30,"names":null,"unit":""},{"label":"TRK","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"DENS","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"DRFT","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"CRSH","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""}],"presets":[{"name":"WIND","e":[0,64,70,100,127,0,70,0],"env":[90,90,110,90],"mono":0},{"name":"RAIN","e":[1,30,88,80,64,105,40,0],"env":[10,90,127,70],"mono":0},{"name":"ARCADE","e":[2,0,127,0,127,112,0,84],"env":[0,80,0,50],"mono":0},{"name":"METAL","e":[3,0,100,40,100,32,0,0],"env":[0,75,40,60],"mono":0}]},{"name":"FM6","titles":["OPS","PATCH"],"edit":[{"label":"ALG","fmt":0,"min":0,"max":32,"def":0,"names":null,"unit":""},{"label":"FB","fmt":0,"min":-7,"max":7,"def":0,"names":null,"unit":""},{"label":"MLVL","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"MRAT","fmt":0,"min":-16,"max":16,"def":0,"names":null,"unit":""},{"label":"MEG","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"VMOD","fmt":0,"min":-7,"max":7,"def":0,"names":null,"unit":""},{"label":"DTUN","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"SLOT","fmt":0,"min":0,"max":40,"def":0,"names":null,"unit":""}],"presets":[{"name":"TINE EP","e":[0,0,0,0,0,0,0,0],"env":[0,0,127,0],"mono":0},{"name":"BELL","e":[0,0,0,0,0,0,0,1],"env":[0,0,127,0],"mono":0},{"name":"FM BASS","e":[0,0,0,0,0,0,0,2],"env":[0,0,127,0],"mono":1},{"name":"BRASS","e":[0,0,0,0,0,0,0,3],"env":[0,0,127,0],"mono":0},{"name":"PAD","e":[0,0,0,0,0,0,30,4],"env":[0,0,127,0],"mono":0},{"name":"MARIMBA","e":[0,0,0,0,0,0,0,5],"env":[0,0,127,0],"mono":0},{"name":"ORGAN","e":[0,0,0,0,0,0,0,6],"env":[0,0,127,0],"mono":0},{"name":"PLUCK","e":[0,0,0,0,0,0,0,7],"env":[0,0,127,0],"mono":0}]},{"name":"SLICE","titles":["UNAVAIL","UNAVAIL"],"edit":[{"label":"E0","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""},{"label":"E1","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""},{"label":"E2","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""},{"label":"E3","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""},{"label":"E4","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""},{"label":"E5","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""},{"label":"E6","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""},{"label":"E7","fmt":0,"min":-64,"max":127,"def":0,"names":null,"unit":""}],"presets":[]},{"name":"M1","titles":["OSC","SHAPE"],"edit":[{"label":"SHAPE","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"MORPH","fmt":1,"min":0,"max":127,"def":32,"names":null,"unit":""},{"label":"DETUNE","fmt":2,"min":-64,"max":63,"def":0,"names":null,"unit":""},{"label":"SUB","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"WIDTH","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""},{"label":"FOLD","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"NOISE","fmt":1,"min":0,"max":127,"def":0,"names":null,"unit":""},{"label":"COLOR","fmt":1,"min":0,"max":127,"def":64,"names":null,"unit":""}],"presets":[{"name":"INIT","e":[0,32,0,0,64,0,0,64],"env":[0,40,100,30],"mono":0},{"name":"SOFT SINE","e":[0,20,6,0,64,0,0,70],"env":[10,80,100,60],"mono":0},{"name":"FAT SAW","e":[85,127,14,40,64,0,0,80],"env":[5,70,100,45],"mono":0},{"name":"FOLD LEAD","e":[30,40,8,0,64,70,0,90],"env":[2,70,90,40],"mono":1},{"name":"SUB BASS","e":[42,0,0,100,64,10,0,50],"env":[0,60,100,20],"mono":1},{"name":"PWM PAD","e":[127,90,10,0,40,0,4,60],"env":[70,90,110,90],"mono":0},{"name":"BREATH","e":[20,64,5,0,64,20,50,55],"env":[40,90,90,70],"mono":0},{"name":"HARD POLY","e":[85,63,24,0,64,0,0,127],"env":[0,62,120,16],"mono":0},{"name":"HOUSE BASS","e":[127,63,63,0,64,15,0,56],"env":[0,62,120,8],"mono":1},{"name":"HAZE PAD","e":[85,0,24,0,64,0,0,73],"env":[40,62,127,50],"mono":0},{"name":"RAW BASS","e":[85,61,53,0,64,15,0,56],"env":[0,67,120,23],"mono":1},{"name":"DREAM KEYS","e":[0,14,0,0,64,0,0,127],"env":[0,79,62,73],"mono":0},{"name":"DNB SUB","e":[0,0,0,0,64,15,0,127],"env":[0,49,0,35],"mono":1},{"name":"WARM LEAD","e":[127,54,49,0,64,0,0,77],"env":[14,62,120,32],"mono":1},{"name":"BOOGIE BASS","e":[85,55,44,99,64,0,0,45],"env":[0,71,127,25],"mono":1},{"name":"WIDE PAD","e":[85,0,40,0,64,15,0,76],"env":[26,99,106,52],"mono":0},{"name":"AIR PAD","e":[85,0,40,0,64,15,0,79],"env":[26,99,106,52],"mono":0},{"name":"TRIO SYNTH","e":[127,55,63,0,64,0,0,40],"env":[0,90,127,27],"mono":1},{"name":"BRASS FIFTH","e":[85,0,52,0,64,0,0,72],"env":[0,48,102,67],"mono":0},{"name":"SLIDE BASS","e":[0,51,63,0,64,15,0,93],"env":[0,62,120,18],"mono":1},{"name":"LUSH SAW","e":[85,0,24,0,64,0,0,101],"env":[0,57,127,8],"mono":0},{"name":"LUSH SQUARE","e":[127,0,24,0,64,0,0,101],"env":[0,84,127,8],"mono":0},{"name":"MID SAW","e":[85,0,30,0,64,0,0,101],"env":[6,62,120,8],"mono":0},{"name":"8BIT SWEEP","e":[110,0,24,0,64,0,0,82],"env":[0,62,127,13],"mono":0},{"name":"PWM KEYS","e":[127,56,52,0,40,15,0,40],"env":[0,60,127,41],"mono":0},{"name":"DRAWBAR 2","e":[24,21,24,80,64,15,0,77],"env":[0,22,90,26],"mono":0},{"name":"DRAWBAR 1","e":[20,0,24,80,64,15,0,77],"env":[0,22,90,5],"mono":0},{"name":"SYNC POLY","e":[20,63,24,0,64,0,0,127],"env":[0,95,7,69],"mono":0},{"name":"CLASSIC SAW","e":[85,56,63,0,64,0,0,83],"env":[0,62,120,9],"mono":0},{"name":"WOODY BASS","e":[0,0,0,0,64,0,0,127],"env":[0,119,127,25],"mono":1},{"name":"DARK FUNK","e":[127,55,63,0,64,15,0,40],"env":[0,62,120,11],"mono":1},{"name":"HARD BOOGIE","e":[127,50,63,0,64,15,0,40],"env":[0,62,120,11],"mono":1},{"name":"FUNK BASS","e":[85,57,63,101,64,15,0,40],"env":[0,62,120,11],"mono":1},{"name":"TUBE BASS","e":[127,62,63,0,64,15,0,40],"env":[0,62,120,11],"mono":1},{"name":"SYNC LEAD","e":[85,0,15,0,64,0,0,127],"env":[0,87,127,19],"mono":1},{"name":"GLASS SYNTH","e":[0,12,24,0,64,0,0,127],"env":[0,72,22,65],"mono":0},{"name":"ROBO PLUCK","e":[59,63,24,0,64,0,0,81],"env":[0,62,127,61],"mono":0},{"name":"FM PIANO","e":[20,0,24,0,64,0,0,84],"env":[0,78,0,12],"mono":0},{"name":"FM KOTO","e":[0,39,0,0,64,0,0,56],"env":[0,59,0,68],"mono":0},{"name":"PULSE BASS","e":[69,41,24,0,64,0,0,49],"env":[0,57,0,16],"mono":1},{"name":"ANGEL HALO","e":[20,0,0,78,64,0,0,72],"env":[47,61,127,79],"mono":0},{"name":"FROST HEAVEN","e":[0,0,0,74,64,0,0,64],"env":[11,82,42,60],"mono":0},{"name":"CLOUD NINE","e":[73,63,63,0,64,0,0,40],"env":[47,62,72,59],"mono":0},{"name":"DUSK SIGNAL","e":[85,0,0,44,64,0,0,56],"env":[11,62,109,50],"mono":0},{"name":"RUSTED AIR","e":[20,57,31,47,64,15,0,116],"env":[0,51,38,66],"mono":0},{"name":"THREE MOONS","e":[20,64,63,0,64,0,0,127],"env":[56,93,81,80],"mono":0},{"name":"CRYSTAL AIR","e":[24,63,63,0,64,0,0,127],"env":[0,95,66,69],"mono":0},{"name":"NORTH LIGHT","e":[31,63,59,0,64,0,0,59],"env":[10,40,31,62],"mono":0},{"name":"NEON EPIC","e":[85,57,36,0,64,0,0,74],"env":[11,62,109,50],"mono":0},{"name":"DARK OMEN","e":[20,7,0,0,64,15,0,56],"env":[0,61,127,63],"mono":0},{"name":"FILM MOTIF","e":[103,0,63,0,64,0,0,127],"env":[41,39,127,64],"mono":0},{"name":"CHASE MOTIF","e":[127,57,63,0,64,0,0,41],"env":[0,62,120,8],"mono":0},{"name":"RUNNER CUE","e":[42,64,28,100,64,0,0,40],"env":[0,62,120,8],"mono":0},{"name":"SHADOW PULSE","e":[20,58,63,0,64,0,0,86],"env":[51,58,40,58],"mono":0},{"name":"TIDE MOTIF","e":[20,61,63,0,64,0,0,82],"env":[11,51,19,66],"mono":0},{"name":"ROBOT VOX","e":[0,63,0,0,64,0,0,127],"env":[0,36,0,36],"mono":1},{"name":"PEAK FLUTE","e":[20,0,0,0,64,15,21,49],"env":[25,62,120,16],"mono":0}]}],"ORDER":["ANALOG","FM6","PHASE","LOFI","SAMPLE","VOICE","TRIO","WHEEL","GRAIN","PHYS","NOISE","M1","DRUM"],"TRK_DEF":[[0,4,0],[12,4,0],[3,0,0],[10,0,0]]}}</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const QS = new URLSearchParams(location.search);
+
+/* ------------------------------------------------------------------ protocol constants (EDITOR_PROTOCOL.md) --- */
+const C = { INFO: 1, GET: 2, SET: 3, DUMP: 4, DESC: 5, PRESET: 8, NAMES: 10, UP_LIST: 16, UP_LOAD: 20, WATCH: 22,
+  CHANGED: 23, RELOAD: 24, PING: 25, STEP_CHANGED: 26, TRACK: 27, TRACK_CHANGED: 32, SOUND: 82 };
+const F = { INT: 0, PCT: 1, BIPCT: 2, TIME: 3, LFOHZ: 4, CUTOFF: 5, DB: 6, SEMI: 7, ENUM: 8, BPM: 9, NOTE: 10, ONOFF: 11, OCT: 12, STEPS: 13 };
+/* track parameter ids (fixed since 1.5; P_E0 comes from INFO) */
+const P = { LEVEL: 0, ATK: 1, DEC: 2, SUS: 3, REL: 4, ED_FLT: 5, ED_PIT: 6, ED_SHP: 7, LRATE: 9, LWAVE: 10, LPHASE: 11, LFADE: 12,
+  LD_PIT: 13, LD_FLT: 14, LD_SHP: 15, LD_AMP: 16, DIST: 33, CHOR: 34, DLY: 35, REV: 36, VOICE: 37, GLIDE: 38, PAN: 39,
+  M1SRC: 49, LSYNC: 91, LTRIG: 92, LPOL: 93, SPRD: 95, FTYPE: 101, ESYNC: 102 };
+/* M1's OSC 3 (ARBI, core.h P_O3*): four track values only the retired DIGITAL engine used; M1 names them (params.c
+ * m1_o3_desc), so their descriptors are read again with the engine's */
+const O3 = { LVL: 61, WAV: 62, TUN: 64, FIN: 66 };
+const O3_DESC = { 62: { fmt: 8, min: 0, max: 3, def: 0, label: "WAVE", unit: "", names: ["SAW", "SQR", "TRI", "SIN"] },
+  64: { fmt: 7, min: -24, max: 24, def: 0, label: "TUNE", unit: "" }, 66: { fmt: 2, min: -64, max: 63, def: 0, label: "FINE", unit: "" },
+  61: { fmt: 1, min: 0, max: 127, def: 0, label: "OSC3", unit: "" } };
+const KEPT = (i) => i === 0 || i === 39 || i === 40 || (i >= 17 && i <= 32) || (i >= 45 && i <= 48) || i === 81 || i === 82 || i === 94;
+/* the device's own order, M1 first (ARBI) */
+const ORDER = ["M1", "ANALOG", "FM6", "PHASE", "LOFI", "SAMPLE", "VOICE", "TRIO", "WHEEL", "GRAIN", "PHYS", "NOISE", "SLICE", "DRUM"];
+/* gestures (core.h) */
+const GEST = ["STRIKE", "GLIDE", "SLIDE", "PRESS", "LIFT"];
+const GBI = [false, true, true, false, false];                  /* GLIDE, SLIDE: both ways from the centre */
+const GIN = ["VELOCITY IN", "BEND IN", "SLIDE IN", "PRESSURE IN", "LIFT IN"];
+const GDEF_NAME = ["ATK+CUT", "PITCH", "CUTOFF", "LEVEL+CUT", "REL CUT"];
+const GK_DEF = [0, 17, 33, 50], GFULL = 50, GSTART_MAX = 47, GFLAGS = 20, GV = 0x20, GD_N = 8;
+const GS = [["LINEAR", [0, 17, 33, 50]], ["SOFT", [0, 27, 42, 50]], ["HARD", [0, 7, 20, 50]], ["S-CURVE", [0, 8, 42, 50]],
+  ["ZONE", [10, 17, 33, 50]], ["STEEP", [15, 4, 14, 50]], ["GENTLE", [0, 12, 23, 35]], ["V", [0, 17, 33, 50]]];
+/* DEPTH fields (core.h GD_*) and each gesture's row (ui_gest.c GD_ROW) */
+const GD = { PRESS_LVL: 0, PRESS_BRT: 1, STRIKE_LVL: 2, STRIKE_BRT: 3, STRIKE_ATK: 4, SLIDE_BRT: 5, LIFT_BRT: 6, LIFT_REL: 7 };
+const GD_ROW = [[GD.STRIKE_LVL, GD.STRIKE_BRT, GD.STRIKE_ATK], ["BEND"], [GD.SLIDE_BRT], [GD.PRESS_LVL, GD.PRESS_BRT], [GD.LIFT_BRT, GD.LIFT_REL]];
+const GD_LABEL = ["LEVEL", "BRIGHT", "LEVEL", "BRIGHT", "ATTACK", "BRIGHT", "BRIGHT", "RELEASE"];
+const GRT_DEF = 0, GRT_OFF = 1, GRT_DST = 2;
+const RC_TEXT = { 1: "The FM-1 refused it", 2: "Could not write the flash (or the sequencer would not stop)", 5: "Sound memory full: 32 factory sounds hold saved edits. Use BACK TO FACTORY on one first." };
+
+/* ------------------------------------------------------------------ value formatting (params.c fmt) --- */
+const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+function fmtVal(d, v) {
+  if (!d) return ["-", ""];
+  switch (d.fmt) {
+    case F.PCT: return [String(d.max === 100 ? v : Math.floor((v * 100 + 63) / 127)), "%"];
+    case F.BIPCT: return [v > 0 ? "+" + Math.trunc(v * 100 / 63) : String(Math.trunc(v * 100 / 64)), ""];
+    case F.TIME: { const ms10 = DATA.TIME_MS_X10[v & 127]; return ms10 < 100 ? [(ms10 / 10).toFixed(1), "ms"] : ms10 < 10000 ? [String(Math.round(ms10 / 10)), "ms"] : [ms10 >= 100000 ? (ms10 / 10000).toFixed(1) : (ms10 / 10000).toFixed(2), "s"]; }
+    case F.LFOHZ: { const h = DATA.LFO_HZ_X100[v & 127]; return [h < 1000 ? (h / 100).toFixed(2) : (h / 100).toFixed(1), "Hz"]; }
+    case F.CUTOFF: { const h = DATA.CUTOFF_HZ[v & 127]; return h < 1000 ? [String(h), "Hz"] : [(h / 1000).toFixed(1), "kHz"]; }
+    case F.DB: return v <= 0 ? ["OFF", ""] : [(DATA.LEVEL_DB_X10[v] / 10).toFixed(1), "dB"];
+    case F.SEMI: return [(v > 0 ? "+" : "") + v, "st"];
+    case F.ENUM: return [d.names && d.names[v - d.min] != null ? d.names[v - d.min] : String(v), ""];
+    case F.NOTE: return [NOTE[((v % 12) + 12) % 12], ""];
+    case F.ONOFF: return [v ? "ON" : "OFF", ""];
+    default: return [String(v), d.unit || ""];
+  }
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+/* ------------------------------------------------------------------ the transport: WebMIDI or the mock --- */
+let port = null;               /* {send(bytes), onframe} */
+let pending = null, queue = [];
+function frame(cmd, args) { return [0xF0, 0x7D, 0x46, 0x4C, cmd, ...args.map((x) => x & 0x7F), 0xF7]; }
+function v14(v) { const u = clamp(Math.round(v), -8192, 8191) + 8192; return [u & 127, u >> 7]; }
+const rv14 = (b, i) => (b[i] | b[i + 1] << 7) - 8192;
+function rstr(b, i) { let s = ""; while (i < b.length && b[i]) s += String.fromCharCode(b[i++]); return [s, i + 1]; }
+function request(cmd, args = [], timeout = 1500) {
+  return new Promise((res, rej) => { queue.push({ cmd, args, res, rej, timeout }); pump(); });
+}
+function pump() {
+  if (pending || !queue.length || !port) return;
+  pending = queue.shift();
+  pending.timer = setTimeout(() => { const p = pending; pending = null; p.rej(new Error("no reply to command " + p.cmd)); pump(); }, pending.timeout);
+  port.send(frame(pending.cmd, pending.args));
+}
+function onFrame(f) {                       /* f: the bytes after F0 7D 46 4C, without F7: [cmd, ...args] */
+  const cmd = f[0], a = f.slice(1);
+  if (cmd === C.CHANGED || cmd === C.RELOAD || cmd === C.STEP_CHANGED || cmd === C.TRACK_CHANGED) { onPush(cmd, a); return; }
+  if (pending && pending.cmd === cmd) { const p = pending; pending = null; clearTimeout(p.timer); p.res(a); pump(); }
+}
+function rxBytes(data) {
+  if (data[0] !== 0xF0 || data[1] !== 0x7D || data[2] !== 0x46 || data[3] !== 0x4C) return;
+  const end = data.indexOf(0xF7);
+  onFrame(Array.from(data.slice(4, end < 0 ? data.length : end)));
+}
+
+async function connectMidi() {
+  if (!navigator.requestMIDIAccess) throw new Error("This browser has no Web MIDI: use Chrome or Edge.");
+  const acc = await navigator.requestMIDIAccess({ sysex: true });
+  const isDev = (p) => /felucca|arbi|fm-?1/i.test(p.name || "") && p.state !== "disconnected";
+  const out = [...acc.outputs.values()].find(isDev), inp = [...acc.inputs.values()].find(isDev);
+  if (!out || !inp) throw new Error("No FM-1 found. Is it plugged in with USB and running ARBI MPE 1?");
+  inp.onmidimessage = (e) => rxBytes(e.data);
+  acc.onstatechange = (e) => { if (e.port.state === "disconnected" && isDev(e.port)) lost(); };
+  return { send: (b) => out.send(b), name: out.name };
+}
+
+/* ------------------------------------------------------------------ state --- */
+const S = { info: null, gestOk: false, P_COUNT: 0, P_E0: 0, desc: [], engNames: [], names: {}, user: [], userTotal: 0,
+  sel: 0, ntrk: 4, eng: 0, preset: 0, userSlot: 0, flags: 0, p: [], sname: "", g: null, live: null, dirty: false,
+  edited: [], tab: null, gtab: 3, busy: false };
+
+function descOf(id) { return S.desc[id]; }
+async function readDesc(id) {
+  const a = await request(C.DESC, [0, id]);
+  let i = 2; const fmt = a[i++]; const min = rv14(a, i); i += 2; const max = rv14(a, i); i += 2; const def = rv14(a, i); i += 2;
+  let label, unit; [label, i] = rstr(a, i); [unit, i] = rstr(a, i);
+  let names = null;
+  if (fmt === F.ENUM) { names = []; for (let k = min; k <= max && i < a.length; k++) { let s; [s, i] = rstr(a, i); names.push(s); } }
+  return { fmt, min, max, def, label, unit, names };
+}
+async function readEngineDescs() {
+  for (let k = 0; k < 8; k++) S.desc[S.P_E0 + k] = await readDesc(S.P_E0 + k);
+  for (const id of [O3.LVL, O3.WAV, O3.TUN, O3.FIN]) S.desc[id] = await readDesc(id);   /* (M1: OSC 3's names) */
+}
+
+async function start(p) {
+  port = p; port.onframe = rxBytes;
+  $("ctext").textContent = "connecting…";
+  const a = await request(C.INFO);
+  let i; let version; [version, i] = rstr(a, 0);
+  const NENG = a[i++]; S.P_COUNT = a[i++]; S.G_COUNT = a[i++]; i++; S.P_E0 = a[i++];
+  S.engNames = [];
+  for (let k = 0; k < NENG; k++) { let s; [s, i] = rstr(a, i); S.engNames.push(s); }
+  S.ntrk = a[i++] || 4; i++;                                   /* NTRK, CHAIN_ROWS */
+  S.gestOk = false;
+  while (i + 2 < a.length) { const tag = a[i]; if (tag === 0x58 && a[i + 1] === 1 && a[i + 2] >= 1) S.gestOk = true; i += 2 + (tag === 0x4D || tag === 0x46 || tag === 0x41 ? 2 : 1); }
+  S.info = { version };
+  $("ctext").textContent = (MOCK ? "SIMULATED FM-1" : "FM-1") + " · " + version.replace(/^FELUCCA /, "");
+  $("cdot").classList.add("on");
+  $("cover").hidden = true;
+  for (let id = 0; id < S.P_COUNT; id++) S.desc[id] = await readDesc(id);
+  for (let e = 0; e < NENG; e++) {
+    const r = await request(C.NAMES, [e]); let j = 2, list = [];
+    for (let k = 0; k < r[1]; k++) { let s; [s, j] = rstr(r, j); list.push(s); }
+    S.names[e] = list;
+  }
+  await readUser();
+  await request(C.WATCH, [3]);
+  await readTrack();
+  await refreshAll(true);
+  buildEngineTabs();
+  if (!S.gestOk) toast("This firmware has no gesture editing yet (no SOUND command): flash the new ARBI MPE 1 build. Sound editing still works.", true);
+  setInterval(pollLive, 90);
+}
+async function readUser() {
+  S.user = []; let startAt = 0, total = 1;
+  while (startAt < total) {
+    const r = await request(C.UP_LIST, [startAt, 16]); total = r[2]; let j = 3;
+    for (let k = 0; k < r[1]; k++) { const used = r[j++], eng = r[j++]; let s; [s, j] = rstr(r, j); S.user.push({ used, eng, name: s }); }
+    startAt += r[1]; if (!r[1]) break;
+  }
+}
+async function readTrack() {
+  const r = await request(C.TRACK); S.sel = r[0]; S.ntrk = r[1];
+  const pb = $("parts"); pb.innerHTML = "";
+  for (let t = 0; t < S.ntrk; t++) {
+    const b = document.createElement("button"); b.textContent = "T" + (t + 1) + (t === 0 ? " · MPE" : "");
+    b.className = t === S.sel ? "on" : ""; b.onclick = () => selectTrack(t); pb.appendChild(b);
+  }
+}
+async function selectTrack(t) { await request(C.TRACK, [t]); await readTrack(); await refreshAll(true); }
+async function refreshAll(force) {
+  const a = await request(C.DUMP);
+  const eng = a[0];
+  S.preset = a[1];
+  S.p = []; for (let k = 0; k < S.P_COUNT; k++) S.p[k] = rv14(a, 2 + 2 * k);
+  if (eng !== S.eng || force) { S.eng = eng; await readEngineDescs(); }
+  if (S.gestOk) await readSound(0); else { S.userSlot = 0; S.flags = 0; S.sname = (S.names[S.eng] || [])[S.preset] || ""; }
+  if (S.gestOk) { const l = await request(C.SOUND, [8]); S.edited = []; for (let k = 0; k < l[2]; k++) S.edited.push(l[3 + 2 * k] + ":" + l[4 + 2 * k]); }
+  S.dirty = false;
+  if (S.tab == null) S.tab = S.userSlot ? "USER" : S.eng;
+  delete $("plist").dataset.scrolled;
+  renderAll(true);
+}
+function parseSound(a) {
+  let i = 0; const op = a[i++], rc = a[i++]; S.sel = a[i++]; S.eng = a[i++]; S.preset = a[i++]; S.userSlot = a[i++]; S.flags = a[i++];
+  const snd = a.slice(i, i + 29); i += 29; const glob = a.slice(i, i + 29); i += 29;
+  const rt = a.slice(i, i + 5); i += 5; const ra = []; for (let k = 0; k < 5; k++, i += 2) ra.push(rv14(a, i));
+  const bend = a[i++], srcSlide = a[i++], srcPress = a[i++]; let nm; [nm, i] = rstr(a, i);
+  S.g = { snd, glob, rt, ra, bend, srcSlide, srcPress }; S.sname = nm;
+  return { op, rc };
+}
+async function readSound(op) { const a = await request(C.SOUND, [op], op === 4 || op === 6 ? 6000 : 1500); return parseSound(a); }
+
+function onPush(cmd, a) {
+  if (cmd === C.CHANGED && a[0] === 0) { if (!sendQ.has(a[1]) && !dragging) { S.p[a[1]] = rv14(a, 2); renderAll(); } }
+  else if (cmd === C.RELOAD) { clearTimeout(reloadT); reloadT = setTimeout(() => refreshAll(false).catch(err), 120); }
+  else if (cmd === C.TRACK_CHANGED) { /* (level, pan, mute of another track: not this page's) */ }
+}
+let reloadT = 0;
+
+/* ------------------------------------------------------------------ edits --- */
+const sendQ = new Map(); let sending = false, dragging = false;
+function setParam(id, v) {
+  const d = descOf(id); if (!d) return;
+  v = clamp(Math.round(v), d.min, d.max);
+  if (S.p[id] === v) return;
+  S.p[id] = v; S.dirty = true;
+  sendQ.set(id, v); flushSets(); renderAll();
+}
+async function flushSets() {
+  if (sending) return; sending = true;
+  try {
+    while (sendQ.size) {
+      const [id, v] = sendQ.entries().next().value; sendQ.delete(id);
+      const r = await request(C.SET, [0, id, ...v14(v)]);
+      if (!sendQ.has(id)) { const got = rv14(r, 2); if (got !== S.p[id]) { S.p[id] = got; renderAll(); } }
+    }
+  } catch (e) { err(e); }
+  sending = false;
+}
+let gestT = 0;
+function gestChanged(routes) {
+  S.dirty = true; renderAll();
+  clearTimeout(gestT);
+  gestT = setTimeout(async () => {
+    try {
+      await request(C.SOUND, [1, ...S.g.snd]);
+      if (routes) { const ra = []; S.g.ra.forEach((v) => ra.push(...v14(v))); await request(C.SOUND, [2, ...S.g.rt, ...ra]); }
+    } catch (e) { err(e); }
+  }, 40);
+}
+let routesDirty = false;
+function routeChanged() { routesDirty = true; gestChanged(true); }
+
+/* ------------------------------------------------------------------ gesture curve model (core.h gest_curve) --- */
+const gBias = (k) => k === 0 ? 51 : 1;
+function gGet(b, g, k) { const x = b[4 * g + k]; return x ? x - gBias(k) : GK_DEF[k]; }
+function gPut(b, g, k, v) { const lo = k === 0 ? -GFULL : 0, hi = k === 0 ? GSTART_MAX : GFULL; b[4 * g + k] = clamp(Math.round(v), lo, hi) + gBias(k); }
+const gOwn = (g) => !!(S.g.snd[GFLAGS] & (1 << g));
+const gShow = (g) => gOwn(g) ? S.g.snd : S.g.glob;
+function gdGet(b, f) { return b[GFLAGS + 1 + f] | 0; }
+function gEditBuf(g) {                                 /* the sound's own from the first edit: GLOBAL's copied (ui_gest.c) */
+  const s = S.g.snd, gl = S.g.glob;
+  if (!gOwn(g)) {
+    for (let k = 0; k < 4; k++) gPut(s, g, k, gGet(gl, g, k));
+    if (g === 2) s[GFLAGS] = (s[GFLAGS] & ~GV) | (gl[GFLAGS] & GV);
+    GD_ROW[g].forEach((f) => { if (typeof f === "number") s[GFLAGS + 1 + f] = gl[GFLAGS + 1 + f]; });
+    s[GFLAGS] |= 1 << g;
+  }
+  return s;
+}
+function curveY(b, g, x) {                             /* x 0..1 -> 0..1 */
+  let s = gGet(b, g, 0); const p = [s < 0 ? -s : 0, gGet(b, g, 1), gGet(b, g, 2), gGet(b, g, 3)];
+  if (s < 0) s = 0;
+  if (!s && !p[0] && p[1] === 17 && p[2] === 33 && p[3] === GFULL) return x;
+  x = clamp(x, 0, 1); s /= GFULL;
+  if (x <= s) return p[0] / GFULL;
+  const q = p.map((v) => v / GFULL), m = [q[1] - q[0], (q[2] - q[0]) / 2, (q[3] - q[1]) / 2, q[3] - q[2]];
+  const t = (x - s) * 3 / (1 - s); let i = Math.floor(t), u = t - i; if (i > 2) { i = 2; u = 1; }
+  const u2 = u * u, u3 = u2 * u;
+  return clamp((2 * u3 - 3 * u2 + 1) * q[i] + (u3 - 2 * u2 + u) * m[i] + (-2 * u3 + 3 * u2) * q[i + 1] + (u3 - u2) * m[i + 1], 0, 1);
+}
+function curveYbi(b, g, x) { const y = curveY(b, g, Math.abs(x)); return g === 2 && (b[GFLAGS] & GV) ? y : x < 0 ? -y : y; }
+function gShapeOf(g) {
+  if (!gOwn(g)) return "GLOBAL";
+  const b = S.g.snd, v = !!(b[GFLAGS] & GV);
+  for (const [name, vals] of GS) {
+    if (name === "V" && g !== 2) continue;
+    if (vals.every((x, k) => gGet(b, g, k) === x) && (g !== 2 || v === (name === "V"))) return name;
+  }
+  return "CUSTOM";
+}
+
+/* ------------------------------------------------------------------ drawing helpers --- */
+function svg(id) { const s = $(id); s.innerHTML = ""; return s; }
+function el(s, tag, a, text) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; s.appendChild(e); return e; }
+function grid(s, w, h, nx, ny) {
+  for (let i = 1; i < nx; i++) el(s, "line", { x1: w * i / nx, y1: 0, x2: w * i / nx, y2: h, stroke: "#1f1f26" });
+  for (let i = 1; i < ny; i++) el(s, "line", { x1: 0, y1: h * i / ny, x2: w, y2: h * i / ny, stroke: "#1f1f26" });
+}
+function svgPoint(s, e) { const r = s.getBoundingClientRect(), vb = s.viewBox.baseVal; return [(e.clientX - r.left) * vb.width / r.width, (e.clientY - r.top) * vb.height / r.height]; }
+function dragOn(s, pick, move) {                      /* pick(x, y) -> handle or null; move(handle, x, y) */
+  s.onpointerdown = (e) => {
+    const [x, y] = svgPoint(s, e); const h = pick(x, y); if (h == null) return;
+    dragging = true; s.setPointerCapture(e.pointerId); move(h, x, y);
+    s.onpointermove = (ev) => { const [a, b] = svgPoint(s, ev); move(h, a, b); };
+    s.onpointerup = s.onpointercancel = () => { dragging = false; s.onpointermove = null; };
+  };
+}
+
+/* ------------------------------------------------------------------ knob cards --- */
+/* spec: {id} a parameter, or {label, get(), set(v), min, max, def, text(v) -> [val, unit], enumNames} */
+function knobs(box, specs) {
+  const c = $(box);
+  const models = specs.map((sp) => sp ? (specModel(sp) || { off: true, label: sp.label || "" }) : null);
+  const sig = models.map((m) => !m ? "_" : m.off ? "x" + m.label : m.label + "|" + (m.names ? m.names.join(",") : "") + "|" + m.min + "|" + m.max).join(";");
+  c._models = models;
+  if (c._sig !== sig) {
+    c._sig = sig; c.innerHTML = "";
+    models.forEach((m0, idx) => {
+      const k = document.createElement("div"); k.className = "k"; c.appendChild(k);
+      if (!m0) { k.className = "k off"; return; }
+      if (m0.off) { k.className = "k off"; k.innerHTML = `<div class="l">${m0.label}</div><div class="v">—</div>`; return; }
+      if (m0.names) {
+        k.className = "k sel";
+        k.innerHTML = `<div class="l">${m0.label}</div><select>${m0.names.map((n, i) => `<option value="${i + m0.min}">${n}</option>`).join("")}</select>`;
+        k.querySelector("select").onchange = (e) => c._models[idx].set(+e.target.value);
+        return;
+      }
+      k.innerHTML = `<div class="l">${m0.label}</div><div class="v"></div><div class="bar"><i></i></div>`;
+      k.title = "Drag up / down, mouse wheel, double-click = default";
+      k.onpointerdown = (e) => {
+        const m = c._models[idx], y0 = e.clientY, x0 = e.clientX, v0 = m.get(), span = m.max - m.min;
+        if (!span) return;
+        dragging = true; k.setPointerCapture(e.pointerId);
+        k.onpointermove = (ev) => {
+          const d = ((y0 - ev.clientY) + (ev.clientX - x0)) * (ev.shiftKey ? 0.15 : span > 60 ? 0.6 : Math.max(span / 100, 0.05));
+          c._models[idx].set(clamp(Math.round(v0 + d), m.min, m.max));
+        };
+        k.onpointerup = k.onpointercancel = () => { dragging = false; k.onpointermove = null; };
+      };
+      k.onwheel = (e) => { e.preventDefault(); const m = c._models[idx]; m.set(clamp(m.get() + (e.deltaY < 0 ? 1 : -1), m.min, m.max)); };
+      k.ondblclick = () => { const m = c._models[idx]; m.set(m.def); };
+    });
+  }
+  models.forEach((m, idx) => {
+    const k = c.children[idx]; if (!m || m.off || !k) return;
+    if (m.names) { const se = k.querySelector("select"); if (document.activeElement !== se) se.value = String(m.get()); return; }
+    const v = m.get(), [val, unit] = (m.text || ((x) => [String(x), ""]))(v), bip = m.min < 0;
+    const r = (v - m.min) / (m.max - m.min || 1), z = bip ? (0 - m.min) / (m.max - m.min) : 0;
+    k.querySelector(".v").innerHTML = `${val}<small>${unit}</small>`;
+    const bar = k.querySelector(".bar i"); bar.style.left = Math.min(r, z) * 100 + "%"; bar.style.width = Math.max(Math.abs(r - z) * 100, bip ? 1.5 : 0) + "%";
+  });
+}
+function specModel(sp) {
+  if (sp.id != null) {
+    const d = descOf(sp.id); if (!d || d.label === "-") return null;
+    return { label: sp.label || d.label, min: d.min, max: d.max, def: d.def, names: d.fmt === F.ENUM ? d.names : null,
+      get: () => S.p[sp.id] | 0, set: (v) => setParam(sp.id, v), text: (v) => fmtVal(d, v) };
+  }
+  return sp;
+}
+
+/* ------------------------------------------------------------------ sections --- */
+const engName = () => S.engNames[S.eng] || "-";
+const eLabel = (k) => (descOf(S.P_E0 + k) || {}).label || "E" + (k + 1);
+function eFind(re) { for (let k = 0; k < 8; k++) if (re.test(eLabel(k))) return S.P_E0 + k; return null; }
+
+function drawOsc() {
+  const s = svg("osc"), W = 700, H = 190; grid(s, W, H, 8, 4);
+  el(s, "line", { x1: 0, y1: H / 2, x2: W, y2: H / 2, stroke: "#33333b" });
+  if (engName() !== "M1") {                            /* another engine: its eight values as bars */
+    for (let k = 0; k < 8; k++) {
+      const id = S.P_E0 + k, d = descOf(id); if (!d) continue;
+      const r = (S.p[id] - d.min) / (d.max - d.min || 1), x = 20 + k * 85, h = 120 * r;
+      el(s, "rect", { x, y: 150 - h, width: 60, height: h, rx: 5, fill: "#ff4a4f" });
+      el(s, "text", { x: x + 30, y: 176, fill: "#a2a2ad", "font-size": 14, "font-weight": 800, "text-anchor": "middle" }, d.label);
+    }
+    el(s, "text", { x: 12, y: 22, fill: "#a2a2ad", "font-size": 14, "font-weight": 800 }, engName() + " · its eight sound controls");
+    return;
+  }
+  /* M1 (engines.c m1_render): SHAPE scans SINE TRI SAW PULSE, OSC 2 DETUNE / MORPH, SUB, FOLD, NOISE, COLOR */
+  const e = (k) => S.p[S.P_E0 + k] | 0;
+  const sh = e(0), morph = e(1), det = e(2), sub = e(3), width = e(4), fold = e(5), noise = e(6), color = e(7);
+  const pos = sh * 3, seg = Math.min(2, Math.floor(pos / 127)), w = (pos - seg * 127) / 127;
+  const pw = clamp(0.5 + (width - 64) / 128, 0.05, 0.95);
+  const wave = (k, p) => { p -= Math.floor(p); return k === 0 ? Math.sin(2 * Math.PI * p) : k === 1 ? (p < 0.25 ? 4 * p : p < 0.75 ? 2 - 4 * p : 4 * p - 4) : k === 2 ? 1 - 2 * p : p < pw ? 1 : -1; };
+  const osc = (p) => wave(seg, p) * (1 - w) + wave(Math.min(3, seg + 1), p) * w;
+  const cents = det * Math.abs(det) / 16, r2 = Math.pow(2, cents / 1200 * 40);   /* (the drift shown 40x: visible) */
+  const m2 = morph / 254, m1 = 1 - m2, sg = sub / 254, fg = 1 + fold * 640 / 32768;
+  const o3 = (S.p[O3.LVL] | 0) / 254, o3k = [2, 3, 1, 0][(S.p[O3.WAV] | 0) & 3], f3 = S.p[O3.FIN] | 0;
+  const r3 = Math.pow(2, ((S.p[O3.TUN] | 0) * 100 + f3 * Math.abs(f3) / 16 * 40) / 1200);   /* (FINE's drift shown 40x, as OSC 2's) */
+  const hz = 420 * Math.pow(3400 / 420, color / 64), a1 = 1 - Math.exp(-2 * Math.PI * Math.min(hz, 20000) / (110 * 600 / 2.5));
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 * 2 - 1;
+  const raw = [], out = []; let lp1 = 0, lp2 = 0;
+  const N = 700, cyc = 2.5;
+  for (let i = 0; i < N * 2; i++) {                   /* (one pass to settle the filter, the second drawn) */
+    const ph = (i % N) / N * cyc;
+    const a = osc(ph), b = morph ? osc(ph * r2 + 0.25) : 0;
+    let v = a * m1 + b * m2 + (sub ? sg * (((ph / 2) % 1) < 0.5 ? 1 : -1) : 0) + (o3 ? o3 * (o3k === 3 ? (((ph * r3 + 0.125) % 1) < 0.5 ? 1 : -1) : wave(o3k, ph * r3 + 0.125)) : 0);
+    if (fold) { v *= fg; for (let j = 0; j < 4; j++) { if (v > 1) v = 2 - v; else if (v < -1) v = -2 - v; else break; } }
+    v += noise / 127 * 0.8 * rnd() * 0.5;
+    lp1 += a1 * (v - lp1); lp2 += a1 * (lp1 - lp2);
+    if (i >= N) { raw.push(a); out.push(lp2); }
+  }
+  const pts = (arr, amp) => arr.map((v, i) => `${i},${(H / 2 - clamp(v, -1.25, 1.25) * amp).toFixed(1)}`).join(" ");
+  el(s, "polyline", { points: pts(raw, 62), fill: "none", stroke: "#46d7ff", "stroke-width": 2, "stroke-dasharray": "5 5", opacity: 0.7 });
+  el(s, "polyline", { points: pts(out, 70), fill: "none", stroke: "#ff4a4f", "stroke-width": 4 });
+  const WN = ["SINE", "TRI", "SAW", "PULSE"];
+  el(s, "text", { x: 12, y: 22, fill: "#a2a2ad", "font-size": 14, "font-weight": 800 },
+    `${w < 0.02 ? WN[seg] : WN[seg] + "→" + WN[Math.min(3, seg + 1)] + " " + Math.round(w * 100) + "%"}   — OSC 1 (dashed)   — the sound (red)`);
+}
+
+function fltModel() {
+  const name = engName();
+  let cutId = name === "M1" ? eFind(/^COLOR$/) : eFind(/^(CUT|CUTOFF|CUTF|FLT|TONE|LPF|FREQ)$/);
+  const resId = name === "M1" ? null : eFind(/^(RES|RESO|Q|RESN)$/);
+  let hz = null;
+  if (cutId != null) {
+    const d = descOf(cutId), v = S.p[cutId];
+    hz = d.fmt === F.CUTOFF ? DATA.CUTOFF_HZ[v & 127] : name === "M1" ? 420 * Math.pow(3400 / 420, v / 64) : 20 * Math.pow(1000, (v - d.min) / (d.max - d.min));
+  }
+  const q = resId != null ? 0.7 + Math.pow((S.p[resId] - descOf(resId).min) / (descOf(resId).max - descOf(resId).min), 2) * 11 : 0.8;
+  const type = name === "ANALOG" ? (S.p[P.FTYPE] | 0) : 0;
+  return { cutId, resId, hz, q, type };
+}
+function drawFilter() {
+  const s = svg("flt"), W = 500, H = 190; grid(s, W, H, 10, 4);
+  const f = fltModel();
+  ["100", "1k", "10k"].forEach((t, i) => { const x = W * (Math.log10([100, 1000, 10000][i]) - Math.log10(20)) / 3; el(s, "text", { x: x + 3, y: H - 6, fill: "#55555f", "font-size": 12, "font-weight": 700 }, t); });
+  if (f.hz == null) { el(s, "text", { x: 16, y: 30, fill: "#a2a2ad", "font-size": 15, "font-weight": 800 }, engName() + ": no filter of its own"); return; }
+  const fc = Math.min(f.hz, 24000); let d = "", peakY = H;
+  for (let x = 0; x <= W; x += 2) {
+    const fr = 20 * Math.pow(1000, x / W), r = fr / fc, den = Math.sqrt(Math.pow(1 - r * r, 2) + Math.pow(r / f.q, 2));
+    const mag = f.type === 1 ? (r / f.q) / den : f.type === 2 ? r * r / den : 1 / den;
+    const y = clamp(70 - 20 * Math.log10(mag) * 3, 4, H); d += (x ? "L" : "M") + x + "," + y.toFixed(1); peakY = Math.min(peakY, y);
+  }
+  el(s, "path", { d: d + `L${W},${H}L0,${H}Z`, fill: "rgba(255,74,79,.18)" });
+  el(s, "path", { d, fill: "none", stroke: "#ff4a4f", "stroke-width": 4 });
+  const xc = W * (Math.log10(fc) - Math.log10(20)) / 3;
+  el(s, "line", { x1: xc, y1: 0, x2: xc, y2: H, stroke: "#ffd23f", "stroke-width": 2, "stroke-dasharray": "4 4" });
+  const dot = el(s, "circle", { cx: clamp(xc, 8, W - 8), cy: clamp(70 - 20 * Math.log10(f.q) * 3, 10, H - 10), r: 10, fill: "#ffd23f", style: "cursor:move" });
+  const hzT = fc >= 1000 ? (fc / 1000).toFixed(1) + " kHz" : Math.round(fc) + " Hz";
+  el(s, "text", { x: clamp(xc + 14, 4, W - 170), y: 28, fill: "#ffd23f", "font-size": 15, "font-weight": 800 }, hzT + (f.resId != null ? " · RES " + fmtVal(descOf(f.resId), S.p[f.resId]).join("") : ""));
+  el(s, "text", { x: 12, y: H - 22, fill: "#a2a2ad", "font-size": 13, "font-weight": 700 }, "drag the dot: ← → cutoff" + (f.resId != null ? ", ↑ ↓ resonance" : "") + " · SLIDE and PRESS move it live");
+  dragOn(s, (x, y) => Math.abs(x - xc) < 30 ? "c" : null, (h, x, y) => {
+    const dc = descOf(f.cutId), fx = clamp(x / W, 0, 1);
+    let v;
+    if (dc.fmt === F.CUTOFF) { const want = 20 * Math.pow(1000, fx); v = 0; let best = 1e9; DATA.CUTOFF_HZ.forEach((hz, i) => { const e = Math.abs(Math.log(hz / want)); if (e < best) { best = e; v = i; } }); }
+    else if (engName() === "M1") v = Math.log((20 * Math.pow(1000, fx)) / 420) / Math.log(3400 / 420) * 64;
+    else v = dc.min + fx * (dc.max - dc.min);
+    setParam(f.cutId, v);
+    if (f.resId != null) { const dr = descOf(f.resId); setParam(f.resId, dr.min + clamp((H - y) / H, 0, 1) * (dr.max - dr.min)); }
+  });
+}
+
+function drawEnv() {
+  const s = svg("env"), W = 420, H = 170; grid(s, W, H, 8, 4);
+  const a = S.p[P.ATK] | 0, dcy = S.p[P.DEC] | 0, sus = S.p[P.SUS] | 0, rel = S.p[P.REL] | 0;
+  const top = 16, bot = H - 14, x0 = 12, Wa = 96, Wd = 96, Wh = 60, Wr = 120;
+  const ax = x0 + 4 + a / 127 * Wa, dx = ax + 4 + dcy / 127 * Wd, sy = bot - (bot - top) * sus / 127, hx = x0 + Wa + Wd + Wh + 8, rx = hx + 4 + rel / 127 * Wr;
+  const pts = [[x0, bot], [ax, top], [dx, sy], [hx, sy], [rx, bot]];
+  el(s, "path", { d: "M" + pts.map((p) => p.join(",")).join("L") + "Z", fill: "rgba(255,74,79,.18)" });
+  el(s, "polyline", { points: pts.map((p) => p.join(",")).join(" "), fill: "none", stroke: "#ff4a4f", "stroke-width": 4 });
+  [[ax, top], [dx, sy], [hx, sy], [rx, bot]].forEach(([x, y]) => el(s, "circle", { cx: x, cy: y, r: 9, fill: "#fff", stroke: "#000", "stroke-width": 2, style: "cursor:move" }));
+  [["A", (x0 + ax) / 2], ["D", (ax + dx) / 2], ["S", (dx + hx) / 2], ["R", (hx + rx) / 2]].forEach(([l, x]) => el(s, "text", { x: x - 5, y: H - 20, fill: "#a2a2ad", "font-size": 16, "font-weight": 900 }, l));
+  dragOn(s, (x, y) => {
+    const c = [[ax, top, "a"], [dx, sy, "d"], [hx, sy, "s"], [rx, bot, "r"]].map(([px, py, n]) => [Math.hypot(px - x, py - y), n]).sort((p, q) => p[0] - q[0]);
+    return c[0][0] < 40 ? c[0][1] : null;
+  }, (h, x, y) => {
+    if (h === "a") setParam(P.ATK, (x - x0 - 4) / Wa * 127);
+    else if (h === "d") { setParam(P.DEC, (x - ax - 4) / Wd * 127); setParam(P.SUS, (bot - y) / (bot - top) * 127); }
+    else if (h === "s") setParam(P.SUS, (bot - y) / (bot - top) * 127);
+    else setParam(P.REL, (x - hx - 4) / Wr * 127);
+  });
+}
+
+function drawLfo() {
+  const s = svg("lfo"), W = 420, H = 170; grid(s, W, H, 8, 4);
+  const wv = S.p[P.LWAVE] | 0, hz = DATA.LFO_HZ_X100[(S.p[P.LRATE] | 0) & 127] / 100, fade = (S.p[P.LFADE] | 0) / 127, uni = (S.p[P.LPOL] | 0) === 1;
+  const sync = S.p[P.LSYNC] | 0, cyc = sync ? 3 : clamp(1 + 7 * Math.log(hz / 0.05) / Math.log(400), 1, 8);
+  const ph0 = (S.p[P.LPHASE] | 0) / 128;
+  el(s, "line", { x1: 0, y1: H / 2, x2: W, y2: H / 2, stroke: "#33333b" });
+  let d = "", held = 0, last = -1; let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 * 2 - 1;
+  for (let x = 0; x <= W; x += 2) {
+    const p = x / W * cyc + ph0, f = p - Math.floor(p);
+    let v = wv === 0 ? Math.sin(2 * Math.PI * f) : wv === 1 ? (f < 0.25 ? 4 * f : f < 0.75 ? 2 - 4 * f : 4 * f - 4) : wv === 2 ? 1 - 2 * f : wv === 3 ? (f < 0.5 ? 1 : -1) : (Math.floor(p) !== last ? (last = Math.floor(p), held = rnd()) : held);
+    if (uni) v = (v + 1) / 2;
+    const g = fade > 0 ? Math.min(1, x / W / (fade * 0.9 + 0.01)) : 1;
+    d += (x ? "L" : "M") + x + "," + (H / 2 - v * 62 * g).toFixed(1);
+  }
+  el(s, "path", { d, fill: "none", stroke: "#46d7ff", "stroke-width": 4 });
+  if (fade > 0) { el(s, "path", { d: `M0,${H / 2}L${W * (fade * 0.9 + 0.01)},${H / 2 - 62}`, stroke: "#ffd23f", "stroke-width": 2, "stroke-dasharray": "4 4", fill: "none" }); el(s, "text", { x: Math.min(W * fade * 0.9 + 8, W - 70), y: 22, fill: "#ffd23f", "font-size": 13, "font-weight": 800 }, "FADE IN"); }
+  const t = fmtVal(descOf(P.LRATE), S.p[P.LRATE] | 0).join(" ");
+  el(s, "text", { x: 10, y: H - 10, fill: "#a2a2ad", "font-size": 13, "font-weight": 800 }, sync ? "SYNC " + fmtVal(descOf(P.LSYNC), sync)[0] : t);
+}
+
+function renderMatrix() {
+  const t = $("mx"), dSrc = descOf(P.M1SRC), dDst = descOf(P.M1SRC + 1), dAmt = descOf(P.M1SRC + 2);
+  if (!dSrc) return;
+  const dstName = (n) => /^E[1-8]$/.test(n) ? eLabel(+n[1] - 1) : n;
+  const sig = engName() + dDst.names.map(dstName).join(",");
+  if (t._sig !== sig) {
+    t._sig = sig; t.innerHTML = "";
+    for (let k = 0; k < 4; k++) {
+      const sId = P.M1SRC + 3 * k, dId = sId + 1, aId = sId + 2;
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${k + 1}</td><td><select class="src">${dSrc.names.map((n, i) => `<option value="${i}">${n}</option>`).join("")}</select> → <select class="dst">${dDst.names.map((n, i) => `<option value="${i}">${dstName(n)}</option>`).join("")}</select></td><td class="amt" title="drag ← →, wheel, double-click = 0"></td>`;
+      tr.querySelector(".src").onchange = (e) => setParam(sId, +e.target.value);
+      tr.querySelector(".dst").onchange = (e) => setParam(dId, +e.target.value);
+      const a = tr.querySelector(".amt");
+      a.onpointerdown = (e) => { const x0 = e.clientX, y0 = e.clientY, v0 = S.p[aId]; dragging = true; a.setPointerCapture(e.pointerId); a.onpointermove = (ev) => setParam(aId, v0 + (ev.clientX - x0 + y0 - ev.clientY) / 2); a.onpointerup = a.onpointercancel = () => { dragging = false; a.onpointermove = null; }; };
+      a.onwheel = (e) => { e.preventDefault(); setParam(aId, S.p[aId] + (e.deltaY < 0 ? 1 : -1)); };
+      a.ondblclick = () => setParam(aId, 0);
+      t.appendChild(tr);
+    }
+  }
+  [...t.rows].forEach((tr, k) => {
+    const sId = P.M1SRC + 3 * k, dim = !S.p[sId] || !S.p[sId + 1];
+    const s1 = tr.querySelector(".src"), s2 = tr.querySelector(".dst");
+    if (document.activeElement !== s1) s1.value = String(S.p[sId] | 0);
+    if (document.activeElement !== s2) s2.value = String(S.p[sId + 1] | 0);
+    tr.querySelector(".amt").textContent = fmtVal(dAmt, S.p[sId + 2] | 0).join("");
+    tr.style.opacity = dim ? 0.55 : 1;
+  });
+}
+
+/* gestures */
+function drawCurve(s, W, H, g, big, live) {
+  const b = gShow(g), bi = GBI[g], pad = big ? 18 : 6, iw = W - 2 * pad, ih = H - 2 * pad;
+  grid(s, W, H, big ? 6 : 3, big ? 4 : 2);
+  const X = (x) => bi ? pad + (x + 1) / 2 * iw : pad + x * iw;
+  const Y = (y) => bi ? pad + (1 - (y + 1) / 2) * ih : H - pad - y * ih;
+  if (bi) { el(s, "line", { x1: X(0), y1: pad, x2: X(0), y2: H - pad, stroke: "#33333b" }); el(s, "line", { x1: pad, y1: Y(0), x2: W - pad, y2: Y(0), stroke: "#33333b" }); }
+  el(s, "line", { x1: X(bi ? -1 : 0), y1: Y(bi ? -1 : 0), x2: X(1), y2: Y(1), stroke: "#444", "stroke-dasharray": "4 4" });
+  let d = "";
+  const N = big ? 120 : 40;
+  for (let i = 0; i <= N; i++) { const x = bi ? -1 + 2 * i / N : i / N, y = bi ? curveYbi(b, g, x) : curveY(b, g, x); d += (i ? "L" : "M") + X(x).toFixed(1) + "," + Y(y).toFixed(1); }
+  if (!bi) el(s, "path", { d: d + `L${X(1)},${H - pad}L${X(0)},${H - pad}Z`, fill: "rgba(255,74,79,.16)" });
+  el(s, "path", { d, fill: "none", stroke: "#ff4a4f", "stroke-width": big ? 5 : 3 });
+  const st = gGet(b, g, 0), s0 = Math.max(st, 0) / GFULL;
+  const pts = [[st < 0 ? 0 : s0, st < 0 ? -st / GFULL : 0], [s0 + (1 - s0) / 3, gGet(b, g, 1) / GFULL], [s0 + 2 * (1 - s0) / 3, gGet(b, g, 2) / GFULL], [1, gGet(b, g, 3) / GFULL]];
+  const P2 = pts.map(([x, y]) => [X(x), Y(y)]);
+  P2.forEach(([x, y], i) => {
+    el(s, "circle", { cx: x, cy: y, r: big ? 12 : 4.5, fill: i ? "#fff" : "#ffd23f", stroke: "#000", "stroke-width": 2, style: big ? "cursor:move" : "" });
+    if (big) el(s, "text", { x: x - 20, y: y - 18 < 14 ? y + 32 : y - 18, fill: "#fff", "font-size": 15, "font-weight": 900 }, ["START", "P1", "P2", "END"][i]);
+  });
+  if (live && live.has) {
+    const x = live.x, y = live.y;
+    el(s, "circle", { cx: X(bi ? x : Math.max(0, x)), cy: Y(y), r: big ? 10 : 5, fill: "#3dff7a" });
+    if (big) el(s, "text", { x: clamp(X(bi ? x : Math.max(0, x)) + 14, 0, W - 190), y: clamp(Y(y) + 22, 20, H - 30), fill: "#3dff7a", "font-size": 15, "font-weight": 900 }, `FINGER ${Math.round(x * 100)}% → ${Math.round(y * 100)}%`);
+  }
+  if (big) {
+    el(s, "text", { x: W - pad - 140, y: H - pad - 6, fill: "#a2a2ad", "font-size": 14, "font-weight": 800 }, GIN[g] + " →");
+    el(s, "text", { x: pad + 6, y: pad + 16, fill: "#a2a2ad", "font-size": 14, "font-weight": 800 }, "↑ OUT");
+    dragOn(s, (x, y) => { let best = null, bd = 34; P2.forEach(([px, py], i) => { const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = i; } }); return best; },
+      (i, x, y) => {
+        const buf = gEditBuf(g);
+        const fx = bi ? clamp((x - pad) / iw * 2 - 1, 0, 1) : clamp((x - pad) / iw, 0, 1);
+        const fy = bi ? clamp((1 - (y - pad) / ih) * 2 - 1, 0, 1) : clamp((H - pad - y) / ih, 0, 1);
+        if (i === 0) gPut(buf, g, 0, fx <= 0.02 && fy > 0.02 ? -Math.round(fy * GFULL) : Math.round(fx * GFULL));
+        else gPut(buf, g, i, Math.round(fy * GFULL));
+        gestChanged(false);
+      });
+  }
+}
+function gdText(f, v) {
+  if (!v) return ["STD", ""];
+  if (f === GD.PRESS_LVL || f === GD.STRIKE_LVL) return [String(6 * v), "dB"];
+  if (f === GD.STRIKE_ATK || f === GD.LIFT_REL) return [v === 1 ? "OFF" : String(v - 1), ""];
+  return [String((f === GD.LIFT_BRT ? -10 : 10) * (v - 1)), ""];
+}
+function renderGestures() {
+  const gp = $("gpanel");
+  if (!S.g) { gp.style.opacity = 0.4; $("gSub").textContent = "this firmware cannot edit gestures yet: flash the new build"; return; }
+  gp.style.opacity = 1;
+  const g = S.gtab, tabs = $("gtabs");
+  tabs.innerHTML = GEST.map((n, i) => `<span class="${i === g ? "on" : ""}" data-g="${i}">${n}</span>`).join("");
+  tabs.querySelectorAll("span").forEach((sp) => sp.onclick = () => { S.gtab = +sp.dataset.g; renderGestures(); });
+  const live = S.live && S.live[g];
+  drawCurve(svg("gbig"), 540, 300, g, true, live);
+  /* SHAPE: GLOBAL or a shape of its own (ui_gest.c gest_knob SELECT) */
+  const shape = gShapeOf(g), opts = ["GLOBAL", ...GS.map((x) => x[0]).filter((n) => n !== "V" || g === 2)];
+  if (shape === "CUSTOM") opts.push("CUSTOM");
+  $("gshape").innerHTML = opts.map((n) => `<option${n === shape ? " selected" : ""}>${n}</option>`).join("");
+  $("gshape").onchange = (e) => {
+    const n = e.target.value, s = S.g.snd;
+    if (n === "GLOBAL") s[GFLAGS] &= ~(1 << g);
+    else if (n !== "CUSTOM") {
+      if (!gOwn(g)) gEditBuf(g);
+      const vals = GS.find((x) => x[0] === n)[1]; vals.forEach((v, k) => gPut(s, g, k, v));
+      if (g === 2) s[GFLAGS] = n === "V" ? s[GFLAGS] | GV : s[GFLAGS] & ~GV;
+      s[GFLAGS] |= 1 << g;
+    }
+    gestChanged(false);
+  };
+  $("gown").innerHTML = gOwn(g) ? "USES <b>OWN CURVE</b>" : "USES <b>GLOBAL</b> (all sounds) · edit = own";
+  const b = gShow(g);
+  knobs("gK", ["START", "P1", "P2", "END"].map((lb, k) => ({ label: lb, min: k ? 0 : -GFULL, max: k ? GFULL : GSTART_MAX, def: GK_DEF[k],
+    get: () => gGet(gShow(g), g, k), set: (v) => { gPut(gEditBuf(g), g, k, v); gestChanged(false); },
+    text: (v) => k === 0 && v < 0 ? ["↑" + (-2 * v), "%"] : [String(2 * v), "%"] })));
+  /* routes and DEPTH */
+  const dDst = descOf(P.M1SRC + 1), rt = S.g.rt, ra = S.g.ra;
+  const dstNames = [GDEF_NAME[g], "OFF", ...((dDst && dDst.names) || []).slice(1, 20).map((n) => /^E[1-8]$/.test(n) ? eLabel(+n[1] - 1) : n)];
+  const isDef = rt[g] === GRT_DEF, isOff = rt[g] === GRT_OFF;
+  const specs = [
+    { label: "GOES TO", min: 0, max: dstNames.length - 1, def: 0, names: dstNames, get: () => rt[g], set: (v) => { const was = rt[g]; rt[g] = v; ra[g] = v >= GRT_DST ? (was >= GRT_DST ? ra[g] : 32) : 0; routeChanged(); } },
+    isOff ? { label: "AMOUNT", min: 0, max: 0, def: 0, get: () => 0, set: () => {}, text: () => ["--", ""] }
+      : { label: "AMOUNT", min: isDef ? -100 : -64, max: isDef ? 100 : 64, def: isDef ? 0 : 32, get: () => ra[g], set: (v) => { ra[g] = v; routeChanged(); },
+          text: (v) => isDef ? [String(100 + v), "%"] : [(v > 0 ? "+" : "") + v, ""] }];
+  for (const f of GD_ROW[g]) {
+    if (f === "BEND") specs.push({ label: "BEND RANGE", min: 0, max: 96, def: 48, get: () => S.g.bend, set: () => toast("BEND RANGE is MENU > MIDI > BEND RNG on the FM-1"), text: (v) => [String(v), "st"] });
+    else specs.push({ label: GD_LABEL[f], min: 0, max: 7, def: 0, get: () => gdGet(gShow(g), f), set: (v) => { const buf = gEditBuf(g); buf[GFLAGS + 1 + f] = clamp(v, 0, 7); gestChanged(false); }, text: (v) => gdText(f, v) });
+  }
+  while (specs.length < 4) specs.push(null);
+  knobs("rK", specs.slice(0, 4));
+  /* the five at a glance */
+  const gs = $("gs");
+  gs.innerHTML = GEST.map((n, i) => `<div class="gc${i === g ? " on" : ""}" data-g="${i}"><div class="t">${n}<span>${gOwn(i) ? "OWN" : "GLOBAL"}${i === 2 && (gShow(i)[GFLAGS] & GV) ? " · V" : ""}</span></div><svg class="g" viewBox="0 0 140 80" height="80" id="gs${i}"></svg></div>`).join("");
+  GEST.forEach((n, i) => drawCurve($("gs" + i), 140, 80, i, false, S.live && S.live[i]));
+  gs.querySelectorAll(".gc").forEach((c) => c.onclick = () => { S.gtab = +c.dataset.g; renderGestures(); });
+}
+
+/* the browser */
+function buildEngineTabs() {
+  const t = $("etabs"), avail = [];
+  ORDER.forEach((n) => { const e = S.engNames.indexOf(n); if (e >= 0 && (S.names[e] || []).length) avail.push(e); });
+  t.innerHTML = avail.map((e) => `<span data-e="${e}">${S.engNames[e]}</span>`).join("") + `<span data-e="USER">USER</span>`;
+  t.querySelectorAll("span").forEach((sp) => sp.onclick = () => { S.tab = sp.dataset.e === "USER" ? "USER" : +sp.dataset.e; renderList(); });
+  renderList();
+}
+function renderList() {
+  document.querySelectorAll("#etabs span").forEach((sp) => sp.classList.toggle("on", String(S.tab) === sp.dataset.e));
+  const l = $("plist"); l.innerHTML = "";
+  if (S.tab === "USER") {
+    S.user.forEach((u, k) => {
+      if (!u.used) return;
+      const d = document.createElement("div"); d.className = S.userSlot === k + 1 ? "sel" : "";
+      d.innerHTML = `<span>${u.name}</span><i>U${String(k + 1).padStart(2, "0")} · ${S.engNames[u.eng] || ""}</i>`;
+      d.onclick = () => loadUser(k); l.appendChild(d);
+    });
+    if (!l.children.length) l.innerHTML = `<div class="note">No user presets. (SAVE IN PLACE never makes one.)</div>`;
+    return;
+  }
+  (S.names[S.tab] || []).forEach((n, k) => {
+    const d = document.createElement("div"); d.className = !S.userSlot && S.eng === S.tab && S.preset === k ? "sel" : "";
+    d.innerHTML = `<span>${n}</span>${S.edited.includes(S.tab + ":" + k) ? "<b>EDITED</b>" : ""}<i>${S.engNames[S.tab]} ${String(k).padStart(2, "0")}</i>`;
+    d.onclick = () => loadFactory(S.tab, k); l.appendChild(d);
+  });
+  const sel = l.querySelector(".sel"); if (sel && !l.dataset.scrolled) { sel.scrollIntoView({ block: "center" }); l.dataset.scrolled = 1; }
+}
+async function loadFactory(e, k) { await guard(async () => { await request(C.PRESET, [e, k]); await refreshAll(false); }); }
+async function loadUser(k) { await guard(async () => { await request(C.UP_LOAD, [k]); await refreshAll(false); }); }
+async function guard(fn) {
+  if (S.dirty && !confirmLeave()) return;
+  try { await fn(); } catch (e) { err(e); }
+}
+let leaveArmed = 0;
+function confirmLeave() {                             /* a second click within 3 s goes ahead (no browser dialog) */
+  if (Date.now() - leaveArmed < 3000) { leaveArmed = 0; return true; }
+  leaveArmed = Date.now(); toast("This sound has unsaved changes. Click again to leave it (or SAVE IN PLACE first).", true); return false;
+}
+
+/* the whole page */
+function renderAll(full) {
+  const ename = engName(), user = S.userSlot;
+  $("engname").textContent = ename;
+  $("sname").textContent = S.sname || "-";
+  $("sinfo").textContent = user ? `user preset U${String(user).padStart(2, "0")} · ${ename}` : `${ename} ${String(S.preset).padStart(2, "0")} · factory${S.flags & 1 ? " · EDITED (saved in place)" : ""}`;
+  $("sdirty").textContent = S.dirty ? "● changed since last save" : "";
+  $("oscTitle").textContent = "OSCILLATOR · " + ename;
+  $("oscSub").textContent = ename === "M1" ? "OSC 1 + OSC 2 + OSC 3 + SUB → FOLD → NOISE → TONE" : "";
+  knobs("oscK", [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ id: S.P_E0 + k })));
+  $("osc3").hidden = ename !== "M1";
+  if (ename === "M1") knobs("osc3K", [{ id: O3.WAV }, { id: O3.TUN }, { id: O3.FIN }, { id: O3.LVL, label: "LEVEL" }]);
+  drawOsc();
+  const f = fltModel();
+  $("fltSub").textContent = ename === "M1" ? "12 dB LOW-PASS (COLOR)" : ename === "ANALOG" ? ["LOW-PASS", "BAND-PASS", "HIGH-PASS"][S.p[P.FTYPE] | 0] : "";
+  knobs("fltK", [f.cutId != null ? { id: f.cutId, label: "CUTOFF" } : { label: "CUTOFF" },
+    f.resId != null ? { id: f.resId, label: "RESO" } : { label: "RESO", min: 0, max: 0, def: 0, get: () => 0, set: () => {}, text: () => ["FIXED", ""] },
+    { id: P.ED_FLT, label: "ENV AMT" }, ename === "ANALOG" ? { id: P.FTYPE, label: "TYPE" } : { id: P.LD_FLT, label: "LFO AMT" }]);
+  drawFilter();
+  knobs("envK", [{ id: P.ATK, label: "ATTACK" }, { id: P.DEC, label: "DECAY" }, { id: P.SUS, label: "SUSTAIN" }, { id: P.REL, label: "RELEASE" },
+    { id: P.ED_PIT, label: "PITCH ENV" }, { id: P.ED_SHP, label: "SHP ENV" }, { id: P.ESYNC, label: "ENV SYNC" }, { id: P.GLIDE, label: "GLIDE" }]);
+  drawEnv();
+  $("lfoSub").textContent = [fmtVal(descOf(P.LWAVE), S.p[P.LWAVE] | 0)[0], fmtVal(descOf(P.LTRIG), S.p[P.LTRIG] | 0)[0], fmtVal(descOf(P.LPOL), S.p[P.LPOL] | 0)[0]].join(" · ");
+  knobs("lfoK", [{ id: P.LRATE, label: "RATE" }, { id: P.LWAVE, label: "WAVE" }, { id: P.LFADE, label: "FADE" }, { id: P.LSYNC, label: "SYNC" },
+    { id: P.LD_PIT, label: "→ PITCH" }, { id: P.LD_FLT, label: "→ CUTOFF" }, { id: P.LD_SHP, label: "→ SHAPE" }, { id: P.LD_AMP, label: "→ AMP" },
+    { id: P.LTRIG, label: "TRIG" }, { id: P.LPOL, label: "POLARITY" }, { id: P.LPHASE, label: "PHASE" }, null]);
+  drawLfo();
+  renderMatrix();
+  knobs("fxK", [{ id: P.DIST, label: "DIST" }, { id: P.CHOR, label: "CHORUS" }, { id: P.DLY, label: "DELAY" }, { id: P.REV, label: "REVERB" },
+    { id: P.VOICE, label: "VOICE" }, { id: P.SPRD, label: "SPREAD" }, null, null]);
+  renderGestures();
+  if (full) renderList();
+  const can = !!port;
+  $("btnSave").disabled = !can; $("btnRevert").disabled = !can || !S.gestOk;
+  $("btnForget").hidden = !(S.gestOk && !user && (S.flags & 3));
+}
+
+/* live finger (SOUND 7), ~11 times a second */
+let livePolling = false;
+async function pollLive() {
+  if (!S.gestOk || livePolling || document.hidden || queue.length || dragging) return;
+  livePolling = true;
+  try {
+    const a = await request(C.SOUND, [7], 400); const L = []; let i = 2;
+    for (let g = 0; g < 5; g++, i += 5) L.push({ has: !!a[i], x: rv14(a, i + 1) / 8191, y: rv14(a, i + 3) / 8191 });
+    const sig = JSON.stringify(L);
+    if (sig !== S.liveSig) {
+      S.liveSig = sig; S.live = L;
+      const g = S.gtab, l = L[g];
+      $("live").innerHTML = `LIVE <b>${l.has ? GEST[g] + " " + Math.round(l.x * 100) + "% → " + Math.round(l.y * 100) + "%" : "-"}</b>`;
+      if (S.g) { drawCurve(svg("gbig"), 540, 300, g, true, l); GEST.forEach((n, k) => { const s = $("gs" + k); if (s) { s.innerHTML = ""; drawCurve(s, 140, 80, k, false, L[k]); } }); }
+    }
+  } catch (e) { /* (a missed poll) */ }
+  livePolling = false;
+}
+
+/* buttons */
+$("btnSave").onclick = () => guardNoLeave(async () => {
+  if (!S.gestOk) { toast("SAVE IN PLACE needs the new ARBI MPE 1 firmware (SOUND command).", true); return; }
+  await flushSets(); clearTimeout(gestT);
+  await request(C.SOUND, [1, ...S.g.snd]);
+  { const ra = []; S.g.ra.forEach((v) => ra.push(...v14(v))); await request(C.SOUND, [2, ...S.g.rt, ...ra]); }
+  const r = await readSound(4);
+  if (r.rc) { toast(RC_TEXT[r.rc] || "Save failed (" + r.rc + ")", true); return; }
+  S.dirty = false;
+  const l = await request(C.SOUND, [8]); S.edited = []; for (let k = 0; k < l[2]; k++) S.edited.push(l[3 + 2 * k] + ":" + l[4 + 2 * k]);
+  if (S.userSlot) await readUser();
+  renderAll(true);
+  toast(`Saved into ${S.sname} (${S.userSlot ? "U" + String(S.userSlot).padStart(2, "0") : engName() + " " + String(S.preset).padStart(2, "0")}).`);
+});
+$("btnRevert").onclick = () => guardNoLeave(async () => { const r = await readSound(5); await refreshAll(false); toast(r.rc ? "Could not reload" : "Back to the saved sound."); });
+let forgetArmed = 0;
+$("btnForget").onclick = () => guardNoLeave(async () => {
+  if (Date.now() - forgetArmed > 3000) { forgetArmed = Date.now(); $("btnForget").classList.add("warn"); $("btnForget").textContent = "CLICK AGAIN: DROP MY EDITS"; setTimeout(() => { $("btnForget").classList.remove("warn"); $("btnForget").textContent = "BACK TO FACTORY"; }, 3000); return; }
+  forgetArmed = 0; $("btnForget").classList.remove("warn"); $("btnForget").textContent = "BACK TO FACTORY";
+  const r = await readSound(6);
+  if (r.rc) { toast(RC_TEXT[r.rc] || "Failed (" + r.rc + ")", true); return; }
+  await refreshAll(false); toast("Factory sound again: your saved edits for it are gone.");
+});
+async function guardNoLeave(fn) { try { await fn(); } catch (e) { err(e); } }
+let toastT = 0;
+function toast(t, bad) { const e = $("toast"); e.textContent = t; e.className = "toast show" + (bad ? " bad" : ""); clearTimeout(toastT); toastT = setTimeout(() => e.className = "toast", bad ? 5000 : 2500); }
+function err(e) { console.error(e); toast(String(e.message || e), true); }
+function lost() { port = null; $("cdot").classList.remove("on"); $("ctext").textContent = "disconnected"; $("cover").hidden = false; $("coverText").textContent = "The FM-1 went away. Plug it in again and press CONNECT."; }
+document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); $("btnSave").click(); } });
+
+/* ------------------------------------------------------------------ the simulated device (?mock=1) --- */
+const MOCK = QS.get("mock") === "1";
+function makeMock() {
+  const M = DATA.MOCK, PC = M.P_COUNT, E0 = M.P_E0, NENG = M.ENG.length;
+  const pdesc = (e, i) => i >= E0 ? M.ENG[e].edit[i - E0] : e === 14 && O3_DESC[i] ? O3_DESC[i] : M.TP[i];
+  const tracks = [], gsnd = [], rts = [], ras = [];
+  const glob = new Array(29).fill(0), store = new Map(), gtab = new Map();
+  const users = [{ eng: 14, name: "MY GLASS", p: null }, { eng: 0, name: "WARM BRASS", p: null }];
+  let sel = 0, rx = null, watch = 0;
+  const fit = (d, v) => clamp(v, d.min, d.max);
+  function applyPreset(t, e, k) {
+    t.eng = e; t.preset = k; t.user = 0;
+    for (let i = 0; i < E0; i++) if (!KEPT(i)) t.p[i] = M.TP[i].def;
+    const pr = M.ENG[e].presets[k];
+    for (let i = 0; i < 8; i++) t.p[E0 + i] = pr ? pr.e[i] : M.ENG[e].edit[i].def;
+    if (pr) { [t.p[1], t.p[2], t.p[3], t.p[4]] = pr.env; t.p[5] = pr.fenv || 0; t.p[37] = pr.mono ? 2 : 0; const FXD = [0, 24, 28, 36]; for (let i = 0; i < 4; i++) t.p[33 + i] = pr.fx && pr.fx[i] ? pr.fx[i] - 1 : FXD[i]; }
+    const ti = tracks.indexOf(t);
+    gsnd[ti] = new Array(29).fill(0); rts[ti] = [0, 0, 0, 0, 0]; ras[ti] = [0, 0, 0, 0, 0];
+    if (e === 14 && k >= 7) { t.p[O3.LVL] = 60; t.p[O3.TUN] = 12; t.p[O3.FIN] = 10; }   /* (a demo OSC 3, as an E2 sound's) */
+    if (e === 14 && k >= 7) { gsnd[ti][4 * 3 + 1] = 28; gsnd[ti][4 * 3 + 2] = 44; gsnd[ti][GFLAGS] = 1 << 3; t.p[49] = 11; t.p[50] = 17; t.p[51] = 20; }
+    const sv = store.get(e + ":" + k); if (sv) for (let i = 0; i < PC; i++) if (!KEPT(i)) t.p[i] = sv[i];
+    const gt = gtab.get(e + ":" + k + ":0"); if (gt) { gsnd[ti] = gt.snd.slice(); rts[ti] = gt.rt.slice(); ras[ti] = gt.ra.slice(); }
+  }
+  for (let t = 0; t < 4; t++) { const tr = { p: new Array(PC).fill(0), eng: 0, preset: 0, user: 0 }; tracks.push(tr); for (let i = 0; i < PC; i++) tr.p[i] = M.TP[i] ? M.TP[i].def : 0; applyPreset(tr, [14, 0, 12, 3][t], [9, 0, 0, 0][t]); }
+  users.forEach((u) => { const t = { p: tracks[0].p.slice() }; tracks.push(t); applyPreset(t, u.eng, 2); u.p = t.p; u.snd = gsnd[tracks.length - 1]; tracks.pop(); gsnd.pop(); rts.pop(); ras.pop(); });
+  const reply = (cmd, a) => setTimeout(() => rx && rx(new Uint8Array([0xF0, 0x7D, 0x46, 0x4C, cmd, ...a.map((x) => x & 0x7F), 0xF7])), 2);
+  const str = (s) => [...s].map((c) => c.charCodeAt(0)).concat([0]);
+  const v = (x) => v14(x);
+  function soundReply(op, rc) {
+    const t = tracks[sel]; let flags = 0;
+    if (!t.user && store.has(t.eng + ":" + t.preset)) flags |= 1;
+    if (gtab.has(t.eng + ":" + (t.user ? 0 : t.preset) + ":" + t.user)) flags |= 2;
+    const name = t.user ? users[t.user - 1].name : (M.ENG[t.eng].presets[t.preset] || {}).name || "";
+    return [op, rc, sel, t.eng, t.preset, t.user, flags, ...gsnd[sel], ...glob, ...rts[sel], ...ras[sel].flatMap(v), 48, 0, 0, ...str(name), 32, 32];
+  }
+  function handle(cmd, a) {
+    const t = tracks[sel];
+    switch (cmd) {
+      case C.INFO: return [...str("FELUCCA 1.6.1"), NENG, PC, M.G_COUNT, M.NSTEP, E0, ...M.ENG.flatMap((e) => str(e.name)), 4, 16, 0x55, 1, 9, 0x45, 1, 5, 0x58, 1, 1];
+      case C.DESC: { const d = pdesc(t.eng, a[1]) || { fmt: 0, min: 0, max: 0, def: 0, label: "-", unit: "" }; return [a[0], a[1], d.fmt, ...v(d.min), ...v(d.max), ...v(d.def), ...str(d.label), ...str(d.unit || ""), ...(d.fmt === 8 ? (d.names || []).flatMap(str) : [])]; }
+      case C.NAMES: { const e = M.ENG[a[0]], av = e.name !== "-" && e.name !== "SLICE"; const n = av ? e.presets.map((p) => p.name) : []; return [a[0], n.length, ...n.flatMap(str), ...str((e.titles || ["", ""])[0]), ...str((e.titles || ["", ""])[1])]; }
+      case C.UP_LIST: { const out = [a[0], 0, 16]; let c = 0; for (let k = a[0]; k < Math.min(16, a[0] + a[1]); k++, c++) { const u = users[k]; out.push(u ? 1 : 0, u ? u.eng : 0, ...str(u ? u.name : "")); } out[1] = c; for (let k = 0; k < c; k++) out.push(0); return out; }
+      case C.WATCH: watch = a[0]; return [a[0]];
+      case C.TRACK: if (a.length) sel = a[0]; return [sel, 4, ...tracks.flatMap((x) => [x.eng, x.preset, ...v(x.p[0]), 0, 0])];
+      case C.DUMP: return [t.eng, t.preset, ...t.p.flatMap(v), ...new Array(M.G_COUNT).fill(0).flatMap(v)];
+      case C.SET: { if (a[0] !== 0) return [a[0], a[1], a[2], a[3]]; const d = pdesc(t.eng, a[1]); t.p[a[1]] = fit(d, rv14(a, 2)); return [0, a[1], ...v(t.p[a[1]])]; }
+      case C.PRESET: applyPreset(t, a[0], a[1]); return [a[0], a[1]];
+      case C.UP_LOAD: { const u = users[a[0]]; if (!u) return [a[0], 1]; t.eng = u.eng; t.preset = 0; t.user = a[0] + 1; for (let i = 0; i < PC; i++) if (!KEPT(i)) t.p[i] = u.p[i]; gsnd[sel] = u.snd.slice(); return [a[0], 0]; }
+      case C.SOUND: {
+        const op = a[0]; let rc = 0;
+        if (op === 7) { const ph = Date.now() / 900, out = [7, 0]; for (let g = 0; g < 5; g++) { const bi = GBI[g]; const x = bi ? Math.sin(ph * (g === 1 ? 0.7 : 1.1)) : (Math.sin(ph + g) + 1) / 2; const b = gsnd[sel][GFLAGS] & (1 << g) ? gsnd[sel] : glob; const y = bi ? curveYbi(b, g, x) : curveY(b, g, x); out.push(1, ...v(x * 8191), ...v(y * 8191)); } return out; }
+        if (op === 8) { const l = [...store.keys()].map((k) => k.split(":").map(Number)); return [8, 0, l.length, ...l.flat()]; }
+        if (op === 1) gsnd[sel] = a.slice(1, 30);
+        else if (op === 3) glob.splice(0, 29, ...a.slice(1, 30));
+        else if (op === 2) { rts[sel] = a.slice(1, 6); ras[sel] = [0, 1, 2, 3, 4].map((k) => rv14(a, 6 + 2 * k)); }
+        else if (op === 4) {
+          if (t.user) { const u = users[t.user - 1]; u.p = t.p.slice(); u.snd = gsnd[sel].slice(); }
+          else { if (!store.has(t.eng + ":" + t.preset) && store.size >= 32) rc = 5; else store.set(t.eng + ":" + t.preset, t.p.slice()); }
+          if (!rc) gtab.set(t.eng + ":" + (t.user ? 0 : t.preset) + ":" + t.user, { snd: gsnd[sel].slice(), rt: rts[sel].slice(), ra: ras[sel].slice() });
+        } else if (op === 5) { if (t.user) handle(C.UP_LOAD, [t.user - 1]); else applyPreset(t, t.eng, t.preset); }
+        else if (op === 6) { if (t.user) rc = 1; else { store.delete(t.eng + ":" + t.preset); gtab.delete(t.eng + ":" + t.preset + ":0"); applyPreset(t, t.eng, t.preset); } }
+        return soundReply(op, rc);
+      }
+      default: return null;
+    }
+  }
+  return { send: (b) => { const r = handle(b[4], Array.from(b.slice(5, b.length - 1))); if (r) reply(b[4], r); }, set onframe(f) { rx = f; }, name: "Mock" };
+}
+
+/* ------------------------------------------------------------------ go --- */
+$("btnConn").onclick = async () => {
+  try { await start(MOCK ? makeMock() : await connectMidi()); }
+  catch (e) { $("coverText").textContent = e.message || String(e); console.error(e); }
+};
+if (MOCK) { $("coverText").textContent = "Simulated FM-1: nothing is sent to hardware."; $("btnConn").click(); }
+</script>
+</body>
+</html>

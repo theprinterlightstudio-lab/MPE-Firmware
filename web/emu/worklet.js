@@ -103,7 +103,23 @@ if (typeof registerProcessor === "function") {
         const rc = ex.web_fm6_bank_load();
         this.port.postMessage({ type: "fm6bank", rc });
       }
+      else if (m.type === "sysex" && ex.web_sysex) {     // ARBI MPE 1: the web suite's SysEx (virtual FM-1, felucca_web.c)
+        const b = m.data instanceof Uint8Array ? m.data : new Uint8Array(m.data);
+        for (let i = 0; i < b.length; i += 60000) {
+          const part = b.subarray(i, i + 60000);
+          new Uint8Array(ex.memory.buffer, ex.web_sysex_in(), part.length).set(part);
+          ex.web_sysex(part.length);
+        }
+        this.sysexOut();
+      }
       else if (m.type === "visible") this.period = m.on ? 1 / 30 : 1 / 4;
+    }
+
+    sysexOut() {                                      // the device's SysEx out (replies, pushes) to the page
+      const ex = this.ex;
+      if (!ex.web_sysex_out) return;
+      const n = ex.web_sysex_out();
+      if (n) this.port.postMessage({ type: "sysex", data: new Uint8Array(ex.memory.buffer, ex.web_sysex_out_buf(), n).slice() });
     }
 
     publish() {
@@ -158,6 +174,7 @@ if (typeof registerProcessor === "function") {
       const out = outputs[0], n = out[0].length;
       const t0 = clock();
       ex.web_render(n);
+      this.sysexOut();
       this.busy += clock() - t0;
       this.frames += n;
       out[0].set(new Float32Array(ex.memory.buffer, ex.web_out_l(), n));

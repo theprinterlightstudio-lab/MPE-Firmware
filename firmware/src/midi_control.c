@@ -116,6 +116,7 @@ static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
         uint8_t nn[CHORD_MAX];                    /* finger's channel (input_on_mch) */
         int32_t mp = mpe_scl(t, note);
         uint32_t n, i, f = 0;
+        gest_last_vel[(uint32_t)(t - trk) % NTRK] = (uint8_t)(vel > 127u ? 127u : vel);   /* (ARBI: the STRIKE page's dot) */
         vel = gest_vel((uint32_t)(t - trk), vel);   /* STRIKE through its curve (core.h) */
         if (mp < 0)
             return;                               /* (a black key under QNT WHITE: silent) */
@@ -236,6 +237,8 @@ static void __attribute__((noinline)) midi_forget_track(uint32_t track)
     }
     midi_owners[track] = 0;
     mchord_forget(track);
+    if (cbox_n && cbox_t == track)                   /* ARBI: the CHORD BOX's chord on it (chord_box.c) */
+        cbox_forget();
     midi_bend_q8[track] = midi_bend_target[track] = 0;
 }
 

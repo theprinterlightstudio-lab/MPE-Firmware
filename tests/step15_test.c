@@ -16,7 +16,7 @@
 #include "ui_test.c"
 
 /* track 1 alone (ANALOG, POLY), 16 steps of 1/16, GATE 64, no swing; SEQ > STEP on step `cur` */
-static track_t *roll(uint32_t cur)
+static track_t *step_roll(uint32_t cur)
 {
     track_t *t;
     ui_power_on();
@@ -86,7 +86,7 @@ static int len_edit(void)
     track_t *t;
     uint32_t i;
 
-    t = roll(1);
+    t = step_roll(1);
     t->step[1] = (step_t){{60, 64}, 2, ST_NOTE, SF_ACCENT, 90};   /* a chord on step 2 */
     put(t, 2, 0, ST_REST);
     t->step[3] = (step_t){{0}, 0, ST_NOTE, 0, 0, 0, 0, 40};        /* empty, a CHANCE of 40 % */
@@ -125,12 +125,12 @@ static int len_edit(void)
     ok &= note_len(t, 1) == 3u && is_rest(&t->step[4]);
     bad += check("  turns apart: each its own undo", ok);
 
-    t = roll(15);                                     /* the last step of LEN */
+    t = step_roll(15);                                     /* the last step of LEN */
     put(t, 15, 60, ST_NOTE);
     turn(EN_K3, 1);
     bad += check("  on the last step: END OF PATTERN (no wrap)", note_len(t, 15) == 1u && msg_is("END OF PATTERN") &&
                  t->step[0].time == ST_REST);
-    t = roll(3);                                      /* a REST: KNOB 3 is TIME, as before */
+    t = step_roll(3);                                      /* a REST: KNOB 3 is TIME, as before */
     turn(EN_K3, -1);
     ok = t->step[3].time == ST_TIE;
     turn(EN_K3, -1);
@@ -165,7 +165,7 @@ static int len_play(void)
     uint32_t n1, n3, off1, off3, p16 = div_samples(2), b16;
     uint8_t vel[8];
     track_t *t;
-    t = roll(0);
+    t = step_roll(0);
     t->step[0] = (step_t){{60, 64}, 2, ST_NOTE, 0, 100};
     b16 = p16 / CTL;
     n1 = play(t, b16 * 6u, &off1, vel, 8);
@@ -186,7 +186,7 @@ static int vel(void)
     step_t ref[NSTEP];
     track_t *t;
 
-    t = roll(0);
+    t = step_roll(0);
     t->p[P_SLEN] = 1;
     t->step[0] = (step_t){{60}, 1, ST_NOTE, 0, 0};
     n = play(t, 8, &off, v, 8);
@@ -203,7 +203,7 @@ static int vel(void)
     ok = n == 2u && ((v[0] == 40u && v[1] == 127u) || (v[0] == 127u && v[1] == 40u));
     bad += check("  a step's hits: the step's VEL, an accented one 127 (no velocity per lane)", ok);
 
-    t = roll(0);
+    t = step_roll(0);
     for (n = 0; n < 16u; n += 4u)
         t->step[n] = (step_t){{(uint8_t)(48 + n)}, 1, ST_NOTE, 0, 100};   /* recorded from the panel's keys: 100 */
     t->step[8].flags = SF_ACCENT;

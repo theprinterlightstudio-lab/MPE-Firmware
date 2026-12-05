@@ -9,6 +9,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ARBI MPE 1 Editor</title>
+<script src="suite.js" data-page="editor"></script>
+<style>
+  /* ARBI MPE 1 web suite: the editor in the suite's black, red and bold (the original look: its own rules below) */
+  :root, :root[data-theme] { --bg: #0c0c0e; --fg: #fff; --dim: #a2a2ad; --line: #33333b; color-scheme: dark; }
+  body { font-size: 15px !important; font-weight: 600; }
+  h1 { font-size: 30px !important; font-weight: 900 !important; letter-spacing: .5px; }
+  h2 { font-weight: 900; }
+  .tabs { border-bottom-color: #e0262b !important; }
+  .tabs button { font-weight: 800; font-size: 15px; padding: 6px 14px !important; }
+  .tabs button[aria-selected="true"] { background: #e0262b !important; color: #fff !important; }
+  #connect { background: #e0262b; color: #fff; font-weight: 900; padding: 6px 18px; border-radius: 6px; }
+</style>
 <style>
   /* Fukiai: Hügelton Instruments' icon font (MIT, FUKIAI-LICENSE.txt). Icons are text in .ic spans;
      they stay hidden until the face has loaded (html.fk), so a missing font never shows boxes. */
@@ -158,7 +170,7 @@
 <main>
   <button class="lang" id="lang"></button>
   <h1>ARBI MPE 1 Editor</h1>
-  <p class="dim"><a href="../installer/" style="color:inherit" data-t="installer"></a></p>
+  <p class="dim"><a href="install.html" style="color:inherit" data-t="installer"></a></p>
   <!-- always visible: connection, version, sync mode, the tabs and (Sound / Sequencer / Tracks) the track selector -->
   <header class="top">
     <div class="bar">

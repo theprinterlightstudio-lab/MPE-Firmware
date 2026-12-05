@@ -171,6 +171,14 @@ static int preferences(void)
     uint8_t a[4] = {0, 7, 0, 0};
     reset();
     uint32_t n = request(ED_INFO, a, 0);
+#if FELUCCA_ROLL
+    bad += check("INFO ARBI MPE 1: 59 01 1, the piano roll's TAKE (83), last",
+        host_wire[n - 4] == 0x59 && host_wire[n - 3] == 1 && host_wire[n - 2] == 1);
+    n -= 3u;                                              /* (the tags before it, as the checks below read them) */
+#endif
+    bad += check("INFO ARBI MPE 1: 58 01 1, the sound editor's SOUND (82), then TAKE's",
+        host_wire[n - 4] == 0x58 && host_wire[n - 3] == 1 && host_wire[n - 2] == 1);
+    n -= 3u;                                              /* (the tags before it, as the checks below read them) */
     uint32_t e = n - 6u;                                  /* (1.5.5: 4B 01 NCOND, 1.6: 45 01 5 last, below) */
     bad += check("INFO explicitly tags display capabilities after SONG without changing command 33",
         ED_SONG == 33 && ED_UI_STATE == 34 && ED_FAV_SET == 38 &&
@@ -906,7 +914,7 @@ static int menu_protocol(void)
         {"SCREEN OFF", "NEVER,5 MIN,15 MIN,30 MIN,60 MIN"},
         {"SCOPE", "OUT,MIX"}, {"STEP PREVIEW", "OFF,ON"}, {"CHORD ENTRY", "HOLD,ADD"},                  /* (1.2) */
         {"MIDI IN", "CH1-4,SEL,CH5-8,CH9-12,CH13-16,TRACK,MPE"}, {"TUNE", 0},   /* (1.2: the project's ROUT and TUNE; TUNE a number) */
-        {"HOME", "SCOPE,TRACKS,LEVELS"},                                                       /* (1.3; 1.5: LEVELS) */
+        {"HOME", "SCOPE,TRACKS,LEVELS,ORBIT 25,ORBIT 49,FULL 25,FULL 49"},                     /* (1.3; 1.5: LEVELS; ARBI: ORBIT) */
         {"HELP", "OFF,ON"},                                                                          /* (1.5) */
         {"SELECT", "BPM,PAGE,MODW,VEL"},                                                             /* (1.5.5; 1.5.6 MODW VEL) */
         {"T1 CHANNEL", TCH_NAMES}, {"T2 CHANNEL", TCH_NAMES}, {"T3 CHANNEL", TCH_NAMES}, {"T4 CHANNEL", TCH_NAMES},   /* (1.5.5) */

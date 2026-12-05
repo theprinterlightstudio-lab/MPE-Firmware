@@ -1,0 +1,30 @@
+# ARBI MPE 1: publish the web suite (site/: home, installer, editor, sound designer, sequencer, virtual FM-1) on
+# GitHub Pages. site/ is built on the PC with web/make_suite.py (the local tester does it) and committed as it is,
+# so this only uploads it. Turn it on once: the repo's Settings > Pages > Source: GitHub Actions.
+name: Web suite (GitHub Pages)
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

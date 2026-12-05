@@ -6,15 +6,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ARBI MPE 1</title>
+<title>ARBI MPE 1 · Virtual FM-1</title>
+<script src="../suite.js" data-base="../" data-page="virtual"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%23fff%22/%3E%3C/svg%3E">
 <meta name="description" content="Felucca, the multi-engine synth firmware for the FM-1, running in your browser: the same code the instrument runs.">
 <style>
 /* DotGothic16 (SIL OFL 1.1, fonts/OFL.txt), cut to printable ASCII, for the knob labels */
 @font-face { font-family: "DotGothic16"; src: url("fonts/DotGothic16-subset.woff") format("woff"); font-display: swap; }
-:root { --bg: #8e8e93; --fg: #111; --dim: #2c2c2e; --rule: #5a5a5e;
+:root { --bg: #0c0c0e; --fg: #fff; --dim: #a2a2ad; --rule: #5a5a5e;   /* ARBI MPE 1: the suite's black */
         --body: #1d1d1f; --tray: #141415; --part: #2a2a2d; --edge: #3a3a3e; --label: #d6d6d8;
-        --lit: #fff4d6; --green: #5fe08a; color-scheme: light; }
+        --lit: #fff4d6; --green: #5fe08a; color-scheme: dark; }
 html, body { background: var(--bg); }
 body { margin: 0; color: var(--fg); font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
 main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 32px; }
@@ -73,10 +74,22 @@ kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid var(--rul
 footer { margin-top: 12px; font-size: 12px; }
 footer nav a { margin: 0 6px; }
 footer small { font-size: 11px; opacity: .8; }
+.vhead { color: #fff; margin: 0 0 14px; }
+.vhead h1 { margin: 0 0 4px; font: 900 34px/1.1 "Segoe UI", Inter, Arial, sans-serif; letter-spacing: .5px; }
+.vhead p { margin: 0 0 6px; font: 600 15px/1.45 "Segoe UI", Inter, Arial, sans-serif; color: #cfcfd6; max-width: 62em; }
+.vhead .vlink { font-weight: 800; color: #fff; display: flex; align-items: center; gap: 8px; }
+.vled { width: 11px; height: 11px; border-radius: 50%; background: #555; display: inline-block; }
+.vled.ok { background: #3dff7a; box-shadow: 0 0 8px #3dff7a; }
+.vled.act { background: #ffd23f; box-shadow: 0 0 8px #ffd23f; }
+.keys select, .keys button { background: #18181c; color: #fff; border: 1px solid #33333b; }
 </style>
 </head>
 <body>
 <main>
+<div class="vhead"><h1>VIRTUAL FM-1</h1><p>The ARBI MPE 1 firmware itself, running in this tab. Play it with the
+  Seaboard (MIDI in), the mouse or the computer keys. With <b>VIRTUAL FM-1 ON</b> in their top bar, the Editor, the Sound
+  Designer and the Sequencer talk to this tab as they would to the FM-1 over USB. Keep this tab open.</p>
+  <p class="vlink"><span class="vled" id="vled"></span><span id="vtext">Web tools: press Switch on first</span></p></div>
 <div class="device" id="device">
   <svg id="panel" viewBox="0 0 1000 624" aria-hidden="true"></svg>
   <canvas id="screen" width="240" height="240" role="img" aria-label="The screen"></canvas>
@@ -103,7 +116,7 @@ footer small { font-size: 11px; opacity: .8; }
 <footer>
   <small class="version">ARBI MPE 1, based on Felucca @VERSION@@PREVIEW@</small><br>
   Felucca by Leo Kuroshita, Hügelton Instruments · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a> · browser build after charlesvestal's <a href="https://github.com/charlesvestal/fm1-x0x">X0X</a> · DotGothic16 font, <a href="fonts/OFL.txt">SIL OFL 1.1</a><br>
-  <nav><a href="../installer/">Install</a><a href="../editor/">Editor</a><a href="https://github.com/hugelton/Felucca">Source</a></nav>
+  <nav><a href="../install.html">Install</a><a href="../editor.html">Editor</a><a href="../sound.html">Sound Designer</a><a href="../seq.html">Sequencer</a><a href="https://github.com/hugelton/Felucca">Felucca source</a></nav>
   <small>M-VAVE and FM-1 are trademarks of their respective owners. Felucca is not affiliated with or endorsed by them.</small>
 </footer>
 </main>
@@ -563,6 +576,7 @@ async function switchOn() {
             console.warn("Felucca: this browser does not keep the saves; they last until the page closes.");
           }
         }
+        else if (m.type === "sysex") { vchan && vchan.postMessage({ to: "pages", data: m.data }); vOut += m.data.length; vAct(); }
         else if (m.type === "fm6bank") {
           bankrc.textContent = m.rc === 0 ? "bank loaded — FM6 SLOT B1..B32" : `bank load failed (rc ${m.rc})`;
           bankrc.hidden = false;
@@ -587,6 +601,27 @@ async function switchOn() {
   }
 }
 document.getElementById("go").addEventListener("click", switchOn);
+// ARBI MPE 1, the virtual FM-1: the web suite's pages (suite.js, VIRTUAL FM-1 ON) send their SysEx here over a
+// BroadcastChannel; the firmware's editor handler (felucca_web.c web_sysex) answers, and its answers go back the same way.
+const vchan = "BroadcastChannel" in window ? new BroadcastChannel("arbi-vfm1") : null;
+let vIn = 0, vOut = 0, vTimer = 0;
+function vAct() {
+  const l = document.getElementById("vled"), t = document.getElementById("vtext");
+  l.className = "vled act";
+  t.textContent = `Web tools: ${vIn} bytes in, ${vOut} bytes out`;
+  clearTimeout(vTimer);
+  vTimer = setTimeout(() => { l.className = "vled ok"; }, 250);
+}
+if (vchan) {
+  vchan.onmessage = (e) => {
+    const m = e.data || {};
+    if (m.type === "ping") { if (node) vchan.postMessage({ type: "pong" }); return; }
+    if (m.to === "vfm1" && node && m.data) { send({ type: "sysex", data: m.data }); vIn += m.data.length; vAct(); }
+  };
+  window.addEventListener("pagehide", () => vchan.postMessage({ type: "bye" }));
+}
+const vReady = setInterval(() => { if (node) { clearInterval(vReady); document.getElementById("vled").className = "vled ok";
+  document.getElementById("vtext").textContent = "Web tools: ready (turn VIRTUAL FM-1 ON in their top bar)"; } }, 300);
 document.addEventListener("visibilitychange", () => send({ type: "visible", on: !document.hidden }));
 </script>
 </body>

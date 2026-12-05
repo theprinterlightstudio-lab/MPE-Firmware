@@ -144,6 +144,8 @@ static uint32_t oct_leds(void)
                (menu_step(ui.menu_sel, 1) != menu_get(ui.menu_sel) ? OCT_BREATH : 0u);         /* way it can go */
     if (ui.confirm || act_cols())
         return 1u | (ui.confirm || act_ready() ? OCT_BREATH : 0u);
+    if (!ui.home && gest_page(cur_page()->graph))       /* ARBI: a curve page: OCT+ breathes (DEPTH), OCT- lit there */
+        return gest_row ? 1u : OCT_BREATH;
     if (mom.n && mom_down())                            /* MOMENTARY: OCT+ keeps the changes */
         return (song.octave < 0 ? 1u : 0u) | OCT_BREATH;
     return (song.octave < 0 ? 1u : 0u) | (song.octave > 0 ? 2u : 0u);
@@ -1051,6 +1053,8 @@ static void edit_param(uint32_t slot, int32_t steps)
         fop_knob(slot, steps);
         return;
     }
+    if (ur_knob(slot, steps))                            /* ARBI: the piano roll's ROLL NOTE TAKE (ui_roll.c) */
+        return;
     if (pg->graph == GR_GRID64) {                        /* MPE fork, SEQ > GRID: CURSOR PITCH VEL LEN (ui_grid64.c) */
         grid64_knob(slot, steps);
         return;
@@ -1066,6 +1070,19 @@ static void edit_param(uint32_t slot, int32_t steps)
         return;
     }
 #endif
+    if (pg->graph == GR_CBOX) {                          /* ARBI, SCL > BOX: BOX TRK KEY SCALE (chord_box.c) */
+        const int32_t d = steps > 0 ? 1 : -1;
+        if (slot == 0u)
+            cbox_on = steps > 0;
+        else if (slot == 1u)
+            cbox_trk = (uint8_t)clamp((int32_t)cbox_trk + d, 0, NTRK - 1);
+        else if (slot == 2u)
+            cbox_key = (uint8_t)((cbox_key + 12 + d) % 12);
+        else
+            cbox_min = steps > 0;
+        settings_later();
+        return;
+    }
     if (pg->graph == GR_KEYS) {                          /* MPE fork, GLO > KEYS: VELOCITY CURVE FIXED (keyvel.c) */
         if (slot == 0u)
             kv_on = steps > 0;
@@ -1428,6 +1445,8 @@ static int page_tap(uint32_t b)
         ui_message("STEP CLEARED");
         return 1;
     }
+    if (b == B_EDIT && ur_edit())                       /* ARBI, the piano roll: ROLL > NOTE, NOTE: its SHAPE */
+        return 1;
     if (b == B_EDIT && !ui.home && cur_page()->graph == GR_EVENTS) {   /* AUTOMATION: EDIT deletes the row's record */
         ev_delete();
         return 1;
@@ -1439,10 +1458,10 @@ static int page_tap(uint32_t b)
     for (f = FAM_HOME + 1u; f < FAM_COUNT; f++)        /* (GLO SEQ SAVE ..: HOME is ui_input's, home_tap) */
         if (FAM_BTN[f] == b && b != B_HOME) {
             if (f == FAM_SEQ && (ui.home || cur_page()->fam != FAM_SEQ)) {   /* MPE fork: the SEQ button opens */
-                uint32_t i = ui.fam_last[FAM_SEQ], k;   /* TRACKS first (then the page SEQ showed last) */
-                if (!(i && i < NPAGES && PAGES[i].fam == FAM_SEQ))
+                uint32_t i = ui.fam_last[FAM_SEQ], k;   /* TRACKS first (then the page SEQ showed last; ARBI: in */
+                if (!(i && i < NPAGES && PAGES[i].fam == FAM_SEQ && page_visible(i)))   /* MPE mode the ROLL) */
                     for (k = 0; k < NPAGES; k++)
-                        if (PAGES[k].graph == GR_SEQTRK)
+                        if (PAGES[k].graph == (FELUCCA_ROLL && song.g[G_ROUTE] == ROUTE_MPE ? GR_PROLL : GR_SEQTRK))
                             ui.fam_last[FAM_SEQ] = (uint8_t)k;
             }
             open_family(f);
@@ -1549,7 +1568,7 @@ static void ui_notices(void)
 static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
-    uint32_t home, rec, save;
+    uint32_t home, rec, save, panicked = 0;
     uint32_t oct;
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
@@ -1606,6 +1625,20 @@ static void ui_input(void)
     }
     home = btn_hold(&ui.home_t0, B_HOME, now, 1);
     rec = btn_hold(&ui.rec_t0, B_REC, now, 0);          /* (a tap; held, the REC layer: ui_layer.c) */
+    {   /* ARBI MPE 1: REC + HOME pressed together = PANIC (a stuck note, e.g. a controller's lost note-off): every
+         * track silent, MIDI out told (seq.c panic_hard). Neither button does its own thing then: no REC tap, no
+         * HOME / menu, the REC layer's hold (clear the track) is a combo, so nothing */
+        uint32_t hr = 1u << panel.btn[B_HOME] | 1u << panel.btn[B_REC];
+        if ((fm1_in.buttons & hr) == hr && (pressed & hr)) {
+            panic_hard = 1;
+            ui.home_t0 |= 2u;
+            ui.rec_t0 |= 2u;
+            home = rec = BT_NONE;
+            panicked = 1;                               /* (below: this frame is a combo for the layer held) */
+            ui_message("PANIC");
+            str_cpy(ui.msg2, "ALL NOTES OFF", sizeof ui.msg2);
+        }
+    }
     save = btn_hold(&ui.save_t0, B_SAVE, now, !ui.menu && !ui.confirm);   /* held: UNDO (ui.c undo_swap) */
     layer_lock_input(pressed);                          /* (#83: a button closes a locked layer) */
     layer_arm(pressed, now);
@@ -1658,6 +1691,8 @@ static void ui_input(void)
             if (panel_enc(EN_K1 + k) != 0)
                 combo = 1;                              /* (with the button let go this frame: no tap) */
     }
+    if (panicked)
+        combo = 1;                                      /* (PANIC: the layer held lets go as a combo) */
     lytap = layer_gesture(now, combo);
     layer_show();
     layer_keys(lkeys);
@@ -1704,8 +1739,12 @@ static void ui_input(void)
     }
     if (save == BT_HOLD && chain_busy())
         ui_message("STOP TO UNDO");
+    else if (save == BT_HOLD && roll_page())                 /* ARBI, the piano roll: the saved take back */
+        ur_revert();
     else if (save == BT_HOLD)                                /* SAVE held: undo the last sound load */
         undo_swap();
+    else if (save == BT_TAP && !ui.confirm && roll_page())   /* ARBI, the piano roll: SAVE the take */
+        ur_save();
     else if (save == BT_TAP && !ui.confirm && gest_save_page())
         gest_save();                                    /* MPE fork: curves, ARP, SCL kept for this sound (ui_gest.c) */
     else if (save == BT_TAP && !ui.confirm)             /* SAVE acts on release (a hold is the undo) */
@@ -1800,6 +1839,13 @@ static void ui_input(void)
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if (act_cols() || layer_set_open() || ui.ml.on)   /* action pages: enter / back (below); SET layers: OCT-; */
                 break;                                  /* MIDI LEARN: clear / done (below) */
+            if (!ui.home && gest_page(cur_page()->graph) && !lay) {   /* ARBI: a curve page: OCT+ its DEPTH, OCT- the curve */
+                gest_row = (uint8_t)(b == B_OCTUP);
+                ui.force = 1;
+                break;
+            }
+            if (!lay && ur_oct(b == B_OCTUP))            /* ARBI, the piano roll: QUANTISE DELETE; TAKE: SAVE REVERT */
+                break;
             if (grid64_page() && !lay) {                /* MPE fork, SEQ > GRID: OCT+ enters the step, OCT- erases it */
                 if (b == B_OCTUP)
                     grid64_write(g64.pitch);

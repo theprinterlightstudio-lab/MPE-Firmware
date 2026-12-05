@@ -112,8 +112,10 @@ static struct {
 #define ST_BANNER 3u
 #define ST_LN (ux.style == ST_LINE)
 #define ST_BAN (ux.style == ST_BANNER)
-#define UX_BAND RGB(74, 13, 13)          /* BANNER: the bands */
-#define UX_BANDLN RGB(200, 50, 30)       /* .. their rule */
+#define UX_BAND RGB(120, 0, 0)           /* BANNER: the footer's band (ARBI, Dec 5: redder; the header black) */
+#define UX_HEAD RGB(0, 0, 0)             /* .. the header's */
+#define UX_NAME RGB(255, 220, 0)         /* .. the sound's name (yellow) */
+#define UX_BANDLN RGB(255, 30, 30)       /* .. their rule */
 #define UX_AMBER RGB(245, 183, 10)       /* .. the MPE panel's pressure */
 #define T_RULE ux.dim            /* LINE: the dividers (DIM: visible on NIGHT, GREY, MONO and PAPER, quieter than labels) */
 #define T_BG ux.bg               /* background */
@@ -172,8 +174,8 @@ static void palette_custom_load(const uint8_t *b)
 static void palette_set(uint32_t i)
 {
     int cust = i == NPALETTES;
-    static const ui_pal_t UX_BAN = {"BANNER", RGB(8, 8, 8), RGB(38, 38, 38), RGB(242, 242, 242), RGB(242, 242, 242),
-                                    RGB(255, 90, 60)};
+    static const ui_pal_t UX_BAN = {"BANNER", RGB(8, 8, 8), RGB(22, 22, 22), RGB(250, 250, 250), RGB(250, 250, 250),
+                                    RGB(255, 40, 30)};   /* (ARBI, Dec 5: darker cards, redder) */
     const ui_pal_t *p = cust ? &ux_cust : &UI_PALETTES[i % NPALETTES];
     i %= NPALETTES;
     if (ST_BAN) {                                /* (BANNER: its own colours, the palette kept for the others) */

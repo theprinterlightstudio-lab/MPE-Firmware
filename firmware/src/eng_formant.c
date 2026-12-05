@@ -216,6 +216,14 @@ static const preset_t FORMANT_PRESETS[] = {
     {"VOX LEAD", {32, 0, 0, 2, 90, 8, 72, 0}, {6, 70, 105, 55}, 0, 1, FX(0, 20, 45, 40), PAT(4)},
     {"WOW BASS", {95, 0, 68, 0, 100, 0, 80, 0}, {0, 70, 70, 30}, 0, 1, FX(10, 0, 10, 10), PAT(8)},
     {"WHISPER", {0, 95, 88, 3, 50, 120, 50, 0}, {50, 90, 110, 90}, 0, 0, FX(0, 40, 30, 70), PAT(5)},
+    /* ARBI MPE 1 (Dec 2026): choirs and voices, append-only (stored preset numbers). RAND spreads each note's vowel
+     * a little, like singers in a section; slow TALK moves the vowel while a note holds */
+    {"HEAVEN CHOIR", {0, 10, 100, 0, 30, 30, 70, 12}, {95, 90, 120, 105}, 0, 0, FX(0, 90, 20, 115), PAT(5)},
+    {"ANGEL OOH", {96, 110, 90, 2, 22, 34, 76, 8}, {85, 90, 120, 100}, 0, 0, FX(0, 85, 25, 115), PAT(5)},
+    {"MONK DRONE", {95, 127, 105, -4, 75, 12, 82, 0}, {70, 90, 127, 95}, 0, 0, FX(8, 40, 10, 105), PAT(5)},
+    {"SOPRANO AH", {6, 30, 60, 4, 55, 14, 88, 0}, {30, 80, 115, 70}, 0, 1, FX(0, 30, 35, 85), PAT(4)},
+    {"VOX SWELL", {0, 95, 95, 0, 45, 22, 66, 0}, {105, 90, 120, 110}, 0, 0, FX(0, 70, 30, 105), PAT(5)},
+    {"AIR SPIRITS", {40, 120, 100, 4, 30, 100, 55, 25}, {100, 100, 110, 115}, 0, 0, FX(0, 60, 45, 120), PAT(5)},
 };
 
 static const engine_t ENG_FORMANT = {

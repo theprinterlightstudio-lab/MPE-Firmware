@@ -9,6 +9,8 @@
  *   KNOB 4 END    the output at full travel (how much the gesture does)
  *   SELECT SHAPE  GLOBAL (the sound plays the GLOBAL curve; KNOB 1..4 then edit GLOBAL, for every sound), or a shape of
  *                 its own: LINEAR SOFT HARD S-CURVE ZONE STEEP GENTLE (SLIDE: V too), which KNOB 1..4 fine-tune (CUSTOM)
+ * OCT+ (ARBI): the DEPTH row, what the gesture does after its curve (core.h GD_*), KNOB 1..4 one each (GLIDE: BEND RNG,
+ * MENU > MIDI's); OCT- the curve again. The curve page also shows where the newest finger is on the curve (a dot).
  * The sound's curves are mpe_gest[track] (stored with SAVE's user presets and the project: upreset.c, project.c); GLOBAL's
  * mpe_gest_glob, saved with the settings a moment after the last change (gest_poll). Included by ui_graph.c; drawn by
  * ui_draw.c (gest_full), the knobs: ui_input.c edit_param, SELECT: ui_input.c */
@@ -21,7 +23,24 @@ static const uint8_t GS_VAL[GS_N][GK_N] = {   /* START P1 P2 END, 2 % steps */
 static uint8_t gest_dirty;                           /* GLOBAL changed, not saved yet */
 static uint8_t gest_all;                             /* SELECT on ALL SOUNDS: KNOB 1..4 edit GLOBAL (not kept) */
 static uint32_t gest_dirty_ms;
+static uint8_t gest_row;                             /* ARBI: 0 the curve, 1 the DEPTH row (OCT+ / OCT-) */
 static void settings_save(void);
+static void settings_later(void);
+/* ARBI: the DEPTH row's knobs, gesture by gesture: a core.h GD_* field, GD_BEND (GLIDE: MENU > MIDI > BEND RNG), or none */
+#define GD_NONE 0xFFu
+#define GD_BEND 0xFEu
+static const uint8_t GD_ROW[GEST_N][4] = {
+    {GD_STRIKE_LVL, GD_STRIKE_BRT, GD_STRIKE_ATK, GD_NONE},   /* STRIKE */
+    {GD_BEND, GD_NONE, GD_NONE, GD_NONE},                      /* GLIDE */
+    {GD_SLIDE_BRT, GD_NONE, GD_NONE, GD_NONE},                 /* SLIDE */
+    {GD_PRESS_LVL, GD_PRESS_BRT, GD_NONE, GD_NONE},            /* PRESS */
+    {GD_LIFT_BRT, GD_LIFT_REL, GD_NONE, GD_NONE}};             /* LIFT */
+static const char *const GD_LABEL[GD_N] = {"LEVEL", "BRIGHT", "LEVEL", "BRIGHT", "ATTACK", "BRIGHT", "BRIGHT", "RELEASE"};
+static void midi_bend_menu(uint32_t v)               /* (GLIDE's DEPTH: BEND RNG, as MENU > MIDI sets it) */
+{
+    mpe_bend_set(v);
+    settings_later();
+}
 
 static int gest_page(uint32_t g) { return g == GR_GEST; }
 static uint32_t gest_cur(void)                       /* the page's gesture */
@@ -33,6 +52,14 @@ static uint32_t gest_cur(void)                       /* the page's gesture */
     return 0;
 }
 static uint32_t gest_shapes(uint32_t g) { return g == GEST_SLIDE ? GS_N : GS_V; }
+/* ARBI: gesture g's DEPTH fields of src into dst (a sound taking GLOBAL's curve takes its DEPTH too) */
+static void gd_take(uint8_t *dst, const uint8_t *src, uint32_t g)
+{
+    uint32_t f;
+    for (f = 0; f < GD_N; f++)
+        if (GD_GEST[f] == g)
+            gd_put(dst, f, gd_get(src, f));
+}
 /* the bytes the page shows and KNOB 1..4 edit: the sound's own curve, else GLOBAL's */
 static uint8_t *gest_edit_buf(uint32_t g)
 {
@@ -44,6 +71,7 @@ static uint8_t *gest_edit_buf(uint32_t g)
             gest_put(mpe_gest[tr], g, k, gest_get(mpe_gest_glob, g, k));
         if (g == GEST_SLIDE)
             mpe_gest[tr][GEST_FLAGS] = (uint8_t)((mpe_gest[tr][GEST_FLAGS] & ~GEST_V) | (mpe_gest_glob[GEST_FLAGS] & GEST_V));
+        gd_take(mpe_gest[tr], mpe_gest_glob, g);
         mpe_gest[tr][GEST_FLAGS] |= (uint8_t)(1u << g);
     }
     return mpe_gest[tr];
@@ -64,11 +92,54 @@ static uint32_t gest_shape_of(uint32_t g)
 }
 
 /* card slot of a gesture page (what XL and the lints read; the page itself draws the curve): label, value */
+/* ARBI: DEPTH knob slot of gesture g: its label, its value as text (STD: as before), its unit; 0: no knob there */
+static int gd_card(uint32_t g, uint32_t slot, const char **label, char *val, const char **unit, int32_t *ratio)
+{
+    uint32_t f = GD_ROW[g % GEST_N][slot & 3u], v;
+    *unit = "";
+    *ratio = 0;
+    val[0] = 0;
+    if (f == GD_NONE) {
+        *label = "";
+        return 0;
+    }
+    if (f == GD_BEND) {
+        *label = "BEND";
+        fmt_int(val, mpe_bend);
+        *unit = "ST";
+        *ratio = (int32_t)mpe_bend * 1000 / (int32_t)MPE_BEND_MAX;
+        return 1;
+    }
+    *label = GD_LABEL[f];
+    v = gd_get(gest_show_buf(g), f);
+    *ratio = (int32_t)v * 1000 / (int32_t)GD_MAX;
+    if (!v) {
+        str_cpy(val, "STD", 8);
+        return 1;
+    }
+    if (f == GD_PRESS_LVL || f == GD_STRIKE_LVL) {
+        fmt_int(val, 6 * (int32_t)v);
+        *unit = "DB";
+    } else if (f == GD_STRIKE_ATK || f == GD_LIFT_REL) {
+        if (v == 1u)
+            str_cpy(val, "OFF", 8);
+        else
+            fmt_int(val, (int32_t)v - 1);
+    } else
+        fmt_int(val, (f == GD_LIFT_BRT ? -10 : 10) * ((int32_t)v - 1));
+    return 1;
+}
+
 static int gest_card(uint32_t slot, const char **label, char *val, const char **unit, int32_t *ratio)
 {
     static const char *const LB[4] = {"START", "P1", "P2", "END"};
     uint32_t g = gest_cur();
-    int32_t v = gest_get(gest_show_buf(g), g, slot & 3u);
+    int32_t v;
+    if (gest_row) {
+        gd_card(g, slot, label, val, unit, ratio);
+        return 1;
+    }
+    v = gest_get(gest_show_buf(g), g, slot & 3u);
     *label = LB[slot & 3u];
     *unit = "";
     fmt_int(val, v * 2);
@@ -82,6 +153,24 @@ static void gest_knob(uint32_t slot, int32_t steps)
     uint32_t g = gest_cur(), tr = song.sel % NTRK;
     if (!steps)
         return;
+    if (gest_row && slot < 4u) {                     /* ARBI: the DEPTH row, a value a detent */
+        uint32_t f = GD_ROW[g][slot];
+        uint8_t *b;
+        if (f == GD_NONE)
+            return;
+        if (f == GD_BEND) {
+            midi_bend_menu((uint32_t)clamp((int32_t)mpe_bend + steps, 0, (int32_t)MPE_BEND_MAX));
+            return;
+        }
+        b = gest_edit_buf(g);
+        gd_put(b, f, (uint32_t)clamp((int32_t)gd_get(b, f) + clamp(steps, -(int32_t)GD_MAX, (int32_t)GD_MAX), 0,
+                                     (int32_t)GD_MAX));
+        if (b == mpe_gest_glob) {
+            gest_dirty = 1;
+            gest_dirty_ms = fm1_ms;
+        }
+        return;
+    }
     if (slot == 4u) {                                /* SELECT: ALL SOUNDS (GLOBAL edited), GLOBAL, the shapes */
         uint32_t s = gest_shape_of(g);
         int32_t cur = gest_all ? -1 : !gest_own(tr, g) ? 0 : s < GS_N ? (int32_t)s + 1 : 1;
@@ -94,6 +183,8 @@ static void gest_knob(uint32_t slot, int32_t steps)
             mpe_gest[tr][GEST_FLAGS] &= (uint8_t)~(1u << g);
             return;
         }
+        if (!gest_own(tr, g))                        /* (ARBI: from GLOBAL: its DEPTH comes along) */
+            gd_take(mpe_gest[tr], mpe_gest_glob, g);
         for (k = 0; k < GK_N; k++)
             gest_put(mpe_gest[tr], g, k, GS_VAL[n - 1][k]);
         if (g == GEST_SLIDE)
@@ -157,10 +248,39 @@ static void gest_poll(void)
 {
     if (gest_all && (ui.home || !gest_page(cur_page()->graph)))
         gest_all = 0;                                /* (ALL SOUNDS: only while on the page) */
+    if (gest_row && (ui.home || !gest_page(cur_page()->graph)))
+        gest_row = 0;                                /* (ARBI: a curve page opens on its curve) */
     if (gest_dirty && (!gest_page(cur_page()->graph) || ui.home || (uint32_t)(fm1_ms - gest_dirty_ms) > 2000u)) {
         gest_dirty = 0;
         settings_save();
     }
+}
+
+/* ARBI: where gesture g of the selected part is now (the newest Seaboard finger; STRIKE the last note-on), as the
+ * curve takes it (GLIDE / SLIDE -32768..32767); 0: nothing to show */
+static int gest_live(uint32_t g, int32_t *x)
+{
+    uint32_t tr = song.sel % NTRK, f = glane_fing[tr];
+    const midi_channel_t *c;
+    if (song.g[G_ROUTE] != ROUTE_MPE)
+        return 0;
+    if (g == GEST_STRIKE) {
+        *x = (int32_t)gest_last_vel[tr] * 258;
+        return gest_last_vel[tr] != 0u;
+    }
+    if (!f || f > 16u)
+        return 0;
+    c = &midi_ch[f - 1u];
+    if (!c->owned[tr] && g != GEST_LIFT)
+        return 0;
+    *x = g == GEST_GLIDE ? (int32_t)c->bend * 4 : g == GEST_SLIDE ? ((int32_t)c->cc74 - 64) * 512 :
+         g == GEST_PRESS ? (int32_t)c->at * 258 : (int32_t)c->lift * 258;
+    return g != GEST_LIFT || c->lift;
+}
+static uint32_t gest_live_sig(uint32_t g)            /* (the dot moved: a 1 % step; none: 0) */
+{
+    int32_t x;
+    return gest_live(g, &x) ? (uint32_t)((x + 32768) / 328) + 1u : 0u;
 }
 
 /* the curve between top and bot (canvas rows), thick px (THEME), its axes (RAISE), its four points as dots of d px
@@ -195,6 +315,45 @@ static void gest_curve_draw(uint16_t c, int32_t top, int32_t bot, int32_t thick,
             cv_rrect(xk - r, yk - r, d, d, r, hot == k ? T_ACCENT : c, T_SURF);
         }
     }
+    {   /* ARBI: the finger, on the curve (a ring in the accent) */
+        int32_t in, out, x, y, dd = d + d / 2, r = dd / 2;
+        if (gest_live(g, &in)) {
+            out = bi ? gest_curve_bi(tr, g, in) : gest_curve(tr, g, in);
+            x = bi ? (x0 + x1) / 2 + (int32_t)((int64_t)in * ((x1 - x0) / 2) / 32768) : x0 + in * (x1 - x0) / 32767;
+            y = bi && !v ? mid - out * (mid - top) / 32767 : bot - out * (bot - top) / 32767;
+            cv_rrect(x - r, y - r, dd, dd, r, T_ACCENT, T_SURF);
+            cv_rrect(x - r + 3, y - r + 3, dd - 6, dd - 6, r - 3, T_SURF, T_ACCENT);
+        }
+    }
+}
+
+/* ARBI: the DEPTH row over the curve's place: each knob's name and value, large, the knob turned in the accent */
+static void gd_paint(uint32_t g, int32_t top, int32_t bot)
+{
+    uint32_t k, n = 0;
+    int32_t rh, y, hot = ui.hot_t ? (int32_t)ui.hot_col : -1;
+    for (k = 0; k < 4u; k++)
+        n += GD_ROW[g][k] != GD_NONE;
+    rh = n ? (bot - top) / (int32_t)(n > 2u ? n : 2u) : 0;
+    if (rh > 44)
+        rh = 44;
+    for (k = 0, y = top; k < 4u; k++) {
+        const char *lb, *u;
+        char val[16], line[24];
+        int32_t r;
+        uint16_t col = hot == (int32_t)k ? T_ACCENT : T_TEXT;
+        if (!gd_card(g, k, &lb, val, &u, &r))
+            continue;
+        str_cpy(line, val, sizeof line);
+        if (u[0]) {
+            str_cpy(line + str_len(line), " ", sizeof line - str_len(line));
+            str_cpy(line + str_len(line), u, sizeof line - str_len(line));
+        }
+        cv_text(14, y + (rh - 15) / 2, &AF_M, lb, hot == (int32_t)k ? T_ACCENT : T_MID);
+        cv_text_r(226, y + (rh - 28) / 2, large_face_has(line) ? &AF_L : &AF_M, line, col, T_SURF);
+        cv_rect(14, y + rh - 1, 212, 1, T_RAISE);
+        y += rh;
+    }
 }
 
 /* a curve page, whole (ui_draw.c ui_draw_page): no cards, the curve over their place and the panel's (Y_LABEL ..
@@ -207,7 +366,9 @@ static void gest_paint(int32_t oy, int32_t H)
     cv_rrect(3, 0, 234, H, 6, T_SURF, T_BG);
     GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "curve name centred");
     cv_text_in(0, 4, 240, large_face_has(GEST_NAME[g]) ? &AF_L : &AF_M, GEST_NAME[g], T_TEXT, T_SURF);   /* the gesture, big */
-    if (gest_all)
+    if (gest_row)                                    /* (ARBI: the DEPTH row) */
+        str_cpy(b, gest_all ? "DEPTH: ALL SOUNDS" : gest_own(tr, g) ? "DEPTH: THIS SOUND" : "DEPTH: GLOBAL", sizeof b);
+    else if (gest_all)
         str_cpy(b, "EDITING: ALL SOUNDS", sizeof b);
     else if (!gest_own(tr, g))
         str_cpy(b, "THIS SOUND USES GLOBAL", sizeof b);
@@ -217,7 +378,10 @@ static void gest_paint(int32_t oy, int32_t H)
     }
     GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "curve whose centred");
     cv_text_in(0, 34, 240, &AF_S, b, gest_all ? T_ACCENT : T_MID, T_SURF);
-    gest_curve_draw(T_THEME, 52, H - 12, 4, 11);
+    if (gest_row)
+        gd_paint(g, 52, H - 8);
+    else
+        gest_curve_draw(T_THEME, 52, H - 12, 4, 11);
     cv_oy = 0;
 }
 static void gest_full(void)
@@ -225,7 +389,8 @@ static void gest_full(void)
     static uint32_t sig;
     int32_t H = foot_y() - Y_LABEL - 2, h1 = H / 2;
     uint32_t h = fnv(fnv(2166136261u + gest_cur() * 131u + song.sel * 7u + gest_all * 977u, mpe_gest[song.sel % NTRK], GEST_BYTES),
-                     mpe_gest_glob, GEST_BYTES) ^ (ui.hot_t ? ui.hot_col + 1u : 0u) * 2654435761u;
+                     mpe_gest_glob, GEST_BYTES) ^ (ui.hot_t ? ui.hot_col + 1u : 0u) * 2654435761u ^
+                 (gest_row ? 0x9E3779B9u ^ (uint32_t)mpe_bend * 40503u : gest_live_sig(gest_cur()) * 2246822519u);   /* (ARBI) */
     if (!ui.force && h == sig)
         return;
     sig = h;

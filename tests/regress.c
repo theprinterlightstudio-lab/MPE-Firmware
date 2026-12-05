@@ -1034,9 +1034,6 @@ int main(int argc, char **argv)
     /* 1 + 2: the golden renders */
     g0 = nj;
     for (e = 0; e < NENGINES; e++)
-        if (e == ENGI_M1)                              /* Phase 2 scaffold: silent by design, no audio golden yet */
-            continue;
-        else
         for (pi = 0; pi < ENGINES[e]->npresets; pi++) {
             job_t *j;
             slug(s, ENGINES[e]->presets[pi].name, sizeof s);

@@ -53,6 +53,9 @@ static volatile uint8_t kb_asleep;       /* MENU > SCREEN OFF (ui.c): the screen
 static uint8_t last_note = 60;
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
 static volatile uint8_t panic_req;       /* bit per track: release every sounding note (preset / engine change) */
+static volatile uint8_t panic_hard;      /* ARBI MPE 1, REC + HOME (ui_input.c): 1 = PANIC, every track silenced at once
+                                          * (CC120's, MIDI IN's notes and pedal forgotten) and All Sound Off + All
+                                          * Notes Off sent on the 16 channels of the USB MIDI out */
 static volatile uint8_t midi_hint;       /* MIDI IN played track n - 1, which is not the selected one (the UI says so) */
 static volatile uint8_t midi_seen;       /* 1.5.5 (#208): bit per track, a MIDI IN note-on played it since the UI last
                                           * looked (ui_input.c midi_follow: the track's light, AUTO SELECT;
@@ -180,6 +183,7 @@ static uint32_t kb_map(const track_t *t, uint32_t k)
 }
 
 #include "chord.c"
+#include "chord_box.c"                  /* ARBI: SCL > BOX, the lowest 12 keys a chord box */
 
 /* ------------------------------------------------------------- arp --- */
 static void arp_add(track_t *t, uint32_t note)
@@ -236,6 +240,15 @@ static void glane_finger(const track_t *t, uint32_t mch);   /* (gest_lane.c) */
 static uint32_t glane_mch(const track_t *t);
 static void glane_tick(track_t *t);
 static void glane_clear(uint32_t tr);
+#if FELUCCA_ROLL
+static int roll_mpe(void);                          /* (roll.c: MPE mode's piano roll records the notes, not the steps) */
+static void roll_rec_on(const track_t *t, uint32_t note, uint32_t vel, uint32_t mch);
+static void roll_rec_off(const track_t *t, uint32_t note);
+static void roll_stop(void);
+#define ROLL_OWNS() roll_mpe()
+#else
+#define ROLL_OWNS() 0
+#endif
 
 #include "motion.c"
 
@@ -641,7 +654,7 @@ static void rec_release(track_t *t, uint32_t note)
 static __attribute__((noinline)) void cin_keep(track_t *t, uint32_t note, uint32_t vel)
 {
     uint32_t i = trk_index(t), k;
-    if (cin_left != 1u || cin_pos < click_beat_len() / 2u || !((song.rec >> i) & 1u) || t->p[P_AMODE])
+    if (cin_left != 1u || cin_pos < click_beat_len() / 2u || !((song.rec >> i) & 1u) || t->p[P_AMODE] || ROLL_OWNS())
         return;
     for (k = 0; k < cin_n[i] && cin_note[i][k] != note; k++)
         ;
@@ -660,7 +673,10 @@ static void input_on(track_t *t, uint32_t note, uint32_t vel)
     last_note = (uint8_t)note;
     if (cin_left)
         cin_keep(t, note, vel);
-    if (rec_on(t) && !t->p[P_AMODE])               /* (ARP on: arp_tick records its notes) */
+#if FELUCCA_ROLL
+    roll_rec_on(t, note, vel, VOICE_MCH_NONE);      /* (ARBI: MPE mode's piano roll, recording) */
+#endif
+    if (rec_on(t) && !t->p[P_AMODE] && !ROLL_OWNS())   /* (ARP on: arp_tick records its notes) */
         rec_note(t, note, vel);
     if (t->p[P_AMODE])
         arp_add(t, note);
@@ -676,7 +692,10 @@ static void input_on_mch(track_t *t, uint32_t note, uint32_t vel, uint32_t mch)
     if (cin_left)
         cin_keep(t, note, vel);
     glane_finger(t, mch);                           /* (the gestures recorded: this finger's) */
-    if (rec_on(t) && !t->p[P_AMODE])
+#if FELUCCA_ROLL
+    roll_rec_on(t, note, vel, mch);                 /* (ARBI: MPE mode's piano roll, recording: this finger) */
+#endif
+    if (rec_on(t) && !t->p[P_AMODE] && !ROLL_OWNS())
         rec_note(t, note, vel);
     if (t->p[P_AMODE]) {
         in_key = 0;                                 /* (a MIDI note: kept as it came, not as a key) */
@@ -700,6 +719,9 @@ static void input_off(track_t *t, uint32_t note)
 {
     if (midi_note_held(t, note))
         return;
+#if FELUCCA_ROLL
+    roll_rec_off(t, note);                          /* (ARBI: a finger recorded into the piano roll: its note) */
+#endif
     if (cin_left) {                                 /* a kept note let go before step 1: recorded, then let go */
         uint32_t i = trk_index(t), k;
         for (k = 0; k < cin_n[i]; k++)
@@ -857,6 +879,8 @@ static void keyboard_block(void)
                 kb_note[k] = KB_SILENT;
             else if (song.grid == 1u)             /* the DRUM grid: a lane key plays its lane, the rest are the UI's */
                 kb_note[k] = grid_key_note(k);
+            else if (cbox_takes(k))               /* ARBI: the CHORD BOX's key (chord_box.c): not a note of its own */
+                kb_note[k] = 0;
             else
                 kb_note[k] = (uint8_t)kb_map(&trk[kb_trk[k]], k);
             if (kb_note[k] == KB_SILENT)
@@ -869,7 +893,10 @@ static void keyboard_block(void)
                     continue;
                 }
 #endif
-                key_on(k, &trk[kb_trk[k]], vel);
+                if (cbox_takes(k))
+                    cbox_press(k, vel);
+                else
+                    key_on(k, &trk[kb_trk[k]], vel);
             }
 #ifdef FM1_INPUT_LAT
             kb_lat(k);
@@ -883,6 +910,10 @@ static void keyboard_block(void)
 #ifdef KV_ON_TARGET
             kv_key_up(k);
 #endif
+            if ((cbox_held >> k) & 1u) {          /* (ARBI: a CHORD BOX key, BOX turned OFF while held too) */
+                cbox_release(k);
+                continue;
+            }
             if (kb_note[k] == KB_SILENT)
                 continue;
             key_off(k, &trk[kb_trk[k] % NTRK]);
@@ -947,6 +978,9 @@ static void seq_stop(void)
     }
     chain_stop();
     motion_end();
+#if FELUCCA_ROLL
+    roll_stop();                                   /* (ARBI: the piano roll's notes end; from its top again on PLAY) */
+#endif
 }
 
 /* play one step: TIE extends, REST releases, NOTE (re)triggers its notes, then its lane hits (their GM
@@ -1327,6 +1361,7 @@ static track_t *midi_track(uint32_t ch)
 
 #include "midi_control.c"
 #include "gest_lane.c"
+#include "roll.c"                                  /* ARBI MPE 1: the piano roll (MPE mode's SEQ) */
 #include "midi_clock.c"
 
 /* the count-in: its first beat now (accented) */
@@ -1441,6 +1476,18 @@ static void events_block(uint32_t n)
     }
     pr = panic_req;
     panic_req = 0;
+    if (panic_hard) {                                  /* ARBI MPE 1: PANIC (here, the MIDI out's only producer) */
+        panic_hard = 0;
+        for (i = 0; i < 16u; i++) {
+            midi_out_event(0x0Bu | (0xB0u | i) << 8 | 120u << 16);   /* All Sound Off */
+            midi_out_event(0x0Bu | (0xB0u | i) << 8 | 123u << 16);   /* All Notes Off */
+        }
+        memset(midi_sel_on, 0, sizeof midi_sel_on);
+        memset(mchord, 0, sizeof mchord);
+        for (i = 0; i < NTRK; i++)
+            midi_silence_track(i);                     /* (a one-block fade, RELEASE or not; the pedal forgotten) */
+        pr |= (1u << NTRK) - 1u;
+    }
     if (midi_in_overflow) {                            /* a lost note-off must never leave a held note */
         mi_r = mi_w;
         memset(midi_sel_on, 0, sizeof midi_sel_on);
@@ -1527,6 +1574,11 @@ static void events_block(uint32_t n)
     chain_tick(seq_n);
     for (i = 0; i < NTRK; i++)
         seq_tick(&trk[i], seq_n);
+#if FELUCCA_ROLL
+    if ((pr >> roll.h.trk) & 1u)                     /* (its part silenced above: its notes are gone) */
+        memset(rvo, 0, sizeof rvo);
+    roll_block(seq_n);
+#endif
     if (cin_flush)
         cin_record();
     if (song.playing)

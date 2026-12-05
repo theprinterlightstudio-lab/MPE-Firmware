@@ -333,7 +333,7 @@ static void draw_head(void)                            /* (ARBI, BANNER: the ban
 {
     const uint16_t bg = ux.bg;
     if (ST_BAN)
-        ux.bg = UX_BAND;
+        ux.bg = UX_HEAD;
     draw_head_in();
     ux.bg = bg;
 }
@@ -600,23 +600,145 @@ static uint32_t span_face(uint32_t c, const card_span_t *sp, const char *label)
 #define LG_VB 41                                        /* the value's band: L capitals rows 41..61 */
 #define LG_UY 63                                        /* the unit's line (S capitals rows 66..74) */
 #define LG_GY 80                                        /* the gauge, 3 px */
-/* ARBI, BANNER (gfx.c ST_BANNER): no K pill or icon; the label's capitals rows 5..25 (L; M, S on their middle), the
- * value's 32..52, the unit's (M) 59..69, the gauge 76..79 */
-#define BAN_LB 5
-#define BAN_VB 32
-#define BAN_UB 59
-#define BAN_GY 76
+/* ARBI, BANNER (Dec 5): a metal knob per card in place of the value's band and the gauge: the label (M, S where M is too
+ * wide) on top, a 270 degree arc (each knob its own colour, the track black) round a brushed aluminium cap with a
+ * ridged skirt and a dark pointer, the value and its unit on one line under it (M, S where M is too wide); label
+ * and value always white (ARBI), only the arc coloured. Drawn per pixel, anti-aliased, in integer maths (no table) */
+#define BK_CX 456                                       /* the knob's centre, 1/16 px: x 28.5, y 45.5 */
+#define BK_CY 728
+#define BK_RO 400                                       /* the arc: radius 25 .. 19 px */
+#define BK_RI 304
+#define BK_RM 288                                       /* the knob: 18 px, its cap 12.5 */
+#define BK_RC 200
+#define BK_VY 76                                        /* the value line's capitals' middle */
+static const uint16_t BK_COL[4] = {RGB(255, 30, 30), RGB(255, 150, 0), RGB(40, 230, 80), RGB(0, 180, 255)};
+static uint32_t bk_isqrt(uint32_t v)
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > v) b >>= 2;
+    while (b) {
+        if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1;
+        b >>= 2;
+    }
+    return r;
+}
+/* the angle of (x, y), degrees x 16, clockwise from +x (y down): 0 .. 5759 */
+static int32_t bk_atan(int32_t x, int32_t y)
+{
+    int32_t ax = x < 0 ? -x : x, ay = y < 0 ? -y : y, t, a;
+    if (!ax && !ay) return 0;
+    t = (ax > ay ? ay : ax) * 1024 / (ax > ay ? ax : ay);          /* Q10, 0 .. 1 */
+    a = (t * 720 + t * (1024 - t) / 1024 * 250) / 1024;            /* x 16: 45 t + 15.6 t (1 - t) */
+    if (ay > ax) a = 1440 - a;
+    if (x < 0) a = 2880 - a;
+    return y < 0 ? 5760 - a : a;
+}
+static int32_t bk_sin(int32_t d)                        /* degrees -> x 1024 (Bhaskara) */
+{
+    int32_t s = 1, p;
+    d %= 360;
+    if (d < 0) d += 360;
+    if (d >= 180) { d -= 180; s = -1; }
+    p = d * (180 - d);
+    return s * 4096 * p / (40500 - p);
+}
+static int32_t bk_cov(int32_t edge, int32_t d)          /* 0 .. 16: how much of a pixel at d is inside edge */
+{
+    int32_t v = edge - d + 8;
+    return v < 0 ? 0 : v > 16 ? 16 : v;
+}
+static void draw_knob_banner(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
+                             int hot, int32_t kid)
+{
+    const uint16_t kc = vc == T_DIM ? T_DIM : BK_COL[c & 3u], tc = RGB(255, 255, 255);   /* (ARBI: the texts always white) */
+    int32_t fill = ratio <= 0 ? -1 : (ratio > 1000 ? 1000 : ratio) * 4320 / 1000;   /* the arc's lit part, deg x 16 */
+    if (fill >= 0 && fill < 64)
+        fill = 64;                                      /* (above 0: 4 degrees at least, not a hairline) */
+    int32_t pa = 135 + (ratio < 0 ? 0 : (ratio > 1000 ? 1000 : ratio)) * 270 / 1000;   /* the pointer, degrees */
+    int32_t pux = bk_sin(pa + 90), puy = bk_sin(pa);      /* its direction, x 1024 */
+    int32_t x, y;
+    char v[28];
+    const aafont_t *f = &AF_M;
+    if (label[0]) {
+        if (ink_w(f, label) > COL_W - 6)
+            f = &AF_S;
+        GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "banner card label centred");
+        if (f == &AF_S && ink_w(f, label) > COL_W - 4)
+            cv_text_fit(2, 11 - AF_S_CAP_H / 2 - AF_S_CAP_Y, f, label, tc, T_SURF, COL_W - 4);
+        else
+            cv_text_in(0, f == &AF_M ? 6 - AF_M_CAP_Y : 7 - AF_S_CAP_Y, COL_W, f, label, tc, T_SURF);
+    }
+    for (y = 19; y < 72; y++)                           /* the knob: arc, skirt, cap, pointer */
+        for (x = 2; x < COL_W - 2; x++) {
+            int32_t dx = x * 16 + 8 - BK_CX, dy = y * 16 + 8 - BK_CY, d2 = dx * dx + dy * dy, d, a, k, m;
+            uint16_t px = T_SURF;
+            if (d2 > (BK_RO + 8) * (BK_RO + 8))
+                continue;
+            d = (int32_t)bk_isqrt((uint32_t)d2);
+            a = bk_atan(dx, dy);
+            k = bk_cov(BK_RO, d) - bk_cov(BK_RI, d); /* the arc's ring */
+            if (k > 0) {
+                int32_t pos = (a - 2160 + 5760) % 5760;    /* from its start, 135 degrees (lower left) */
+                if (pos <= 4320)
+                    px = ux_mix(px, pos <= fill ? kc : RGB(0, 0, 0), k * 100 / 16);
+            }
+            if ((m = bk_cov(BK_RM, d)) > 0) {           /* the knob */
+                int32_t g, lit = d ? -dy * 64 / d : 0, pd;
+                if (d > BK_RC) {                        /* the skirt: ridges, lit from above */
+                    g = 52 + lit * 30 / 64 + (((a * 48 / 5760) & 1) ? (lit > 0 ? 18 : 6) : 0);
+                    if (d > BK_RM - 24)
+                        g = g * 6 / 10;
+                } else {                                /* the cap: brushed, the cross-shaped sheen */
+                    int32_t q = d2 ? 2 * dx * dy / (d2 / 64 + 1) : 0;   /* sin 2 theta, x 64 */
+                    g = 150 + 70 * (q * q / 64) / 64 - 25 * d / BK_RC;
+                    if (d > BK_RC - 16)
+                        g = g * 3 / 4 + (dy < 0 ? 40 : 0);
+                }
+                g = g < 0 ? 0 : g > 245 ? 245 : g;
+                pd = (dx * puy - dy * pux) / 1024;        /* the pointer: its distance from the line, 1/16 px */
+                if (pd < 0) pd = -pd;
+                k = (dx * pux + dy * puy) / 1024;         /* .. and along it */
+                if (k > BK_RM * 15 / 100 && k < BK_RM * 80 / 100 && pd < 29)
+                    g = g * (pd < 13 ? 0 : (pd - 13)) / 16 + (pd < 13 ? 10 : 10 * (29 - pd) / 16);
+                px = ux_mix(px, RGB((uint32_t)g, (uint32_t)g, (uint32_t)(g + 6)), m * 100 / 16);
+            }
+            cv_pset(x, y, px);
+        }
+    if (kid >= 0) {                                     /* "[OCT+]": the keycap on the value's line */
+        GFX_HOOK_ALIGN(0, BK_VY - 5, COL_W, BK_VY + 6, AL_HV, "banner card keycap centred");
+        cv_keycap(HALF_UP(COL_W - kc_w((uint32_t)kid)), BK_VY - KC_H / 2, (uint32_t)kid, hot ? kc : T_KEY, T_INK, T_SURF);
+    } else if (val[0]) {                                /* the value and its unit on one line */
+        str_cpy(v, val, 16);
+        if (unit[0]) {
+            str_cpy(v + str_len(v), " ", 2);
+            str_cpy(v + str_len(v), unit, 10);
+        }
+        f = ink_w(&AF_M, v) <= COL_W - 4 ? &AF_M : &AF_S;
+        if (f == &AF_S && ink_w(f, v) > COL_W - 4)
+            cv_text_fit(2, BK_VY - AF_S_CAP_H / 2 - AF_S_CAP_Y, f, v, tc, T_SURF, COL_W - 4);
+        else {
+            GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "banner card value centred");
+            cv_text_in(0, f == &AF_M ? BK_VY - 5 - AF_M_CAP_Y : BK_VY - 4 - AF_S_CAP_Y, COL_W, f, v, tc, T_SURF);
+        }
+    }
+    cv_frame(0, 0, COL_W, LG_CARD_H, T_LINE);           /* the card's frame */
+}
 static void draw_column_tall(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
                              uint32_t icon, int hot, int mot, int32_t kid, const card_span_t *sp)
 {
     uint16_t lc = hot ? T_ACCENT : mot ? T_THEME : T_MID;
     const aafont_t *lf = &AF_M, *vf = &AF_L;
-    int32_t ly = LG_LY, vy, lw = 0, mw = 0, vb = ST_BAN ? BAN_VB : LG_VB;   /* (ARBI, BANNER: its own lines) */
+    int32_t ly = LG_LY, vy, lw = 0, mw = 0, vb = LG_VB;
     char k[3] = {'K', (char)('1' + c), 0};
     uint32_t ic = mot ? ICON_X_MOTION : icon, isz = 24u;   /* (MPE fork: the icon 24 px where it has one, else 16) */
     cv_begin(COL_W, LG_CARD_H, T_BG);
-    cv_rrect(0, 0, COL_W, LG_CARD_H, ST_BAN ? 0 : 4, T_SURF, T_BG);   /* (BANNER: square, framed below) */
-    if (!ST_BAN) {   /* the knob: "K1" .. "K4" on a pill (BANNER: none, the label takes its room) */
+    cv_rrect(0, 0, COL_W, LG_CARD_H, ST_BAN ? 0 : 4, T_SURF, T_BG);   /* (BANNER: square, framed) */
+    if (ST_BAN && (label[0] || val[0])) {              /* ARBI, BANNER: the metal knob (draw_knob_banner) */
+        draw_knob_banner(c, label, val, unit, vc, ratio, hot, kid);
+        cv_blit((uint32_t)CARD_X(c), Y_LABEL);
+        return;
+    }
+    if (!ST_BAN) {   /* the knob: "K1" .. "K4" on a pill (BANNER: an empty card, nothing) */
         uint16_t fill = hot ? T_ACCENT : label[0] || val[0] ? T_KEY : T_DIM;
         mw = ink_w(&AF_M, k) + 6;                       /* (MPE fork: 6, room for a 24 px icon) */
         cv_rrect(5, LG_MY, mw, LG_MH, 5, fill, T_SURF);
@@ -636,16 +758,7 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
             cv_icon_in(COL_W - 5 - 16, LG_MY, 16, LG_MH, 16, ic, fg, T_SURF);
         }
     }
-    if (label[0] && ST_BAN) {                          /* BANNER: the label in M (every card alike), S where M is too wide */
-        lf = ink_w(&AF_M, label) <= COL_W - 6 ? &AF_M : &AF_S;
-        ly = lf == &AF_L ? BAN_LB - AF_L_CAP_Y : lf == &AF_M ? BAN_LB + HALF_UP(AF_L_CAP_H - AF_M_CAP_H) - AF_M_CAP_Y
-                                                           : BAN_LB + HALF_UP(AF_L_CAP_H - AF_S_CAP_H) - AF_S_CAP_Y;
-        GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "banner card label centred");
-        if (lf == &AF_S && ink_w(lf, label) > COL_W - 4)
-            cv_text_fit(2, ly, lf, label, lc, T_SURF, COL_W - 4);
-        else
-            cv_text_in(0, ly, COL_W, lf, label, lc, T_SURF);
-    } else if (label[0]) {
+    if (label[0]) {
         if ((lw = ink_w(lf, label)) > COL_W - 6) {      /* M too wide: S, on the same capitals' middle */
             lf = &AF_S;
             ly = LG_LY + AF_M_CAP_Y + HALF_UP(AF_M_CAP_H - AF_S_CAP_H) - AF_S_CAP_Y;
@@ -683,25 +796,14 @@ static void draw_column_tall(uint32_t c, const char *label, const char *val, con
             cv_text_in(0, vy, COL_W, vf, val, vc, T_SURF);
         }
     }
-    if (unit[0] && ST_BAN) {                           /* BANNER: the unit in M where it fits */
-        const aafont_t *uf = ink_w(&AF_M, unit) <= COL_W - 4 ? &AF_M : &AF_S;
-        GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "banner card unit centred");
-        cv_text_in(0, uf == &AF_M ? BAN_UB - AF_M_CAP_Y : BAN_UB + 1 - AF_S_CAP_Y, COL_W, uf, unit, T_MID, T_SURF);
-    } else if (unit[0]) {
+    if (unit[0]) {
         GFX_HOOK_ALIGN(0, 0, COL_W, 0, AL_H, "large card unit centred");
         cv_text_in(0, LG_UY, COL_W, &AF_S, unit, T_MID, T_SURF);
     }
     if (ratio >= 0) {
-        int32_t gw = COL_W - 10, fx = ratio * gw / 1000, gh = ST_BAN ? 4 : 3, gy = ST_BAN ? BAN_GY : LG_GY;   /* (BANNER:
-                                                        * 4 px, square ends) */
-        cv_rrect(5, gy, gw, gh, ST_BAN ? 0 : 1, ST_LN ? T_LINE : T_BG, T_SURF);
-        cv_rrect(5, gy, fx < 3 ? 3 : fx, gh, ST_BAN ? 0 : 1, hot ? T_ACCENT : vc == T_DIM ? T_DIM : ST_BAN ? T_ACCENT : T_THEME, T_BG);
-    }
-    if (ST_BAN) {                                      /* BANNER: the card's frame */
-        cv_rect(0, 0, COL_W, 1, T_LINE);
-        cv_rect(0, LG_CARD_H - 1, COL_W, 1, T_LINE);
-        cv_rect(0, 0, 1, LG_CARD_H, T_LINE);
-        cv_rect(COL_W - 1, 0, 1, LG_CARD_H, T_LINE);
+        int32_t gw = COL_W - 10, fx = ratio * gw / 1000;
+        cv_rrect(5, LG_GY, gw, 3, 1, ST_LN ? T_LINE : T_BG, T_SURF);
+        cv_rrect(5, LG_GY, fx < 3 ? 3 : fx, 3, 1, hot ? T_ACCENT : vc == T_DIM ? T_DIM : T_THEME, T_BG);
     }
     cv_blit((uint32_t)CARD_X(c), Y_LABEL);
 }
@@ -755,7 +857,8 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     key[n + 1] = (char)('A' + ((vc >> 4) & 15u));
     key[n + 2] = (char)('A' + ((vc >> 8) & 15u));
     key[n + 3] = (char)('A' + (vc >> 12));
-    key[n + 4] = (char)(' ' + (ratio < 0 ? 0 : 1 + ratio * (COL_W - 10) / 1000));   /* the gauge's own pixel (as
+    key[n + 4] = (char)(' ' + (ratio < 0 ? 0 : 1 + ratio * (ST_BAN ? 90 : COL_W - 10) / 1000));   /* (BANNER: the arc's
+                                                        * finer steps) */   /* the gauge's own pixel (as
                                                         * drawn: gw; ratio / 20 missed a pixel inside a step, #63 soak) */
     key[n + 5] = (char)(icon == ICON_NONE ? '~' : '!' + icon % 90u);
     key[n + 6] = (char)('0' + hot + 2 * mot + 4 * (int)kind);
@@ -1032,7 +1135,7 @@ static void draw_foot_in(void)
                                : text_w(&AF_M, pn) <= 224 ? &AF_M : &AF_S;
             int32_t ch = nf == &AF_L ? AF_L_CAP_H : nf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H;
             int32_t cy = nf == &AF_L ? AF_L_CAP_Y : nf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y;
-            const uint16_t nc = ST_BAN ? T_ACCENT : T_TEXT;   /* (BANNER: the name in the accent, as a title) */
+            const uint16_t nc = ST_BAN ? UX_NAME : T_TEXT;   /* (BANNER: the name in yellow, as a title) */
             if (nf == &AF_S)
                 cv_free_text(8, 33 + HALF_UP(21 - ch) - cy, &AF_S, pn, nc, T_BG, 224);
             else
@@ -1082,6 +1185,8 @@ static void draw_columns(void)
     char val[12];
     const char *unit;
     (void)motion_mask(song.sel, card_mot_mask);       /* (PLAY OFF: no scan) */
+    if (ur_cols())                                      /* ARBI: the piano roll's NOTE, TAKE (ui_roll.c) */
+        return;
     if (ui.home) {
         for (c = 0; c < 4u; c++) {
             int16_t *vp;
@@ -1305,6 +1410,14 @@ static void draw_columns(void)
                 card_span_by(span_fop, 0, 0, (int32_t)fm6_max(fop_byte(fop_field(c))), (int32_t)c);
             draw_column(c, lb, val, u, on ? VAL(c) : T_DIM, r, ic);
         }
+        return;
+    }
+    if (cur_page()->graph == GR_CBOX) {                 /* ARBI, SCL > BOX: BOX TRK KEY SCALE (chord_box.c) */
+        char b[4] = {'T', (char)('1' + cbox_trk % 4u), 0, 0};
+        draw_column(0, "BOX", cbox_on ? "ON" : "OFF", "", cbox_on ? VAL(0u) : T_DIM, cbox_on ? 1000 : 0, ICON_NONE);
+        draw_column(1, "TRK", b, "", cbox_on ? VAL(1u) : T_DIM, (int32_t)(cbox_trk % 4u) * 333, ICON_NONE);
+        draw_column(2, "KEY", N_NOTE[cbox_key % 12u], "", cbox_on ? VAL(2u) : T_DIM, (int32_t)cbox_key * 1000 / 11, ICON_NONE);
+        draw_column(3, "SCALE", cbox_min ? "MIN" : "MAJ", "", cbox_on ? VAL(3u) : T_DIM, cbox_min ? 1000 : 0, ICON_NONE);
         return;
     }
     if (cur_page()->graph == GR_KEYS) {                 /* MPE fork, GLO > KEYS: VELOCITY CURVE FIXED (keyvel.c) */
@@ -1538,7 +1651,7 @@ static void draw_columns(void)
 /* The power-on splash (main.c fm1_main, web/emu felucca_web.c), MPE fork: ARBI MPE 1's own image (assets/splash.png,
  * tools/gen_splash.py: 240 x 240, 64 colours, run-length coded), decoded a canvas (240 x 120) at a time. Felucca's name,
  * its version and its makers' credit (GPL-3.0) are on MENU > ABOUT (ui_menu.c menu_document) */
-/* MPE fork: the splash fades in from black and out again (main.c splash_run: 1200 ms on the screen in all); lvl
+/* MPE fork: the splash fades in from black and out again (main.c splash_run: 2000 ms on the screen in all); lvl
  * 0..16, 16 the colours as they are */
 static uint16_t splash_dim(uint32_t c, uint32_t lvl)
 {
@@ -1875,19 +1988,46 @@ static void ui_draw_page(uint32_t counting)
         return;
     }
     if (!ui.home && !page_visible(ui.page)) {          /* an OP page of a track that is not DIGITAL (without
-                                                         * FELUCCA_FM4: any track): EDIT 1 */
-        ui.page = (uint8_t)page_first(FAM_EDIT);
+                                                         * FELUCCA_FM4: any track): EDIT 1 (ARBI: SEQ's pages as MPE
+                                                         * mode changes: the other sequencer's first) */
+        uint32_t f = PAGES[ui.page].fam == FAM_SEQ ? page_first(FAM_SEQ) : NPAGES;
+        ui.page = (uint8_t)(f < NPAGES && page_visible(f) ? f : page_first(FAM_EDIT));
         page_entered();
     }
     cursor_fix();
     gest_poll();                                        /* MPE fork: GLOBAL's curves saved once they rest (ui_gest.c) */
-    if ((!ui.home && gest_page(cur_page()->graph)) || grid64_page()) {   /* MPE fork: a curve page (SEQ > GRID): the curve
+    if ((uint32_t)orb_full_now() != orb_was) {         /* ARBI, HOME FULL 25 / 49: the visualizer over the cards and */
+        orb_was = (uint8_t)orb_full_now();              /* the footer; a button or a knob: the normal HOME a moment */
+        ui.force = 1;
+    }
+    if (orb_was) {
+        if (ui.force)
+            draw_frame();
+        draw_head();
+        orb_full();
+        if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
+            str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
+            ui.msg2[0] = 0;
+            ui.msg_t = 60;
+        }
+        if (ui.bpm_t)
+            ui.bpm_t--;
+        if (ui.hot_t)
+            ui.hot_t--;
+        if (ui.help_t)
+            ui.help_t--;
+        ui.force = 0;
+        return;
+    }
+    if ((!ui.home && gest_page(cur_page()->graph)) || grid64_page() || proll_page()) {   /* MPE fork: a curve page (SEQ > GRID): the curve
                                                          * (the 64 steps) over the cards and the panel */
         if (ui.force)
             draw_frame();
         draw_head();
         if (grid64_page())
             grid64_full();
+        else if (proll_page())                          /* ARBI: the piano roll (ui_roll.c) */
+            roll_full();
         else
             gest_full();
         {                                               /* (no cards here: a card rolling as the page came is done) */

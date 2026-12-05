@@ -20,6 +20,7 @@ static const char *const N_SCALE[] = {"CHR", "MAJ", "MIN", "DOR", "MIX", "PEN", 
 static const char *const N_ONOFF[] = {"OFF", "ON"};
 /* ANALOG's filter TYPE (1.5, #104; eng_analog.c): the SVF's low-pass (as always), band-pass, high-pass output */
 static const char *const N_FTYPE[] = {"LP", "BP", "HP"};
+static const char *const N_O3WAV[] = {"SAW", "SQR", "TRI", "SIN"};   /* M1's OSC 3 (engines.c M1_O3_K: 0 SAW, TP's default) */
 /* ENV SYNC (1.5, #175; voice.c esync_coef): ATK DEC REL as note values of the tempo, shortest first. 0..127 split
  * evenly over these 25 (param_format's F_INT name list: value v is ESYNC_NAMES[v * 25 / 128]); ESYNC_UNITS: each in
  * 1/384 of a bar of 4/4 (a quarter 96), 0 = the shortest time ATK / DEC / REL 0 has. 0-terminated (param_format) */
@@ -224,8 +225,27 @@ static const param_desc_t GP[G_COUNT] = {
     [G_DRREV] = PD("-", F_INT, 0, 0, 0),
 };
 
+/* ARBI MPE 1: M1's OSC 3 in the slots core.h P_O3* names (DIGITAL's operator values, which an M1 track never has):
+ * WAVE TUNE FINE LEVEL, each default the slot's TP default (0) -> the descriptor, or 0 when id is no OSC 3 value */
+static const param_desc_t M1_O3_DESC[4] = {
+    {"WAVE", F_ENUM, 0, 3, 0, N_O3WAV, 0},
+    {"TUNE", F_SEMI, -24, 24, 0, 0, 0},
+    {"FINE", F_BIPCT, -64, 63, 0, 0, 0},
+    {"OSC3", F_PCT, 0, 127, 0, 0, 0},
+};
+static const param_desc_t *m1_o3_desc(uint32_t e, uint32_t id)
+{
+    if (!FELUCCA_M1 || e != ENGI_M1)
+        return 0;
+    return id == P_O3WAV ? &M1_O3_DESC[0] : id == P_O3TUN ? &M1_O3_DESC[1] : id == P_O3FIN ? &M1_O3_DESC[2] :
+           id == P_O3LVL ? &M1_O3_DESC[3] : 0;
+}
+
 static const param_desc_t *track_desc(const track_t *t, uint32_t id)
 {
+    const param_desc_t *o3 = m1_o3_desc(eng_idx(t->eng_req), id);
+    if (o3)
+        return o3;
     if (id >= P_E0 && id <= P_E7) {                   /* the engine asked for (t->engine follows after a fade) */
         const engine_t *e = ENGINES[eng_idx(t->eng_req)];
         const param_desc_t *d = e->desc ? e->desc(t, id - P_E0) : 0;   /* a mode-dependent label / names */
@@ -242,7 +262,8 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
  * only; range and default are the same): what the editor protocol, user presets and projects use */
 static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
 {
-    return id >= P_E0 ? &ENGINES[e]->edit[id - P_E0] : &TP[id];
+    const param_desc_t *o3 = m1_o3_desc(e, id);
+    return o3 ? o3 : id >= P_E0 ? &ENGINES[e]->edit[id - P_E0] : &TP[id];
 }
 
 /* a retired F_ENUM value kept as an alias, so stored values stay valid: SAMPLE SET and GRAIN SRC 1, once
@@ -437,7 +458,7 @@ enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACK
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
        GR_FMOP, GR_FMOP2, GR_FMENV, GR_INS, GR_GEST, GR_SEQTRK, GR_RECSET, GR_GRID64, GR_GROUTE, GR_KEYS, GR_BT,
-       GR_HOMEFLT };   /* (GR_SEQTRK: MPE fork, SEQ > TRACKS) */   /* (MPE fork: GR_GEST, the gesture curves, ui_gest.c) */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
+       GR_HOMEFLT, GR_PROLL, GR_PNOTE, GR_PTAKE, GR_CBOX };   /* (GR_CBOX: ARBI, SCL > BOX, chord_box.c) */   /* (ARBI: the piano roll's ROLL NOTE TAKE, ui_roll.c) */   /* (GR_SEQTRK: MPE fork, SEQ > TRACKS) */   /* (MPE fork: GR_GEST, the gesture curves, ui_gest.c) */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
 
 typedef struct {
     const char *title;
@@ -465,6 +486,7 @@ static const page_t PAGES[] = {
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_E4, P_E5, P_E7}},   /* ANALOG only (1.5, #104): TYPE CUT RES KTR */
+    {"OSC 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_O3WAV, P_O3TUN, P_O3FIN, P_O3LVL}},   /* M1 only (ARBI MPE 1) */
     {"LANES", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN0, P_LN1, P_LN2, P_LN3}},   /* DRUM only: the lane levels */
     {"LANES 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN4, P_LN5, P_LN6, P_LN7}},
     {"SLICES", FAM_EDIT, SC_TRACK, GR_SLICES, {0xFF, 0xFF, 0xFF, 0xFF}},   /* SLICE only: the slices by hand (ui_slice.c) */
@@ -504,6 +526,11 @@ static const page_t PAGES[] = {
     {"TOOLS", FAM_SAVE, SC_GLOBAL, GR_TOOLS, {G_CLRSEQ, G_INITSND, 0xFF, 0xFF}},
     {"ARP", FAM_ARP, SC_TRACK, GR_ARP, {P_AMODE, P_ARATE, P_AOCT, P_AGATE}},
     {"ARP 2", FAM_ARP, SC_TRACK, GR_NONE, {P_ASWING, P_APROB, P_AHOLD, P_AORDER}},
+    /* ARBI MPE 1 (FELUCCA_ROLL): SEQ in MPE mode, the piano roll: the take, a note's own values, the take's settings
+     * (ui_roll.c); the step pages below are MPE OFF's (ui.c page_visible) */
+    {"ROLL", FAM_SEQ, SC_GLOBAL, GR_PROLL, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"NOTE", FAM_SEQ, SC_GLOBAL, GR_PNOTE, {0xFF, 0xFF, 0xFF, 0xFF}},
+    {"TAKE", FAM_SEQ, SC_GLOBAL, GR_PTAKE, {0xFF, 0xFF, 0xFF, 0xFF}},
     {"STEP", FAM_SEQ, SC_STEP, GR_ROLL, {0, 1, 2, 3}},
     {"GRID", FAM_SEQ, SC_GLOBAL, GR_GRID64, {0xFF, 0xFF, 0xFF, 0xFF}},   /* MPE fork: the 64 steps as squares, CURSOR
                                                                              * PITCH VEL LEN; REC / a key writes (ui_grid64.c) */
@@ -521,6 +548,8 @@ static const page_t PAGES[] = {
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}},
     {"CLOCK", FAM_TRK, SC_GLOBAL, GR_NONE, {G_BPM, G_SWING, G_CLOCK, 0xFF}},
     {"FILTER", FAM_TRK, SC_TRACK, GR_HOMEFLT, {0xFF, 0xFF, 0xFF, 0xFF}},
+    /* ARBI: SCL's last tap, the CHORD BOX (chord_box.c): BOX TRK KEY SCALE (ui_draw.c / ui_input.c GR_CBOX) */
+    {"BOX", FAM_SCL, SC_GLOBAL, GR_CBOX, {0xFF, 0xFF, 0xFF, 0xFF}},
 };
 #define NPAGES (sizeof(PAGES) / sizeof(PAGES[0]))
 static uint8_t mod_ui_slot;      /* the MOD page: the matrix slot (0..3) KNOB 2..4 edit */

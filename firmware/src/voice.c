@@ -585,16 +585,28 @@ static int32_t mpe_rate(uint32_t r, uint32_t x)          /* the attack step r sc
 {
     return (int32_t)(((int64_t)r * (64 + x)) / 96);
 }
+/* ARBI, STRIKE's ATTACK depth d (1..7, core.h GD_STRIKE_ATK): 1 the part's ATK at every strike, 3 as mpe_rate, 7 the
+ * most: x (1 + (velocity - 32) x (d - 1) / 192), at least a quarter of the speed */
+static __attribute__((noinline)) int32_t mpe_rate_d(uint32_t r, uint32_t x, uint32_t d)
+{
+    int32_t f = 192 + ((int32_t)x - 32) * (int32_t)(d - 1u);   /* / 192 (x 341.33 / 65536: no divide, a hot path) */
+    if (f < 48)
+        f = 48;
+    return (int32_t)(((int64_t)r * f * 1365 + (1 << 17)) >> 18);
+}
 
 /* one control tick (CTL samples) of the amplitude envelope; returns Q15 */
 static int32_t env_tick(track_t *t, voice_t *v)
 {
     const int16_t *p = t->p;
     int32_t sus = (int32_t)p[P_SUS] << 17;              /* Q24 */
-    uint32_t mpe = v->mch < MCH_PLAY + NTRK && !(mpe_own[t - trk] & MPE_OWN_STRIKE);   /* (STRIKE on DEFAULT) */
+    uint32_t mpe = v->mch < MCH_END && !(mpe_own[t - trk] & MPE_OWN_STRIKE);   /* (STRIKE on DEFAULT) */
+    uint32_t d;
     switch (v->stage) {
     case 1:                                             /* ATK's step (esync_coef: the table's, or ENV SYNC's) */
-        v->env += mpe ? mpe_rate(T_ESYNC(t)[0], v->mvel) : (int32_t)T_ESYNC(t)[0];   /* (MPE: STRIKE) */
+        d = mpe ? gest_depth((uint32_t)(t - trk), GD_STRIKE_ATK) : 0u;   /* (ARBI: STRIKE's ATTACK depth) */
+        v->env += !mpe ? (int32_t)T_ESYNC(t)[0] : d ? mpe_rate_d(T_ESYNC(t)[0], v->mvel, d)
+                                                    : mpe_rate(T_ESYNC(t)[0], v->mvel);   /* (MPE: STRIKE) */
         if (v->env >= (1 << 24)) {
             v->env = 1 << 24;
             v->stage = 2;
@@ -604,7 +616,12 @@ static int32_t env_tick(track_t *t, voice_t *v)
         v->env += mulq16(sus - v->env, T_ESYNC(t)[1]);
         break;
     case 3:
-        v->env -= mulq16(v->env, T_ESYNC(t)[2]);
+        d = v->mch < MCH_END ? gest_depth((uint32_t)(t - trk), GD_LIFT_REL) : 0u;
+        if (d > 1u) {                                   /* (ARBI: LIFT's RELEASE depth: a fast lift, a shorter tail) */
+            int64_t r = ((int64_t)T_ESYNC(t)[2] * (127 + (int32_t)midi_ch[v->mch].lift * (int32_t)(d - 1u)) * 516) >> 16;
+            v->env -= mulq16(v->env, (int32_t)(r > 60000 ? 60000 : r));
+        } else
+            v->env -= mulq16(v->env, T_ESYNC(t)[2]);
         if (v->env < (1 << 12)) {
             v->env = 0;
             v->stage = 0;
@@ -704,22 +721,52 @@ static int32_t mpe_voice_bend_q8(const voice_t *v, uint32_t ti)
 #define MPE_PRES_CUT 30
 #define MPE_SLIDE_CUT 40
 #define MPE_LIFT_CUT (-30)
+/* ARBI, PRESS LEVEL (core.h GD_PRESS_LVL): each voice's pressure while its note is held (the highest, falling 1 a block),
+ * and from its note-off on that held value, not the channel's (a Seaboard sends the pressure falling to 0 as the finger
+ * lifts, then the note-off: the tail keeps the level the note had) */
+static uint8_t mpe_hold[NTRK][NVOICE], mpe_held[NTRK][NVOICE];
+static __attribute__((noinline)) uint32_t mpe_press_in(voice_t *v, uint32_t ti, uint32_t at)
+{
+    uint32_t i = (uint32_t)(v - trk[ti % NTRK].v) % NVOICE;
+    uint8_t *h = &mpe_hold[ti % NTRK][i];
+    if (v->gate) {
+        if (!mpe_held[ti % NTRK][i])
+            *h = (uint8_t)at;                       /* (a new note: its own pressure, not the last one's) */
+        mpe_held[ti % NTRK][i] = 1;
+        *h = (uint8_t)(at >= *h ? at : *h - 1u);
+        return at;
+    }
+    mpe_held[ti % NTRK][i] = 0;
+    return *h;
+}
 static void mpe_expr(voice_t *v, vmod_t *m, uint32_t own, uint32_t ti)   /* (MPE fork: the gestures through their curves) */
 {
     const midi_channel_t *c = &midi_ch[v->mch];
     if (!(own & MPE_OWN_STRIKE))                        /* (MPE fork, EDIT > GESTURES: each default by its share) */
-        m->cutoff += (v->mvel * 258 * (MPE_STRIKE_CUT * gr_pct(ti, GEST_STRIKE) / 100)) >> 7;
+        m->cutoff += (v->mvel * 258 * (gd_bright(ti, GD_STRIKE_BRT, MPE_STRIKE_CUT) * gr_pct(ti, GEST_STRIKE) / 100)) >> 7;
     if (!(own & MPE_OWN_PRES)) {
-        int32_t x = gest_curve(ti, GEST_PRESS, c->at * 258), q = gr_pct(ti, GEST_PRESS);
-        m->cutoff += (x * (MPE_PRES_CUT * q / 100)) >> 7;
-        m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, clamp(MPE_PRES_AMP * q / 100, 0, 64)));
+        uint32_t lv = gest_depth(ti, GD_PRESS_LVL);     /* (ARBI: PRESS LEVEL, dB; 0 as before) */
+        int32_t x = gest_curve(ti, GEST_PRESS, (int32_t)(lv ? mpe_press_in(v, ti, c->at) : c->at) * 258),
+                q = gr_pct(ti, GEST_PRESS);
+        m->cutoff += (x * (gd_bright(ti, GD_PRESS_BRT, MPE_PRES_CUT) * q / 100)) >> 7;
+        if (lv)                                         /* (its share scales the range: 0 % none, 200 % twice) */
+            m->amp1 = mulq15(m->amp1, gd_level((uint32_t)clamp((int32_t)lv * q / 100, 0, 14), x));
+        else
+            m->amp1 = mulq15(m->amp1, mod_gain(MS_PRES, x, clamp(MPE_PRES_AMP * q / 100, 0, 64)));
         v->env_out = m->amp1;
     }
     if (!(own & MPE_OWN_SLIDE))
         m->cutoff += (gest_curve_bi(ti, GEST_SLIDE, ((int32_t)c->cc74 - 64) * 512) *
-                      (MPE_SLIDE_CUT * gr_pct(ti, GEST_SLIDE) / 100)) >> 7;
+                      (gd_bright(ti, GD_SLIDE_BRT, MPE_SLIDE_CUT) * gr_pct(ti, GEST_SLIDE) / 100)) >> 7;
     if (!(own & MPE_OWN_LIFT))
-        m->cutoff += (gest_curve(ti, GEST_LIFT, c->lift * 258) * (MPE_LIFT_CUT * gr_pct(ti, GEST_LIFT) / 100)) >> 7;
+        m->cutoff += (gest_curve(ti, GEST_LIFT, c->lift * 258) *
+                      (gd_bright(ti, GD_LIFT_BRT, MPE_LIFT_CUT) * gr_pct(ti, GEST_LIFT) / 100)) >> 7;
+}
+/* ARBI, STRIKE LEVEL (core.h GD_STRIKE_LVL): an MPE voice's level from its velocity, in dB (0: as before, linear) */
+static __attribute__((noinline)) int32_t mpe_vel_gain(const voice_t *v, uint32_t ti)
+{
+    uint32_t lv = v->mch != VOICE_MCH_NONE && !(mpe_own[ti % NTRK] & MPE_OWN_STRIKE) ? gest_depth(ti, GD_STRIKE_LVL) : 0u;
+    return lv ? gd_level(lv, v->vel * 258) : v->vel * 258;
 }
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
@@ -782,7 +829,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
             if (e->amp)                                 /* the engine's own amplitude curve */
                 env = e->amp(t, v, env);
             m.envq15 = e->ownenv ? 0 : env;
-            m.amp1 = e->ownenv ? env : mulq15(env, v->vel * 258);
+            m.amp1 = e->ownenv ? env : mulq15(env, mpe_vel_gain(v, ti));   /* (ARBI: STRIKE LEVEL) */
             if (p[P_LD_AMP])
                 m.amp1 = mulq15(m.amp1, 32767 - mulq15(p[P_LPOL] ? lfo : (lfo + 32768) >> 1, p[P_LD_AMP] * 258));
             if (fade)                                   /* linear to 0 over the fade */

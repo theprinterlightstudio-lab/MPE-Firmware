@@ -38,7 +38,7 @@ static uint32_t pow2_q16(int32_t d16)
 }
 
 /* ---- user sample slots (loaded from the web editor into flash, see web/EDITOR_PROTOCOL.md)
- * 3 slots of 80 KiB at flash 0xA0000.. (Felucca data region; MPE fork: USR3 40 KiB, SMP_USER_CAP), read through the plain XIP
+ * 3 slots of 80 KiB at flash 0xA0000.. (Felucca data region; MPE fork: USR3 40 KiB, ARBI: 32 KiB, SMP_USER_CAP), read through the plain XIP
  * window. Slot = header (magic, count, name, data length, CRC32) + up to 16 zones in the
  * smp_zone_t layout (off relative to the slot's data at +512) + IMA ADPCM data. */
 #include "../hal/fm1_xip.h"   /* relative: hostsim includes this file too */
@@ -47,7 +47,9 @@ static uint32_t pow2_q16(int32_t d16)
 #define SMP_USER_SIZE 0x14000u                      /* (the slots' pitch: slot k at SMP_USER_BASE + k * this) */
 #define GEST_FL_LO 0xD2000u                         /* MPE fork: the recorded gestures' flash (storage.c OBJ_GEST0), */
 #define GEST_FL_HI 0xDC000u                         /* the top of slot 3 (USR3: 40 KiB, not 80) */
-#define SMP_USER_CAP(k) ((k) == 2u ? GEST_FL_LO - (SMP_USER_BASE + 2u * SMP_USER_SIZE) : SMP_USER_SIZE)
+#define SNDOV_FL_LO (GEST_FL_LO - 0x2000u)          /* ARBI: the sound store (storage.c OBJ_SNDOV, editor_sound.c), */
+                                                    /* the two sectors below: USR3 32 KiB */
+#define SMP_USER_CAP(k) ((k) == 2u ? SNDOV_FL_LO - (SMP_USER_BASE + 2u * SMP_USER_SIZE) : SMP_USER_SIZE)
 #define SMP_USER_DATA 512u
 #define SMP_USER_MAGIC 0x504D5346u                  /* "FSMP" */
 #define SMP_NALL (SMP_NSETS + SMP_USER_SLOTS)

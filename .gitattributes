@@ -1,0 +1,6 @@
+# ARBI MPE 1: shell scripts keep LF (WSL runs them from the Windows folder), Windows scripts CRLF
+*.sh  text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.wasm binary
+*.fwsc binary

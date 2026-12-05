@@ -174,6 +174,12 @@ static void ui_power_on(void)
     memset(&chain, 0, sizeof chain);
     chain_defaults(&chain_config);
     memset(&ui, 0, sizeof ui);
+#if FELUCCA_ROLL
+    memset(&roll, 0, sizeof roll);                /* ARBI: the piano roll empty, stopped (roll_ready: its LENGTH) */
+    memset(&roll_rs, 0, sizeof roll_rs);
+    memset(rvo, 0, sizeof rvo);
+    memset(rfing, 0, sizeof rfing);
+#endif
     page_over = 0;                                /* (no layer's knobs; roll_settle's test page gone) */
     cin_left = cin_total = 0;                     /* (no count-in) */
     memset(&nm, 0, sizeof nm);                    /* NAME closed, no project name */
@@ -182,6 +188,8 @@ static void ui_power_on(void)
     proj_cur = PROJ_NO_SLOT;
     memset(&favorites, 0, sizeof favorites);
     favorites_ml_bind();
+    cbox_unpack(0, 0);                            /* ARBI: CHORD BOX OFF, nothing held (chord_box.c) */
+    cbox_mods = 0; cbox_held = 0; cbox_deg = -1; cbox_n = 0; cbox_last.deg = 0xFFu;
     ml_off();                                     /* (MIDI LEARN off, nothing learned) */
     memset(&undo, 0, sizeof undo);
     fop_op = fop_stg = 0;                         /* (FM6's operator pages: OP 1, stage 1, as at power-on) */
@@ -448,7 +456,8 @@ static int test_sound_loads(void)
                  preset_pat_hint() == 12 && ui.ppick == 12 && str_eq(PATTERNS[12].name, "ARP"));
     t->p[P_AMODE] = 2;
     before = *t;
-    for (i = 0; i < 6u; i++)                      /* several loads, into the next engine */
+    for (i = 0; i < ENGINES[0]->npresets - 6u; i++)   /* several loads, into the next engine (from RAVE, 7th; ARBI:
+                                                   * past the Equator2-style sounds too) */
         turn(EN_PRESET, 1);
     bad += check("browsing on, into another engine: the steps still untouched", t->eng_req != before.eng_req &&
                  !memcmp(t->step, before.step, sizeof t->step) && t->p[P_AMODE] == 2);
@@ -2710,7 +2719,7 @@ static int test_page_cycles(void)
     for (i = 0; i < NPAGES; i++) {                       /* every page in a family its button reaches, and its LED */
         uint32_t f = PAGES[i].fam;
         ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SEQTRK ||
-              PAGES[i].graph == GR_GRID64;
+              PAGES[i].graph == GR_GRID64 || (PAGES[i].graph >= GR_PROLL && PAGES[i].graph <= GR_PTAKE);   /* (ARBI: ROLL NOTE TAKE) */
         ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_RECSET ||
               PAGES[i].graph == GR_KEYS;   /* (1.2: GLO's only page; MPE fork: the curves, REC, KEYS) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK") || PAGES[i].graph == GR_HOMEFLT;   /* HOME's: MIXER CLOCK FILTER */
@@ -9717,9 +9726,10 @@ static int test_home_tracks(void)
     int16_t v0;
     ui_power_on();
     memcpy(before, favorites.factory[15], 32);
-    ok = ui_home_view == 0u && !home_tracks() && menu_get(MI_HOME) == 0u && menu_n(MI_HOME) == 3u &&
+    ok = ui_home_view == 0u && !home_tracks() && menu_get(MI_HOME) == 0u && menu_n(MI_HOME) == 7u &&
          str_eq(MI_NAME[MI_HOME], "HOME") && str_eq(menu_vname(MI_HOME, 0), "SCOPE") &&
          str_eq(menu_vname(MI_HOME, 1), "TRACKS") && str_eq(menu_vname(MI_HOME, 2), "LEVELS") &&   /* (1.5: LEVELS) */
+         str_eq(menu_vname(MI_HOME, 3), "ORBIT 25") && str_eq(menu_vname(MI_HOME, 6), "FULL 49") &&   /* (ARBI: tests/orbit_test.c) */
          MI_TAB[MI_HOME] == MTAB_DISPLAY && MI_HOME < MI_VALUES;
     menu_put(MI_HOME, 1);
     ok &= ui_home_view == 1u && home_tracks() && menu_get(MI_HOME) == 1u;
@@ -9741,14 +9751,18 @@ static int test_home_tracks(void)
     for (i = 0; i < 7u; i++) turn(EN_PRESET, 1);
     ok = ui.menu == 1 && ui.menu_sel == MI_HOME;
     turn(EN_K1, 1); ok &= home_tracks() && !home_levels();
-    turn(EN_K3, 1); ok &= home_levels();               /* (1.5: LEVELS, the last) */
-    turn(EN_K3, 1); ok &= home_levels();               /* (stops there) */
+    turn(EN_K3, 1); ok &= home_levels();               /* (1.5: LEVELS) */
+    turn(EN_K3, 1); ok &= ui_home_view == HV_ORBIT && home_orbit() && !home_tracks();   /* (ARBI: ORBIT 25 .. FULL 49) */
+    for (i = 0; i < 5u; i++) turn(EN_K3, 1);
+    ok &= ui_home_view == HV_FULL49;                   /* (the last: stops there) */
+    for (i = 0; i < 4u; i++) press(B_OCTDN);
+    ok &= home_levels();
     press(B_OCTDN); ok &= home_tracks() && !home_levels();
     press(B_OCTDN); ok &= !home_tracks();
     press(B_OCTUP); ok &= home_tracks();
     press(B_HOME); frame();
     ok &= !ui.menu && ui.home;
-    bad += check("1.3 MENU: HOME's row (any knob, OCT+ / OCT-: SCOPE TRACKS LEVELS), the menu closed: HOME", ok);
+    bad += check("1.3 MENU: HOME's row (any knob, OCT+ / OCT-: SCOPE TRACKS LEVELS ORBIT 25 .. FULL 49), the menu closed: HOME", ok);
 
     /* 1.5 (#134): HOME LEVELS: the rows of TRACKS, KNOB 1..4 the LEVEL of T1..T4 (the selected track's engine untouched),
      * MOMENTARY on any of them. And ANIM no longer sets

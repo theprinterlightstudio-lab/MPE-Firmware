@@ -37,7 +37,15 @@ enum { OBJ_SETTINGS, OBJ_PROJECT0, OBJ_UPRESET0 = OBJ_PROJECT0 + 4, OBJ_FM6BANK 
                                                 * autosave's (OBJ_GEST0 + 4): A/B pairs from GEST_FL_LO (eng_sample.c,
                                                 * the top of user sample slot 3), project.c gest_store */
 #define OBJ_GEST_N 5u
-static int st_obj_ok(uint32_t obj) { return obj < OBJ_COUNT || (obj >= OBJ_GEST0 && obj < OBJ_GEST0 + OBJ_GEST_N); }
+#ifndef SNDOV_FL_LO
+#define SNDOV_FL_LO (GEST_FL_LO - 0x2000u)
+#endif
+#define OBJ_SNDOV 45u                          /* ARBI: the sound store (factory sounds saved in place, editor_sound.c):
+                                                * A/B at SNDOV_FL_LO (0xD0000), just below the recorded gestures */
+static int st_obj_ok(uint32_t obj)
+{
+    return obj < OBJ_COUNT || (obj >= OBJ_GEST0 && obj < OBJ_GEST0 + OBJ_GEST_N) || obj == OBJ_SNDOV;
+}
 #define OBJ_FM6VB 32u                          /* the voice bank's commit records (fm6_vbank.c; >= OBJ_COUNT: st_load
                                                 * never takes one, no object here takes its sectors) */
 
@@ -77,6 +85,8 @@ static uint32_t st_sector(uint32_t obj, uint32_t copy)  /* flash offset of copy 
         return copy ? 0xFE000u : 0x9F000u;
     if (obj == OBJ_AUTOSAVE)
         return 0xE5000u + copy * ST_SECTOR;
+    if (obj == OBJ_SNDOV)
+        return SNDOV_FL_LO + copy * ST_SECTOR;
     if (obj >= OBJ_GEST0)
         return GEST_FL_LO + (obj - OBJ_GEST0) * 2u * ST_SECTOR + copy * ST_SECTOR;
     if (obj >= OBJ_UPRESET0)
@@ -143,10 +153,11 @@ static int st_load(uint32_t obj, void *dst, uint32_t max)
 }
 
 /* save into copy `to` (0 A, 1 B; -1: the one that is not the current copy, as st_save) */
+static int st_write(uint32_t obj, uint32_t len, uint32_t to, uint32_t seq);
 static int st_save_to(uint32_t obj, const void *src, uint32_t len, int to)
 {
-    uint32_t seq, base, off;
-    int cur, rc;
+    uint32_t seq, off;
+    int cur;
     st_hdr_t h;
     if (!st_obj_ok(obj) || len > ST_PAYLOAD_MAX || to > 1)
         return -1;
@@ -154,9 +165,21 @@ static int st_save_to(uint32_t obj, const void *src, uint32_t len, int to)
     seq = cur < 0 ? 0u : h.seq;
     if (to < 0)
         to = cur == 0 ? 1 : 0;                        /* write the other copy */
-    base = st_sector(obj, (uint32_t)to);
     for (off = 0; off < len; off++)
         st_buf[off] = ((const uint8_t *)src)[off];    /* the driver wants RAM sources */
+    return st_write(obj, len, (uint32_t)to, seq);
+}
+
+/* st_buf's len bytes -> copy `to` of obj with sequence seq + 1 (st_save_to; ARBI: the sound store, editor_sound.c, which
+ * builds its payload in st_buf from st_current and passes that copy's seq) */
+static int st_write(uint32_t obj, uint32_t len, uint32_t to, uint32_t seq)
+{
+    uint32_t base, off;
+    int rc;
+    st_hdr_t h;
+    if (!st_obj_ok(obj) || len > ST_PAYLOAD_MAX || to > 1u)
+        return -1;
+    base = st_sector(obj, to);
     if ((rc = st_erase(base)) != 0)
         return rc;
     for (off = 0; off < len; off += 256u) {

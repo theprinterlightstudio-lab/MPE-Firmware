@@ -951,6 +951,7 @@ static void project_capture(project_t *p)
 /* the music as it is now -> slot, named `name` (0: the current name; "" none); 0 saved, nonzero refused or failed.
  * The current name becomes the saved one */
 #include "gest_store.c"                      /* MPE fork: the recorded gestures, kept with the project */
+#include "roll_store.c"                     /* ARBI MPE 1: the piano roll's take (roll.c) */
 static int project_save_as(uint32_t slot, const char *name)
 {
     project_t *p = &proj_scratch;

@@ -773,7 +773,8 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESET
        S_DETAIL, S_DETAIL_PLAYING, S_DETAIL_REST, S_DETAIL_DRUM, S_ROLL_MARKS, S_DRUM_MARKS, S_HELP_DETAIL,
        S_DETAIL_COND, S_DETAIL_FILL, S_AUTO_COND, S_GLO_FILL, S_SEQ_EUCLID, S_SEQ_EUCLID_DRUM, S_SEQ_EUCLID_64,
        S_MENU_SELECT, S_PROJECT_ERASE, S_CONFIRM_ERASE_PROJ, S_TOOLS_CLEAN, S_CONFIRM_CLEAN,
-       S_MENU_MIDI_TRACK, S_MENU_MIDI_TCH_UNUSED, S_MENU_MIDI_AUTO, S_HOME_TRACKS_MIDI, S_MIXER_MIDI, S_EDIT_PHASE_FOLD, S_COUNT };
+       S_MENU_MIDI_TRACK, S_MENU_MIDI_TCH_UNUSED, S_MENU_MIDI_AUTO, S_HOME_TRACKS_MIDI, S_MIXER_MIDI, S_EDIT_PHASE_FOLD,
+       S_PROLL, S_PROLL_PLAY, S_PROLL_WIDE, S_PROLL_EMPTY, S_PNOTE, S_PNOTE_SHAPE, S_PNOTE_NONE, S_PTAKE, S_COUNT };
 static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "message_key", "message_nofile", "presets", "presets_nofav", "user",
     "phrases", "project", "tools", "song_empty", "song", "step", "auto_steps", "auto_add_chance", "automation", "drum",
     "drum_hand", "drum_cym", "mixer", "mixer_from_home", "mixer_pan", "env", "env_dest", "lfo", "mod", "fx", "slicer", "dly", "scl", "chord", "chord_wide", "chord_off", "chord_kit", "arp",
@@ -804,7 +805,8 @@ static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "mes
     "detail_cond", "detail_fill", "auto_cond", "layer_glo_fill", "layer_seq_euclid", "layer_seq_euclid_drum",
     "layer_seq_euclid_64",
     "menu_select", "project_erase", "confirm_erase_project", "tools_clean", "confirm_clean",
-    "menu_midi_track", "menu_midi_channels_unused", "menu_midi_auto_select", "home_tracks_midi", "mixer_midi", "edit_phase_fold"};
+    "menu_midi_track", "menu_midi_channels_unused", "menu_midi_auto_select", "home_tracks_midi", "mixer_midi", "edit_phase_fold",
+    "proll", "proll_playing", "proll_32bars", "proll_empty", "pnote", "pnote_shape", "pnote_none", "ptake"};
 
 /* the STEP page's piano roll (ui_graph.c graph_roll) on track 1, stopped unless said: an empty pattern; ACID in
  * A minor; POLY chords (Am7 F C G, tied); a line with ties, slides and accents in C major; LEN 32 on its second
@@ -976,6 +978,50 @@ static void set_ins_ui(int32_t ty, int32_t a, int32_t b, int32_t c, int32_t mix)
     TSEL->p[P_IMIX] = (int16_t)mix;
 }
 
+/* ARBI: a take for the piano roll's screens: a phrase of fingers with their gestures, a chord, a key */
+static void roll_demo(int sel)
+{
+#if FELUCCA_ROLL
+    static const uint8_t NT[] = {60, 63, 67, 70, 72, 67, 65, 63, 62, 60, 55, 58, 62, 65, 67, 70, 74, 72};
+    uint32_t i, k;
+    song.g[G_ROUTE] = ROUTE_MPE;
+    roll_init();
+    roll.h.steps = 128;
+    for (i = 0; i < sizeof NT; i++) {
+        roll_note_t *r = &roll.note[i];
+        r->note = NT[i];
+        r->start = (uint16_t)(i * 3u * ROLL_TPS + (i % 3u) * 2u);
+        r->len = (uint16_t)((2u + i % 4u * 3u) * ROLL_TPS);
+        r->strike = (uint8_t)(50u + i * 37u % 77u);
+        r->lift = (uint8_t)(20u + i * 29u % 100u);
+        r->flags = i == 9u ? RF_PLAIN : 0u;
+        for (k = 0; k < ROLL_PTS; k++) {
+            r->press[k] = (uint8_t)(k < 4u ? 20u + k * 25u : 120u - (k - 4u) * (5u + i % 5u));
+            r->slide[k] = (uint8_t)(40u + (k * (7u + i % 3u)) % 80u);
+            r->bend[k] = (int16_t)(i % 4u == 1u ? (int32_t)k * 30 - 200 : i % 4u == 3u ? (k > 8u ? 170 : 0) : 0);
+        }
+    }
+    roll.h.n = (uint16_t)(sizeof NT);
+    roll.h.n = (uint16_t)(roll.h.n + 3u);
+    for (i = 0; i < 3u; i++) {
+        roll_note_t *r = &roll.note[sizeof NT + i];
+        *r = roll.note[2];
+        r->note = (uint8_t)(r->note + i * 4u - 2u);
+        r->start = 80u * ROLL_TPS;
+        r->len = 12u * ROLL_TPS;
+    }
+    ur.sel = (int16_t)sel;
+    ur.x0 = 0;
+    ur.zoom = 2;
+    ur.view = RV_ALL;
+    ur.shape = 0;
+    ur.hold = 0;
+    roll_rs.saved = 1;
+    roll_rs.dirty = 1;
+#else
+    (void)sel;
+#endif
+}
 static void setup(int s)
 {
     memset(kb_chn, 0, sizeof kb_chn);               /* no key held (roll_playing holds one) */
@@ -1225,6 +1271,19 @@ static void setup(int s)
     }
     case S_EDIT_GRAIN: eng(8); go_title("EDIT 2"); break;
     case S_EDIT_PHYS: eng(9); go_title("EDIT 1"); break;
+#if FELUCCA_ROLL
+    case S_PROLL: roll_demo(4); song.playing = 0; go_page(GR_PROLL); ui.hot_col = 2; ui.hot_t = 30; break;
+    case S_PROLL_PLAY:                               /* playing, recording two fingers */
+        roll_demo(-1); go_page(GR_PROLL); roll_rs.run = 1; roll_rs.rec = 1; roll_rs.tick = 30u * ROLL_TPS;
+        rfing[0].on = 1; rfing[0].note = 64; rfing[0].start = 26u * ROLL_TPS;
+        rfing[1].on = 1; rfing[1].note = 57; rfing[1].start = 29u * ROLL_TPS; break;
+    case S_PROLL_WIDE: roll_demo(-1); song.playing = 0; ur.zoom = 5; roll.h.steps = 256; go_page(GR_PROLL); ur.zoom = 5; break;
+    case S_PROLL_EMPTY: roll_demo(-1); song.playing = 0; roll.h.n = 0; go_page(GR_PROLL); break;
+    case S_PNOTE: roll_demo(5); go_page(GR_PNOTE); ui.hot_col = 1; ui.hot_t = 30; break;
+    case S_PNOTE_SHAPE: roll_demo(5); go_page(GR_PNOTE); ur.shape = 1; ui.hot_col = 3; ui.hot_t = 30; break;
+    case S_PNOTE_NONE: roll_demo(-1); go_page(GR_PNOTE); break;
+    case S_PTAKE: roll_demo(-1); go_page(GR_PTAKE); roll_rs.run = 1; roll_rs.tick = 40u * ROLL_TPS; break;
+#endif
     case S_EDIT_PHASE_FOLD: eng(2); TSEL->p[P_E7] = 80; go_title("EDIT 2"); ui.hot_col = 3; ui.hot_t = 30; break;   /* 1.5.5 FOLD (#104) */
     case S_ALG1: case S_ALG2: case S_ALG3: case S_ALG4: case S_ALG5: case S_ALG6: case S_ALG7: case S_ALG8:
         eng(1); TSEL->p[P_E0] = (int16_t)(s - S_ALG1);      /* the 8 DIGITAL charts; FB on the odd ones, IDX high .. 0 */

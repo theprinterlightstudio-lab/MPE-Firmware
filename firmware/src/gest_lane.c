@@ -12,6 +12,7 @@
  * The CCs on parameters (the standard map, MIDI LEARN, the Seaboard's faders and XY pad) are the AUTOMATION's (motion.c
  * motion_capture), in every REC MODE. RAM only for now: the project file keeps no lane yet (the project format rework). Included by seq.c, after
  * midi_control.c */
+#if !FELUCCA_ROLL
 #define GL_SUB 4u
 #define GL_N (NSTEP * GL_SUB)
 #define GL_EMPTY 0                                  /* (a sample holds the bend + GL_OFS: never 0) */
@@ -153,3 +154,18 @@ static __attribute__((noinline)) void glane_tick(track_t *t)   /* (kept out of t
     if (glane_any[tr] && glane[tr][s].bend != GL_EMPTY)
         glane_apply(tr, &glane[tr][s]);
 }
+
+#else
+/* ARBI MPE 1 (FELUCCA_ROLL, the default): the piano roll (roll.c) records the gestures with each note; the lanes are
+ * not built (their RAM and flash are the roll's). The newest finger of a part is still followed (ui_gest.c's dot, the
+ * roll's GESTURE mode) */
+static uint8_t glane_any[NTRK];                     /* (always 0) */
+static uint8_t glane_fing[NTRK];                    /* the finger's channel + 1 (0: none) */
+static void glane_clear(uint32_t tr) { (void)tr; }
+static void glane_finger(const track_t *t, uint32_t mch)
+{
+    glane_fing[trk_index(t)] = (uint8_t)(mch < 16u ? mch + 1u : 0u);
+}
+static uint32_t glane_mch(const track_t *t) { (void)t; return VOICE_MCH_NONE; }
+static void glane_tick(track_t *t) { (void)t; }
+#endif

@@ -106,9 +106,15 @@ static uint32_t sel_mode(void) { return ((ui_prefs2 >> 4) & 1u) | ((ui_prefs2 >>
  * Saved with the settings; read only while LEDS is INV (menu_items.c leds_row) */
 #define ui_leds_inv (favorites.factory[15][25])
 static uint32_t leds_inv(void) { return settings_leds == LEDS_INV && ui_leds_inv - 1u < 2u ? ui_leds_inv : 0u; }
-enum { HV_SCOPE, HV_TRACKS, HV_LEVELS, HV_COUNT };
+/* ARBI: the visualizer (ui_graph.c graph_orbit): 3 ORBIT 25, 4 ORBIT 49 in HOME's panel; 5 FULL 25, 6 FULL 49 the whole
+ * screen under the header (ui_draw.c), the normal HOME back for ORB_PEEK_MS after a button or a knob (orb_touch) */
+enum { HV_SCOPE, HV_TRACKS, HV_LEVELS, HV_ORBIT, HV_ORB49, HV_FULL, HV_FULL49, HV_COUNT };
+#define ORB_PEEK_MS 3000u
+static uint32_t orb_touch;                             /* fm1_ms of the last button or knob (ui.c scr_input) */
 static int home_tracks(void) { return ui_home_view == HV_TRACKS || ui_home_view == HV_LEVELS; }
 static int home_levels(void) { return ui_home_view == HV_LEVELS; }
+static int home_orbit(void) { return ui_home_view >= HV_ORBIT && ui_home_view < HV_COUNT; }
+static int orb_wide(void) { return ui_home_view == HV_ORB49 || ui_home_view == HV_FULL49; }   /* 49 keys, else 25 */
 /* MPE fork: SEQ > TRACKS (the four tracks' rows as HOME TRACKS; KNOB 1..4 the MIXER's, SC_TRK) */
 static int seqtrk(void);
 static int levels_view(void);
@@ -302,6 +308,8 @@ static int scr_input(uint32_t pressed, uint32_t notes)
     int32_t moved = 0;
     if (pressed | notes | held | panel_moved)
         scrn.idle = fm1_ms;
+    if (pressed | fm1_in.buttons | panel_moved)        /* (ARBI: HOME FULL shows the normal HOME a moment) */
+        orb_touch = fm1_ms;
     panel_moved = 0;
     if (mf_seen && !(ui_prefs2 & (PREF_WAKE_PANEL >> 16))) {     /* +MIDI: a note-on since the last pass keeps it on,
                                                                  * wakes it; nothing swallowed (the note has played) */
@@ -411,7 +419,8 @@ static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_
 static uint32_t graph_h(void) { return large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH; }
 static int32_t foot_y(void)                         /* (MPE fork, SEQ > GRID: the small one, the grid bigger) */
 {
-    return large_kind() == LK_TALL && (ui.home || cur_page()->graph != GR_GRID64) ? LG_Y_FOOT : Y_FOOT;
+    return large_kind() == LK_TALL && (ui.home || (cur_page()->graph != GR_GRID64 && cur_page()->graph != GR_PROLL)) ?
+           LG_Y_FOOT : Y_FOOT;
 }
 static int large_face_has(const char *s)                /* every glyph of s in the sparse L face */
 {
@@ -444,10 +453,14 @@ static int page_visible(uint32_t i)
         return TSEL->eng_req % NENGINES == ENGI_DRUM;
     if (PAGES[i].id[0] == P_FTYPE)                    /* FILTER (1.5, #104): ANALOG's */
         return ENGINES[TSEL->eng_req % NENGINES] == &ENG_ANALOG;
+    if (PAGES[i].id[0] == P_O3WAV && PAGES[i].id[1] == P_O3TUN)   /* OSC 3 (ARBI MPE 1): M1's (core.h P_O3*) */
+        return FELUCCA_M1 && TSEL->eng_req % NENGINES == ENGI_M1;
     if (PAGES[i].graph >= GR_FMOP && PAGES[i].graph <= GR_FMENV)
         return TSEL->eng_req % NENGINES == ENGI_FM6;
     if (PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_GROUTE)   /* MPE fork: the gestures, in MPE mode */
         return song.g[G_ROUTE] == ROUTE_MPE;
+    if (PAGES[i].graph >= GR_PROLL && PAGES[i].graph <= GR_PTAKE)   /* ARBI: the piano roll's, in MPE mode (the 4 x 64 steps' pages: always) */
+        return FELUCCA_ROLL && song.g[G_ROUTE] == ROUTE_MPE;
 #if FELUCCA_SLICE
     if (PAGES[i].graph == GR_SLICES)
         return ENGINES[TSEL->eng_req % NENGINES] == &ENG_SLICE;
@@ -459,9 +472,12 @@ static int page_visible(uint32_t i)
              PAGES[i].id[0] <= P_FM4_LEVEL) || (FELUCCA_FM4 && TSEL->eng_req % NENGINES == ENGI_DIGITAL);
 }
 
-static uint32_t page_first(uint32_t fam)
+static uint32_t page_first(uint32_t fam)         /* (ARBI: the first one shown; none shown: the first) */
 {
     uint32_t i;
+    for (i = 0; i < NPAGES; i++)
+        if (PAGES[i].fam == fam && page_visible(i))
+            return i;
     for (i = 0; i < NPAGES; i++)
         if (PAGES[i].fam == fam)
             return i;
@@ -549,7 +565,8 @@ static void page_entered(void)
         ev_enter();
     if (!ui.home && lock_page_ok(ui.page))
         ui.plk_src = (uint8_t)(ui.page + 1u);
-    song.seq_mode = !ui.home && pg->fam == FAM_SEQ && pg->graph != GR_SEQTRK;   /* (SEQ > TRACKS: the keys play) */
+    song.seq_mode = !ui.home && pg->fam == FAM_SEQ && pg->graph != GR_SEQTRK &&   /* (SEQ > TRACKS: the keys play; */
+                    !(pg->graph >= GR_PROLL && pg->graph <= GR_PTAKE);           /* ARBI: the piano roll's too) */
     ui.entry_open = 0;
     ui.hot_t = 0;                                /* clear the previous page's emphasis */
     ui.act = pg->graph == GR_USER ? 4u : 0u;     /* the save screen is ready for OCT+ */
@@ -1350,6 +1367,7 @@ static void fm4_load_preset(track_t *t, uint32_t k)
 #endif
 
 static void set_engine_of(track_t *t, uint32_t ei);
+#include "e2_presets.c"                 /* ARBI MPE 1: the Equator2-style sounds' filter TYPE, LFO, matrix, curves */
 /* MPE fork: what SAVE gave the sound track t now plays (core.h gest_tab): its curves, its ARP / SCL / CHORD; else what
  * it has */
 static void gest_tab_load(track_t *t)
@@ -1359,6 +1377,7 @@ static void gest_tab_load(track_t *t)
     uint32_t k, tr = trk_index(t);
     memset(mpe_rt[tr], 0, sizeof mpe_rt[tr]);           /* (EDIT > GESTURES: the defaults, unless SAVE gave it its own) */
     memset(mpe_ra[tr], 0, sizeof mpe_ra[tr]);
+    e2_extra_gest(t);                                   /* (ARBI: an Equator2-style sound's own, e2_presets.c) */
     if (i < 0)
         return;
     for (k = 0; k < GEST_N; k++) {
@@ -1374,6 +1393,8 @@ static void gest_tab_load(track_t *t)
         for (k = 0; k < sizeof SND_KEEP; k++)
             t->p[SND_KEEP[k]] = (int16_t)param_fit(&TP[SND_KEEP[k]], (int32_t)e[GEST_TAB_KEPT + 1u + k] - 64);
 }
+/* ARBI: a factory sound saved in place (editor_sound.c sov_apply, set at power-on): its saved parameters; 0: none */
+static void (*snd_ov_hook)(track_t *t);
 /* preset pi of the engine the track asked for: the sound only (not the steps, not param_kept) */
 static void apply_preset_to(track_t *t, uint32_t pi)
 {
@@ -1418,6 +1439,9 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         for (i = 0; i < 4u; i++)
             t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
     }
+    e2_extra_params(t);                               /* ARBI: an Equator2-style sound's TYPE, LFO, matrix */
+    if (snd_ov_hook)
+        snd_ov_hook(t);                               /* ARBI: the sound as SAVE in place kept it */
     fm6_track_loaded(t);                              /* FM6: the preset's patch (its SLOT) */
     gest_tab_load(t);                                 /* MPE fork: the curves SAVE gave this sound, if any */
     load_end(t);

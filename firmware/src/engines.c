@@ -21,7 +21,48 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #define ENG_MEM(p) ((void *)eng_mem[p].b)  /* part p's region (p < NPART) */
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
 
+#include "e2_presets.h"                   /* ARBI MPE 1: the Equator2-style factory sounds (tools/eq2_to_arbi.py) */
+#define ENG_ANALOG ENG_ANALOG_BASE              /* (ARBI: the submodule's ANALOG, its 12 presets; ours below adds the */
 #include "../engines/src/eng_analog.c"   /* Felucca-Engines (MIT): ANALOG LOFI TRIO WHEEL NOISE */
+#undef ENG_ANALOG                               /*  E2 sounds after them, the rest the same: tests/e2_presets_test.c) */
+static const preset_t ANALOG_PRESETS_ARBI[] = {
+    {"SAW LEAD", {0, 12, 64, 0, 90, 30, 10, 64}, {4, 70, 100, 50}, 20, 1, FX(0, 10, 45, 30), PAT(4)},
+    {"SOFT PAD", {0, 20, 64, 4, 60, 10, 0, 32}, {80, 90, 110, 95}, 10, 0, FX(0, 60, 20, 70), PAT(5)},
+    {"SQR BASS", {1, 0, 0, 0, 50, 70, 40, 64}, {0, 60, 40, 30}, 30, 1, FX(5, 0, 10, 10), PAT(2)},
+    {"PWM STR", {4, 8, 40, 0, 75, 20, 0, 48}, {60, 80, 110, 85}, 8, 0, FX(0, 50, 20, 60), PAT(5)},
+    {"ACID", {0, 0, 0, 0, 50, 100, 25, 64}, {0, 55, 20, 30}, 48, 1, FX(20, 0, 45, 15), PAT(1)},
+    {"SINE KEY", {3, 6, 50, 0, 127, 0, 0, 0}, {2, 80, 30, 70}, 0, 0, FX(0, 30, 25, 40), PAT(6)},
+    {"RAVE", {4, 30, 64, 0, 85, 20, 30, 64}, {20, 80, 110, 60}, 10, 1, FX(30, 40, 30, 30), PAT(13)},
+    {"SUB BASS", {3, 0, 0, 0, 40, 0, 20, 0}, {0, 60, 100, 20}, 0, 1, FX(0, 0, 0, 10), PAT(8)},
+    {"PLUCK", {0, 8, 50, 0, 30, 40, 0, 64}, {0, 88, 0, 60}, 55, 0, FX(0, 20, 50, 30), PAT(3)},
+    {"BRASS", {0, 10, 64, 0, 45, 20, 10, 64}, {35, 70, 90, 45}, 40, 0, FX(0, 20, 20, 40), PAT(6)},
+    {"WIND", {0, 0, 0, 90, 30, 90, 0, 0}, {60, 90, 60, 80}, 50, 0, FX(0, 30, 30, 70), PAT(5)},
+    {"STRINGS", {0, 25, 64, 0, 70, 10, 0, 32}, {70, 90, 115, 90}, 5, 0, FX(0, 60, 20, 70), PAT(5)},
+    E2_ANALOG_PRESETS
+};
+_Static_assert(NELEM(ANALOG_PRESETS) == E2_ANALOG_BASE, "ANALOG_PRESETS_ARBI: copy the submodule's presets first");
+static const engine_t ENG_ANALOG = {   /* ENG_ANALOG_BASE with ANALOG_PRESETS_ARBI (append-only: stored numbers) */
+    .name = "ANALOG",
+    .page_title = {"OSC", "FLT"},
+    .edit = {
+        {"WAVE", F_ENUM, 0, 6, 0, N_ANALOG_WAVE, 0},
+        {"DTN", F_INT, 0, 127, 10, 0, "ct"},
+        {"MIX", F_PCT, 0, 127, 64, 0, 0},
+        {"NOIS", F_PCT, 0, 127, 0, 0, 0},
+        {"CUT", F_CUTOFF, 0, 127, 90, 0, 0},
+        {"RES", F_PCT, 0, 127, 30, 0, 0},
+        {"DRV", F_PCT, 0, 127, 0, 0, 0},
+        {"KTR", F_PCT, 0, 127, 64, 0, 0},
+    },
+    .presets = ANALOG_PRESETS_ARBI,
+    .npresets = NELEM(ANALOG_PRESETS_ARBI),
+    .note_on = analog_note_on,
+    .render = analog_render,
+    .desc = analog_desc,
+    .knob = {P_E4, P_E5, P_ATK, P_REL},
+    .keep = 0x03,                /* the filter */
+};
+static inline const engine_t *analog_base(void) { return &ENG_ANALOG_BASE; }   /* (tests; keeps it used) */
 #include "eng_phase.c"
 #include "../engines/src/eng_lofi.c"
 #include "eng_sample.c"
@@ -60,9 +101,114 @@ static const engine_t ENG_SLICE_GONE = {
 
 /* M1 oscillator scaffold (Phase 2): stable ID 14. FELUCCA_M1=0 keeps ID reserved/unavailable (D2/D3). */
 #if FELUCCA_M1
-static void m1_note_on(struct track *t, voice_t *v) { (void)t; (void)v; }
+/* Phase 3: the M1 oscillator (ARBI MPE 1's own engine). Per voice:
+ *   OSC 1   a wave scanned by SHAPE: SINE (0) -> TRI (42) -> SAW (85) -> PULSE (127), each step a crossfade of its
+ *           two neighbours; the SHP routings (ENV / LFO DEST SHP, the matrix's SHP, MPE) move the scan around SHAPE.
+ *           SAW and PULSE are polyBLEP band-limited (dsp.c); PULSE's width is WIDTH (64 = square).
+ *   OSC 2   the same wave, DETUNE away from OSC 1 (bipolar, finer near 0: +-4 cents at 8, +-64 at 32, +-2.5 st at
+ *           the ends) and blended in by MORPH (0: OSC 1 alone, 127: half and half)
+ *   SUB     a square an octave below OSC 1, its level SUB
+ *   FOLD    gain into a wavefolder (0: none, 127: ~3.5x, folded back up to four times)
+ *   NOISE   white noise added before the tone filter
+ *   COLOR   a 12 dB low-pass tone: 0 ~420 Hz, 64 ~3.4 kHz, 127 open; the cutoff routings (ENV / LFO / matrix
+ *           FLT, MPE slide / CC74 and pressure) move it, as ANALOG's CUT.
+ *   OSC 3   (ARBI MPE 1, EDIT > OSC 3: track values core.h P_O3*, the engine's 8 stay as Phase 2 locked them) one
+ *           more wave, SAW SQR TRI SIN, TUNE semitones (+-24) and FINE (the DETUNE curve) from the note, mixed in by LEVEL
+ *           (0: off, the sound as before; 127: half scale, as SUB). Before the fold, noise and COLOR.
+ * State: ph[0] OSC 1, ph[1] OSC 2, ph[2] SUB, s[3] OSC 3's phase; s[0] s[1] the filter, s[2] the noise. No engine
+ * memory (mem 0). */
+static inline int32_t m1_wave(uint32_t k, uint32_t ph, uint32_t inc, uint32_t pw)
+{
+    switch (k) {
+    case 0: return osc_sine(ph);
+    case 1: return osc_tri(ph);
+    case 2: return osc_saw(ph, inc);
+    default: return osc_pulse(ph, inc, pw);
+    }
+}
+
+static inline int32_t m1_fold(int32_t x)
+{
+    uint32_t k;
+    for (k = 0; k < 4u; k++) {
+        if (x > 32767)
+            x = 65534 - x;
+        else if (x < -32767)
+            x = -65534 - x;
+        else
+            break;
+    }
+    return clamp(x, -32767, 32767);
+}
+
+static void m1_note_on(struct track *t, voice_t *v)
+{
+    (void)t;
+    v->ph[1] = v->ph[0] + 0x40000000u;                /* OSC 2 a quarter cycle on: no phase cancel at DETUNE 0 */
+    v->ph[2] = 0;
+    v->s[3] = (int32_t)(v->ph[0] + 0x20000000u);      /* OSC 3 an eighth cycle on: no cancel at TUNE 0 FINE 0 */
+    v->s[0] = v->s[1] = 0;                            /* filter */
+    if (!v->s[2])
+        v->s[2] = 0x2468ACE + (int32_t)v->age;        /* noise state */
+}
+
 static void m1_render(struct track *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
-{ (void)t; (void)v; (void)out; (void)n; (void)m; }
+{
+    const int16_t *p = t->p;
+    int32_t sh = clamp(p[P_E0] + ((m->shape - (64 << 8)) >> 8), 0, 127);
+    int32_t pos = sh * 3, seg = pos / 127, w;
+    int32_t det = p[P_E2], ct = det * (det < 0 ? -det : det) / 16;
+    int32_t m2 = p[P_E1] * 129, m1 = 32767 - m2;      /* OSC 2: 0 .. half */
+    int32_t sub = p[P_E3] * 129;                      /* SUB: 0 .. half scale */
+    int32_t fold = p[P_E5], fg = 32768 + fold * 640;  /* 1x .. ~3.5x */
+    int32_t nz = p[P_E6] * 200;
+    int32_t cut = (56 << 8) + ((p[P_E7] * 71 << 8) / 127) + m->cutoff;
+    uint32_t pw = 0x80000000u + (uint32_t)(p[P_E4] - 64) * (1u << 25);
+    uint32_t inc1 = m->inc, inc2 = ct ? cents_inc(m->pitch16, ct, m->fine) : inc1, inc3 = inc1 >> 1;
+    int32_t o3 = p[P_O3LVL] * 129, f3 = p[P_O3FIN], c3 = p[P_O3TUN] * 100 + f3 * (f3 < 0 ? -f3 : f3) / 16;
+    static const uint8_t M1_O3_K[4] = {2, 3, 1, 0};   /* OSC 3's WAVE (params.c N_O3WAV) -> m1_wave's k */
+    uint32_t k3 = M1_O3_K[(uint32_t)p[P_O3WAV] & 3u], inc4 = o3 ? cents_inc(m->pitch16, c3, m->fine) : 0, ph3 = (uint32_t)v->s[3];
+    uint32_t ph0 = v->ph[0], ph1 = v->ph[1], ph2 = v->ph[2], i, k0, k1;
+    int32_t ic1 = v->s[0], ic2 = v->s[1], nst = v->s[2];
+    tsvf_t flt;
+    if (seg > 2) seg = 2;
+    w = (pos - seg * 127) * 258;                      /* the next wave's share, Q15 */
+    k0 = (uint32_t)seg;
+    k1 = k0 + 1u;
+    pw = (uint32_t)clamp((int32_t)(pw >> 16), 0x0C00, 0xF400) << 16;   /* 5 % .. 95 %: never a silent pulse */
+    tsvf_coef(&flt, cut, 20);
+    for (i = 0; i < n; i++) {
+        int32_t a = m1_wave(k0, ph0, inc1, pw), b = m2 ? m1_wave(k0, ph1, inc2, pw) : 0, s;
+        if (w) {
+            a += mulq15(m1_wave(k1, ph0, inc1, pw) - a, w);
+            if (m2)
+                b += mulq15(m1_wave(k1, ph1, inc2, pw) - b, w);
+        }
+        s = mulq15(a, m1) + mulq15(b, m2);
+        if (sub)
+            s += mulq15(osc_pulse(ph2, inc3, 0x80000000u), sub);
+        if (o3) {
+            s += mulq15(m1_wave(k3, ph3, inc4, 0x80000000u), o3);
+            ph3 += inc4;
+        }
+        ph0 += inc1;
+        ph1 += inc2;
+        ph2 += inc3;
+        if (fold)
+            s = m1_fold(((s >> 2) * (fg >> 2)) >> 11);
+        if (nz)
+            s += mulq15((int32_t)(noise32(&nst) >> 17) - 16384, nz);
+        s = soft_knee(tsvf_lp(&flt, s >> 1, &ic1, &ic2), 16000) << 1;
+        out[i] += voice_amp(s, m, i) << 1;
+    }
+    v->ph[0] = ph0;
+    v->ph[1] = ph1;
+    v->ph[2] = ph2;
+    v->s[3] = (int32_t)ph3;
+    v->s[0] = ic1;
+    v->s[1] = ic2;
+    v->s[2] = nst;
+}
 static const param_desc_t M1_EDIT[8] = {
     {"SHAPE", F_PCT, 0, 127, 0, 0, 0},
     {"MORPH", F_PCT, 0, 127, 32, 0, 0},
@@ -75,6 +221,13 @@ static const param_desc_t M1_EDIT[8] = {
 };
 static const preset_t M1_PRESETS[] = {
     {"INIT", {0, 32, 0, 0, 64, 0, 0, 64}, {0, 40, 100, 30}, 0, 0, FX(0, 0, 0, 0)},
+    {"SOFT SINE", {0, 20, 6, 0, 64, 0, 0, 70}, {10, 80, 100, 60}, 0, 0, FX(0, 30, 20, 40)},
+    {"FAT SAW", {85, 127, 14, 40, 64, 0, 0, 80}, {5, 70, 100, 45}, 20, 0, FX(0, 40, 25, 35)},
+    {"FOLD LEAD", {30, 40, 8, 0, 64, 70, 0, 90}, {2, 70, 90, 40}, 10, 1, FX(10, 10, 40, 25)},
+    {"SUB BASS", {42, 0, 0, 100, 64, 10, 0, 50}, {0, 60, 100, 20}, 20, 1, FX(0, 0, 0, 10)},
+    {"PWM PAD", {127, 90, 10, 0, 40, 0, 4, 60}, {70, 90, 110, 90}, 10, 0, FX(0, 60, 20, 70)},
+    {"BREATH", {20, 64, 5, 0, 64, 20, 50, 55}, {40, 90, 90, 70}, 30, 0, FX(0, 30, 30, 60)},
+    E2_M1_PRESETS                /* ARBI MPE 1: the Equator2-style sounds (e2_presets.h), from M1 7 on */
 };
 static const engine_t ENG_M1 = {
     .name = "M1",
@@ -91,7 +244,8 @@ static const engine_t ENG_M1 = {
     },
     .presets = M1_PRESETS, .npresets = (uint8_t)NELEM(M1_PRESETS),
     .knob = {P_E0, P_E1, P_E3, P_E7},
-    .poly = 0, .sampled = 0, .keep = 0, .oneshot = 0,
+    .poly = 0, .sampled = 0, .oneshot = 0,
+    .keep = 0x03,                /* the filter */
     .note_on = m1_note_on, .render = m1_render,
     .amp = 0, .desc = 0, .block = 0, .keys = 0,
     .ownenv = 0, .done = 0, .mem = 0,

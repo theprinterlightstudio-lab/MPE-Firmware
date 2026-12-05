@@ -25,7 +25,10 @@
 #define FELUCCA_CDC 1                    /* as src/felucca.c: MENU > USB SERIAL is there (nothing behind it) */
 #endif
 #define FELUCCA_FLASH 1
-#define FELUCCA_OTA 0
+#ifndef WEB_EDITOR
+#define WEB_EDITOR 1                     /* ARBI MPE 1: the virtual FM-1 answers the web suite's SysEx (editor.c) */
+#endif
+#define FELUCCA_OTA WEB_EDITOR           /* (the SysEx plumbing of usb.c and editor.c; no updates: ota.c is not here) */
 #define FELUCCA_UAC 0
 #define FELUCCA_UART 0
 #ifndef FELUCCA_VERSION
@@ -205,6 +208,32 @@ static void fl_plain_window_init(void) {}
 #include "../../firmware/src/storage.c"
 #include "../../firmware/src/upreset.c"
 #include "../../firmware/src/project.c"
+#if WEB_EDITOR
+/* ARBI MPE 1, the virtual FM-1: the web editor's handler (editor.c, with editor_sound.c and editor_take.c) as the
+ * FM-1 runs it. SysEx comes in through usb.c's sysex_byte (web_sysex), replies leave through its SysEx queue
+ * (web_sysex_out). The user sample slots live in the same RAM flash as everything else. */
+static uint8_t web_sx_out_buf[65536];   /* the device's SysEx out, as bytes (F0 .. F7 frames), until web_sysex_out */
+static uint32_t web_sx_out_n;
+static void web_sx_drain(void)
+{
+    while (so_r != so_w) {
+        uint32_t p = sx_out_q[so_r++ % SXQ], cin = p & 15u, i;
+        uint32_t n = cin == 4u || cin == 7u ? 3u : cin == 6u ? 2u : 1u;
+        for (i = 0; i < n && web_sx_out_n < sizeof web_sx_out_buf; i++)
+            web_sx_out_buf[web_sx_out_n++] = (uint8_t)(p >> (8u * (i + 1u)));
+    }
+}
+static uint32_t ota_now_ms(void) { return fm1_ms; }
+static void ota_idle(void) { web_sx_drain(); }
+static void audio_silence(void) {}
+static void fl_inval(uint32_t off, uint32_t n) { (void)off; (void)n; }
+static int fl_erase4k(uint32_t off, uint32_t *took) { *took = 0; return st_erase(off); }
+static int fl_write(uint32_t off, const void *p, uint32_t n) { return st_prog(off, p, n); }
+static void ota_service(void) {}
+static void ota_boot_cleanup(void) {}
+static void ota_session(void) {}
+#include "../../firmware/src/editor.c"
+#endif
 
 /* ------------------------------------------------- main.c and its HAL --- */
 #if FELUCCA_CPU2
@@ -338,6 +367,10 @@ static void web_ms(void)
     } else {
         ui_input();                                       /* main.c's wait loop */
     }
+#if WEB_EDITOR
+    ed_service();                                         /* main.c: the web editor's SysEx, every pass */
+    web_sx_drain();
+#endif
 }
 
 #define EXPORT __attribute__((used, visibility("default")))
@@ -363,6 +396,26 @@ EXPORT void web_render(uint32_t n)
 
 /* the flash: erased, then the page's saved sectors (web_nor), then boot */
 EXPORT uint8_t *web_nor(void) { return nor; }
+#if WEB_EDITOR
+/* ARBI MPE 1, the virtual FM-1: SysEx from the web suite (n bytes put at web_sysex_in), as USB brings it; the
+ * device's SysEx out (replies, pushes) is read with web_sysex_out_buf / web_sysex_out (its length; then cleared). */
+static uint8_t web_sx_in_buf[65536];
+EXPORT uint8_t *web_sysex_in(void) { return web_sx_in_buf; }
+EXPORT void web_sysex(uint32_t n)
+{
+    uint32_t i;
+    usb.config = 1;                                       /* "plugged in": usb.c sends SysEx only then */
+    for (i = 0; i < n && i < sizeof web_sx_in_buf; i++) {
+        sysex_byte(web_sx_in_buf[i]);
+        if (web_sx_in_buf[i] == 0xF7u && web_booted) {    /* one frame at a time, as main.c's loop takes them */
+            ed_service();
+            web_sx_drain();
+        }
+    }
+}
+EXPORT uint8_t *web_sysex_out_buf(void) { return web_sx_out_buf; }
+EXPORT uint32_t web_sysex_out(void) { uint32_t n; web_sx_drain(); n = web_sx_out_n; web_sx_out_n = 0; return n; }
+#endif
 EXPORT uint32_t web_nor_size(void) { return sizeof nor; }
 EXPORT void web_nor_erase(void) { memset(nor, 0xFF, sizeof nor); }
 EXPORT uint32_t web_flash_writes_count(void) { return web_flash_writes; }

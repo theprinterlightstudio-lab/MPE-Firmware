@@ -1,0 +1,620 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     ARBI MPE 1 Sequencer: the piano roll's take (MPE mode) over USB-MIDI SysEx: every note with its gestures, edited,
+     saved to the FM-1. Built on Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments (GPL-3.0). One file, no
+     libraries. Protocol: EDITOR_PROTOCOL.md "ARBI: TAKE (83)". Add ?mock=1 for a simulated device. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARBI MPE 1 Sequencer</title>
+<script src="suite.js" data-page="seq"></script>
+<style>
+:root{--bg:#0c0c0e;--panel:#18181c;--card:#222228;--card2:#2b2b33;--line:#33333b;--fg:#fff;--dim:#a2a2ad;--red:#e0262b;--red2:#ff4a4f;--band:#7d1013;--acc:#ffd23f;--amb:#f5b70a;--cy:#5ac8ff;--gr:#3dff7a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font:700 16px/1.25 "Segoe UI",Inter,Arial,sans-serif;min-width:1280px;user-select:none}
+button,select,input{font:inherit}
+.top{display:flex;align-items:center;gap:14px;background:var(--red);padding:12px 20px;position:sticky;top:0;z-index:5}
+.brand{white-space:nowrap;font-size:26px;font-weight:900;letter-spacing:.5px}
+.brand small{font-size:15px;font-weight:700;opacity:.85;margin-left:8px}
+.pill{white-space:nowrap;background:rgba(0,0,0,.28);padding:7px 14px;border-radius:8px;font-size:17px}
+.pill.hot{background:#fff;color:#000}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#777;margin-right:8px;vertical-align:1px}
+.dot.on{background:var(--gr)}
+.sp{flex:1}
+.btn{white-space:nowrap;background:#fff;color:#000;border:3px solid #fff;border-radius:8px;padding:8px 18px;font-size:18px;font-weight:900;cursor:pointer}
+.btn.ghost{background:transparent;color:#fff}
+.btn.small{font-size:14px;padding:5px 10px}
+.btn:disabled{opacity:.35;cursor:default}
+.toast{position:fixed;right:20px;top:76px;background:#fff;color:#000;padding:12px 18px;border-radius:10px;font-size:18px;font-weight:900;box-shadow:0 6px 30px rgba(0,0,0,.6);opacity:0;transition:opacity .2s;z-index:9;max-width:560px}
+.toast.show{opacity:1}
+.toast.bad{background:var(--acc)}
+.wrap{display:grid;grid-template-columns:280px 1fr;gap:16px;padding:16px}
+.side{background:var(--panel);border-radius:12px;padding:14px;align-self:start;position:sticky;top:78px}
+.side h3{margin:4px 0 10px;font-size:15px;color:var(--dim);letter-spacing:1px}
+.kv{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:8px;padding:7px 10px;margin-bottom:7px;font-size:14px;color:var(--dim)}
+.kv b{color:#fff;font-size:17px}
+.kv select{background:transparent;color:#fff;border:0;font-weight:900;font-size:17px;cursor:pointer;text-align:right}
+.kv select option{background:#222}
+.seg{display:flex;gap:4px;margin-bottom:10px}
+.seg span{flex:1;text-align:center;background:var(--card);padding:7px 0;border-radius:7px;font-size:13px;cursor:pointer}
+.seg span.on{background:#fff;color:#000}
+.legend{font:600 13px/1.5 "Segoe UI",Inter,Arial,sans-serif;color:var(--dim)}
+.legend b{color:#fff}
+.meter{height:10px;background:#333;border-radius:5px;overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--red)}
+main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.p{background:var(--panel);border-radius:12px;overflow:hidden}
+.p .h{background:var(--band);padding:8px 14px;font-size:17px;font-weight:900;letter-spacing:1.5px;display:flex;justify-content:space-between;gap:10px}
+.p .h em{font-style:normal;font-size:13px;opacity:.85;letter-spacing:.5px}
+.p .b{padding:12px 14px}
+svg{display:block;width:100%;height:auto;touch-action:none}
+svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
+.cards{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:12px}
+.k{background:var(--card);border-radius:8px;padding:8px 6px;text-align:center;cursor:ns-resize}
+.k:hover{background:var(--card2)}
+.k .l{font-size:13px;color:var(--dim);letter-spacing:1px}
+.k .v{font-size:26px;font-weight:900;white-space:nowrap}
+.k .v small{font-size:13px;color:var(--dim);margin-left:3px}
+.k.off{opacity:.35;cursor:default}
+.lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.lanes svg{background:#0a0a0c;border:2px solid var(--line);border-radius:8px}
+.foot{padding:0 16px 16px;color:var(--dim);font-size:13px;font-weight:600}
+.foot a{color:var(--dim)}
+.cover{position:fixed;inset:0;background:rgba(12,12,14,.92);display:flex;align-items:center;justify-content:center;z-index:8}
+.cover .box{background:var(--panel);border-radius:14px;padding:30px 36px;max-width:640px;text-align:center}
+.cover h2{font-size:30px;margin:0 0 10px}
+.cover p{color:var(--dim);font-size:17px;font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">ARBI MPE 1<small>SEQUENCER</small></div>
+  <div class="pill" id="conn"><span class="dot" id="cdot"></span><span id="ctext">not connected</span></div>
+  <div class="pill" id="mpe">MPE -</div>
+  <div class="pill" id="state">■ STOPPED</div>
+  <div class="sp"></div>
+  <div class="pill" id="size">TAKE -</div>
+  <button class="btn ghost" id="btnRevert" title="The take as it was last saved on the FM-1">REVERT</button>
+  <button class="btn" id="btnSave" title="Write the take into the FM-1's flash">SAVE TAKE</button>
+</div>
+<div class="toast" id="toast"></div>
+<div class="cover" id="cover"><div class="box">
+  <h2>ARBI MPE 1 Sequencer</h2>
+  <p id="coverText">Connect the FM-1 with USB, then press CONNECT. Chrome or Edge asks to allow MIDI with SysEx: allow it.</p>
+  <button class="btn" id="btnConn">CONNECT</button>
+  <p class="legend">No FM-1 here? <a href="?mock=1" style="color:#fff">Try it with a simulated device</a>.</p>
+</div></div>
+<div class="wrap">
+  <aside class="side">
+    <h3>TAKE</h3>
+    <div class="kv">LENGTH <select id="selLen"></select></div>
+    <div class="kv">QUANT <select id="selQuant"></select></div>
+    <div class="kv">REC MODE <select id="selMode"></select></div>
+    <div class="kv">NOTES <b id="notes">-</b></div>
+    <div class="kv">SAVED <b id="saved">-</b></div>
+    <h3 style="margin-top:16px">SHOW IN THE BARS</h3>
+    <div class="seg" id="views"></div>
+    <h3>ZOOM</h3>
+    <div class="seg" id="zooms"></div>
+    <h3 style="margin-top:16px">HOW TO READ A NOTE</h3>
+    <svg id="leg" viewBox="0 0 252 50"></svg>
+    <div class="legend"><b>White cap</b> = STRIKE (brighter = harder). <b>Colour</b> = PRESS over time. <b>White line</b> = GLIDE, moving across the rows. <b>Blue ticks</b> = SLIDE. <b>Pointed tail</b> = LIFT (long point = slow lift).</div>
+    <h3 style="margin-top:16px">MEMORY</h3>
+    <div class="meter"><i id="mem" style="width:0"></i></div>
+    <div class="legend" id="memText" style="margin-top:6px">-</div>
+    <h3 style="margin-top:16px">KEYS</h3>
+    <div class="legend"><b>Double-click</b> adds a note. <b>Drag</b> a note to move it, its <b>right edge</b> to resize. <b>Delete</b> removes the note picked, <b>Q</b> puts it on the QUANT grid.</div>
+  </aside>
+  <main>
+    <div class="p"><div class="h">PIANO ROLL <em>the overview moves the view · drag notes · double-click adds</em></div>
+      <svg id="ov" viewBox="0 0 1100 60" style="cursor:pointer"></svg>
+      <svg id="roll" viewBox="0 0 1100 470"></svg>
+    </div>
+    <div class="p"><div class="h"><span id="nTitle">NO NOTE PICKED</span><em>drag the 16 points of each gesture</em></div><div class="b">
+      <div class="cards" id="cards"></div>
+      <div class="lanes">
+        <svg id="lnBend" viewBox="0 0 360 170"></svg>
+        <svg id="lnPress" viewBox="0 0 360 170"></svg>
+        <svg id="lnSlide" viewBox="0 0 360 170"></svg>
+      </div>
+    </div></div>
+  </main>
+</div>
+<div class="foot">ARBI MPE 1 Sequencer. The take lives in the FM-1; edits here change it at once, SAVE TAKE keeps it after power off.
+Built on Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>. GPL-3.0. <a href="sound.html">Sound editor</a>.</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const MOCK = /[?&]mock=1/.test(location.search);
+const C = { INFO: 1, TAKE: 83 };
+const TPS = 8, PTS = 16, NOTE_B = 72;
+const QUANT = ["OFF", "1/32", "1/16", "1/8", "1/4"], QTICKS = [0, 4, 8, 16, 32];
+const MODES = ["OVERDUB", "REPLACE", "GESTURE"];
+const VIEWS = ["ALL", "PRESS", "SLIDE", "GLIDE"];
+const ZOOMS = [1, 2, 4, 8, 16, 32];
+const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const noteName = (n) => NOTE[n % 12] + (Math.floor(n / 12) - 1);
+
+/* ------------------------------------------------------------------ the transport: WebMIDI or the mock --- */
+let port = null, pending = null, queue = [];
+function frame(cmd, args) { return [0xF0, 0x7D, 0x46, 0x4C, cmd, ...args.map((x) => x & 0x7F), 0xF7]; }
+function rstr(b, i) { let s = ""; while (i < b.length && b[i]) s += String.fromCharCode(b[i++]); return [s, i + 1]; }
+function request(cmd, args = [], timeout = 1500) {
+  return new Promise((res, rej) => { queue.push({ cmd, args, res, rej, timeout }); pump(); });
+}
+function pump() {
+  if (pending || !queue.length || !port) return;
+  pending = queue.shift();
+  pending.timer = setTimeout(() => { const p = pending; pending = null; p.rej(new Error("no reply to command " + p.cmd)); pump(); }, pending.timeout);
+  port.send(frame(pending.cmd, pending.args));
+}
+function onFrame(f) {
+  const cmd = f[0], a = f.slice(1);
+  if (pending && pending.cmd === cmd) { const p = pending; pending = null; clearTimeout(p.timer); p.res(a); pump(); }
+}
+function rxBytes(data) {
+  if (data[0] !== 0xF0 || data[1] !== 0x7D || data[2] !== 0x46 || data[3] !== 0x4C) return;
+  const end = data.indexOf(0xF7);
+  onFrame(Array.from(data.slice(4, end < 0 ? data.length : end)));
+}
+async function connectMidi() {
+  if (!navigator.requestMIDIAccess) throw new Error("This browser has no Web MIDI: use Chrome or Edge.");
+  const acc = await navigator.requestMIDIAccess({ sysex: true });
+  const isDev = (p) => /felucca|arbi|fm-?1/i.test(p.name || "") && p.state !== "disconnected";
+  const out = [...acc.outputs.values()].find(isDev), inp = [...acc.inputs.values()].find(isDev);
+  if (!out || !inp) throw new Error("No FM-1 found. Is it plugged in with USB and running ARBI MPE 1?");
+  inp.onmidimessage = (e) => rxBytes(e.data);
+  acc.onstatechange = (e) => { if (e.port.state === "disconnected" && isDev(e.port)) lost(); };
+  return { send: (b) => out.send(b), name: out.name };
+}
+/* the simulated FM-1: INFO and TAKE as the firmware answers them (editor_take.c) */
+function mockDevice() {
+  const T = { bars: 8, quant: 0, mode: 0, semis: 48, notes: [], saved: null, dirty: 0, gen: 1 };
+  const lead = [[0, 3, 72, 0], [4, 2, 70, 1], [6, 5, 75, 2], [12, 6, 77, 3], [20, 2, 75, 0], [24, 8, 72, 2], [34, 4, 70, 1],
+    [40, 10, 79, 2], [52, 3, 75, 0], [56, 4, 77, 1], [62, 6, 74, 3], [70, 2, 72, 0], [74, 6, 70, 2], [84, 8, 67, 1],
+    [96, 4, 72, 0], [102, 8, 74, 3], [112, 12, 79, 2]];
+  for (const [s, l, n, sh] of lead) T.notes.push(mkShape(s * TPS, l * TPS, n, sh));
+  for (let i = 0; i < 4; i++) for (const d of [0, 7, 12]) T.notes.push(mkShape(i * 32 * TPS, 30 * TPS, 48 + [0, -4, -2, -5][i] + d, 4));
+  T.notes[13].plain = 1;
+  T.saved = JSON.stringify(T);
+  function mkShape(start, len, note, sh) {
+    const r = { start, len, note, strike: 50 + (note * 37) % 70, lift: 20 + (note * 13) % 90, plain: 0, bend: [], press: [], slide: [] };
+    for (let k = 0; k < PTS; k++) {
+      const t = k / 15;
+      r.press.push(Math.round(127 * (sh === 0 ? Math.max(0.08, 0.9 * Math.exp(-t * 3)) : sh === 4 ? Math.min(1, 0.2 + t * 0.9) : 0.35 + 0.6 * Math.sin(Math.PI * t))));
+      r.slide.push(Math.round(127 * clamp(0.15 + t * (sh === 1 ? 0.9 : 0.5), 0, 1)));
+      r.bend.push(Math.round(sh === 3 ? (t < 0.35 ? 0 : Math.min(2, (t - 0.35) * 5)) * 8192 / 48 : sh === 2 && t > 0.3 ? 0.35 * Math.sin(t * 28) * (t - 0.2) * 8192 / 48 : 0));
+    }
+    return r;
+  }
+  const head = () => [T.bars, T.notes.length & 127, T.notes.length >> 7, T.quant, T.mode, 0, T.semis,
+    (T.saved ? 1 : 0) | (T.dirty ? 2 : 0) | 32, 0, 0, T.gen & 127, 192 & 127, 192 >> 7];
+  const enc = (r) => { const b = [r.start & 127, r.start >> 7, r.len & 127, r.len >> 7, r.note, r.strike, r.lift, r.plain];
+    r.bend.forEach((v) => { const u = clamp(v, -8192, 8191) + 8192; b.push(u & 127, u >> 7); });
+    return b.concat(r.press, r.slide); };
+  const touch = () => { T.dirty = 1; T.gen++; };
+  function take(a) {
+    const op = a[0] | 0, idx = (a[1] | 0) | (a[2] | 0) << 7;
+    let rc = 0;
+    if (op === 1) { const c = Math.max(0, Math.min(8, a[3], T.notes.length - idx)); let r = [1, 0, ...head(), idx & 127, idx >> 7, c];
+      for (let i = 0; i < c; i++) r = r.concat(enc(T.notes[idx + i])); return r; }
+    if (op === 2) { T.bars = clamp(a[1], 1, 32); if (a[2] < 5) T.quant = a[2]; if (a[3] < 3) T.mode = a[3]; touch(); }
+    else if (op === 3) { const r = dec(a.slice(3)); if (idx > T.notes.length || r.start >= T.bars * 128 || !r.len) rc = 1;
+      else if (idx === T.notes.length && idx >= 192) rc = 5; else { T.notes[idx] = r; touch(); } }
+    else if (op === 4) { if (idx >= T.notes.length) rc = 1; else { T.notes[idx] = T.notes[T.notes.length - 1]; T.notes.pop(); touch(); } }
+    else if (op === 5) { T.notes = []; touch(); }
+    else if (op === 6) { T.dirty = 0; T.saved = JSON.stringify({ ...T, saved: null }); T.gen++; }
+    else if (op === 7) { if (!T.saved) rc = 1; else { Object.assign(T, JSON.parse(T.saved), { saved: T.saved, dirty: 0 }); T.gen++; } }
+    return [op, rc, ...head()];
+  }
+  return { name: "SIMULATED FM-1", send(b) {
+    const cmd = b[4], a = b.slice(5, -1);
+    let r;
+    if (cmd === C.INFO) r = [..."FELUCCA ARBI MPE 1 (SIMULATED)"].map((c) => c.charCodeAt(0)).concat([0, 0, 0, 0, 0, 0, 4, 8, 0x59, 1, 1]);
+    else if (cmd === C.TAKE) r = take(a);
+    else return;
+    setTimeout(() => rxBytes(Uint8Array.from([0xF0, 0x7D, 0x46, 0x4C, cmd, ...r, 0xF7])), 2);
+  } };
+}
+
+/* ------------------------------------------------------------------ the take --- */
+const S = { bars: 8, n: 0, quant: 0, mode: 0, trk: 0, semis: 48, flags: 0, tick: 0, gen: -1, max: 192, notes: [], sel: -1,
+  view: 0, zoom: 3, t0: 0, ok: false, busy: false };
+function parseHead(a, i) {
+  S.bars = a[i]; S.n = a[i + 1] | a[i + 2] << 7; S.quant = a[i + 3]; S.mode = a[i + 4]; S.trk = a[i + 5];
+  S.semis = a[i + 6] || 48; S.flags = a[i + 7]; S.tick = a[i + 8] | a[i + 9] << 7; S.gen = a[i + 10];
+  S.max = a[i + 11] | a[i + 12] << 7;
+  return i + 13;
+}
+function decNote(b, i) {
+  const r = { start: b[i] | b[i + 1] << 7, len: b[i + 2] | b[i + 3] << 7, note: b[i + 4], strike: b[i + 5], lift: b[i + 6],
+    plain: b[i + 7] & 1, bend: [], press: [], slide: [] };
+  for (let k = 0; k < PTS; k++) r.bend.push((b[i + 8 + 2 * k] | b[i + 9 + 2 * k] << 7) - 8192);
+  for (let k = 0; k < PTS; k++) r.press.push(b[i + 40 + k]);
+  for (let k = 0; k < PTS; k++) r.slide.push(b[i + 56 + k]);
+  return r;
+}
+function dec(b) { return decNote(b, 0); }
+function encNote(r) {
+  const b = [r.start & 127, r.start >> 7, r.len & 127, r.len >> 7, r.note, clamp(r.strike, 1, 127), clamp(r.lift, 0, 127), r.plain ? 1 : 0];
+  r.bend.forEach((v) => { const u = clamp(Math.round(v), -8192, 8191) + 8192; b.push(u & 127, u >> 7); });
+  return b.concat(r.press.map((v) => clamp(Math.round(v), 0, 127)), r.slide.map((v) => clamp(Math.round(v), 0, 127)));
+}
+async function takeOp(args, timeout) {
+  const a = await request(C.TAKE, args, timeout);
+  parseHead(a, 2);
+  return a[1];
+}
+async function readAll() {
+  const list = [];
+  let from = 0, total = 1;
+  while (from < total) {
+    const a = await request(C.TAKE, [1, from & 127, from >> 7, 8]);
+    const i = parseHead(a, 2);
+    total = S.n;
+    const c = a[i + 2];
+    for (let k = 0; k < c; k++) list.push(decNote(a, i + 3 + k * NOTE_B));
+    if (!c) break;
+    from += c;
+  }
+  S.notes = list;
+  if (S.sel >= S.notes.length) S.sel = -1;
+  drawAll();
+}
+let putTimer = null, putIdx = -1;
+function putLater(i) {                                   /* (a drag: one PUT when it rests) */
+  if (putIdx >= 0 && putIdx !== i) putNow();
+  putIdx = i;
+  clearTimeout(putTimer);
+  putTimer = setTimeout(putNow, 60);
+}
+async function putNow() {
+  clearTimeout(putTimer);
+  const i = putIdx;
+  putIdx = -1;
+  if (i < 0 || i >= S.notes.length) return;
+  const rc = await takeOp([3, i & 127, i >> 7, ...encNote(S.notes[i])]);
+  if (rc) toast(rc === 5 ? "The take is full (192 notes)." : "The FM-1 refused that note.", true);
+  drawSide();
+}
+async function addNote(t, note) {
+  if (S.notes.length >= S.max) { toast("The take is full (192 notes).", true); return; }
+  const g = QTICKS[S.quant] || TPS;
+  const r = { start: clamp(Math.floor(t / g) * g, 0, S.bars * 16 * TPS - 1), len: 4 * TPS, note, strike: 100, lift: 64, plain: 0,
+    bend: Array(PTS).fill(0), press: Array(PTS).fill(90), slide: Array(PTS).fill(64) };
+  const i = S.notes.length;
+  const rc = await takeOp([3, i & 127, i >> 7, ...encNote(r)]);
+  if (rc) { toast("The FM-1 refused that note.", true); return; }
+  S.notes.push(r);
+  S.sel = i;
+  drawAll();
+}
+async function delNote(i) {
+  if (i < 0 || i >= S.notes.length) return;
+  await takeOp([4, i & 127, i >> 7]);
+  S.notes[i] = S.notes[S.notes.length - 1];
+  S.notes.pop();
+  S.sel = -1;
+  drawAll();
+}
+async function setHead(bars, quant, mode) { await takeOp([2, bars, quant, mode]); drawAll(); }
+
+/* ------------------------------------------------------------------ drawing --- */
+function el(s, tag, a, text) { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; s.appendChild(e); return e; }
+function svgPoint(s, e) { const r = s.getBoundingClientRect(), vb = s.viewBox.baseVal; return [(e.clientX - r.left) * vb.width / r.width, (e.clientY - r.top) * vb.height / r.height]; }
+function hex(c) { return [1, 3, 5].map((i) => parseInt(c.substr(i, 2), 16)); }
+function mix(c1, c2, t) { const a = hex(c1), b = hex(c2); return "rgb(" + a.map((v, i) => Math.round(v + (b[i] - v) * clamp(t, 0, 1))).join(",") + ")"; }
+const heat = (v) => v < 64 ? mix("#501210", "#ff5a3c", v / 64) : mix("#ff5a3c", "#f5b70a", (v - 64) / 63);
+const sky = (v) => mix("#10283c", "#5ac8ff", v / 127);
+let gradN = 0;
+const ticks = () => S.bars * 16 * TPS;
+const vis = () => ZOOMS[S.zoom] * 16 * TPS;
+function range() {
+  let lo = 127, hi = 0;
+  for (const r of S.notes) { lo = Math.min(lo, r.note); hi = Math.max(hi, r.note); }
+  if (lo > hi) { lo = 54; hi = 72; }
+  lo = Math.max(0, lo - 3); hi = Math.min(127, hi + 3);
+  while (hi - lo < 23) { if (hi < 127) hi++; if (hi - lo < 23 && lo > 0) lo--; }
+  if (hi - lo > 47) { const m = S.sel >= 0 ? S.notes[S.sel].note : (lo + hi) >> 1; lo = clamp(m - 24, 0, 80); hi = lo + 47; }
+  return [lo, hi];
+}
+/* a note as a bar (o: x, y, w, h of the bar; sel) into svg s */
+function drawNote(s, r, o) {
+  const { x, y, w, h } = o, id = "gr" + gradN++;
+  const defs = el(s, "defs", {}), lg = el(defs, "linearGradient", { id });
+  for (let k = 0; k < PTS; k++) el(lg, "stop", { offset: (k / 15 * 100) + "%", "stop-color": r.plain ? "#f2f2f2" : S.view === 2 ? sky(r.slide[k]) : S.view === 3 ? "#5a5a66" : heat(r.press[k]) });
+  const taper = Math.min(w * 0.4, (128 - r.lift) / 128 * Math.min(w * 0.35, h * 1.5) + 1), mid = y + h / 2;
+  const d = `M${x},${y} L${x + w - taper},${y} L${x + w},${mid - h * 0.15} L${x + w},${mid + h * 0.15} L${x + w - taper},${y + h} L${x},${y + h} Z`;
+  el(s, "path", { d, fill: `url(#${id})` });
+  if (!r.plain && (S.view === 0 || S.view === 2) && h >= 6)
+    for (let k = 0; k < PTS; k += 2) el(s, "rect", { x: x + w * k / 15, y, width: Math.max(0.8, w / 40), height: Math.max(0.6, r.slide[k] / 127 * h * 0.45), fill: S.view === 2 ? "#fff" : "#5ac8ff", opacity: 0.9 });
+  el(s, "rect", { x, y, width: Math.max(1.5, Math.min(w * 0.3, 2 + r.strike / 127 * 4)), height: h, fill: "#fff", opacity: 0.3 + r.strike / 127 * 0.7 });
+  if (!r.plain && (S.view === 0 || S.view === 3) && r.bend.some((b) => Math.abs(b) > 16)) {
+    const rh = o.rh || h;
+    el(s, "path", { d: r.bend.map((b, k) => (k ? "L" : "M") + (x + w * k / 15).toFixed(1) + "," + (mid - b * S.semis / 8192 * rh).toFixed(1)).join(" "),
+      fill: "none", stroke: "#fff", "stroke-width": 1.4, "stroke-linejoin": "round" });
+  }
+  if (o.sel) el(s, "path", { d, fill: "none", stroke: "#fff", "stroke-width": 2.2 });
+}
+let L = null;                                            /* the roll's layout (for the mouse) */
+function drawRoll() {
+  const s = $("roll"); s.innerHTML = ""; gradN = 0;
+  const W = 1100, H = 470, kw = 44, top = 18, [lo, hi] = range(), rows = hi - lo + 1, rh = (H - top - 2) / rows;
+  const t0 = S.t0, t1 = S.t0 + vis();
+  const X = (t) => kw + (t - t0) / (t1 - t0) * (W - kw - 4), Y = (n) => top + (hi - n) * rh;
+  L = { kw, top, lo, hi, rh, X, Y, t0, t1, W, H };
+  el(s, "rect", { x: 0, y: 0, width: W, height: H, fill: "#121214" });
+  for (let n = lo; n <= hi; n++) {
+    const blk = [1, 3, 6, 8, 10].includes(n % 12);
+    el(s, "rect", { x: kw, y: Y(n), width: W - kw, height: rh, fill: blk ? "#0b0b0d" : n % 12 === 0 ? "#1d1d22" : "#151518" });
+    el(s, "rect", { x: 2, y: Y(n) + 0.4, width: kw - 4, height: rh - 0.8, fill: blk ? "#2a2a2e" : "#d8d8d8", rx: 2 });
+    if (n % 12 === 0 && rh >= 8) el(s, "text", { x: kw - 6, y: Y(n) + rh - 2, "font-size": Math.min(11, rh), "text-anchor": "end", fill: "#111" }, noteName(n));
+  }
+  const step = vis() <= 64 * TPS ? TPS : vis() <= 128 * TPS ? 4 * TPS : 16 * TPS;
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+    const bar = t % (16 * TPS) === 0, beat = t % (4 * TPS) === 0;
+    el(s, "line", { x1: X(t), x2: X(t), y1: top, y2: H, stroke: bar ? "#5a5a62" : beat ? "#2e2e34" : "#1f1f24", "stroke-width": bar ? 1.4 : 0.8 });
+    if (bar) el(s, "text", { x: X(t) + 3, y: 13, "font-size": 11, fill: "#8a8a92" }, String(t / (16 * TPS) + 1));
+  }
+  if (t1 > ticks()) el(s, "rect", { x: X(ticks()), y: top, width: W - X(ticks()), height: H - top, fill: "rgba(0,0,0,.55)" });
+  S.notes.forEach((r, i) => {
+    if (r.start + r.len < t0 || r.start > t1 || r.note < lo || r.note > hi || i === S.sel) return;
+    drawNote(s, r, { x: X(r.start), y: Y(r.note) + rh * 0.08, w: Math.max(2, X(r.start + r.len) - X(r.start)), h: rh * 0.84, rh });
+  });
+  if (S.sel >= 0) { const r = S.notes[S.sel]; drawNote(s, r, { x: X(r.start), y: Y(r.note) + rh * 0.08, w: Math.max(2, X(r.start + r.len) - X(r.start)), h: rh * 0.84, rh, sel: 1 }); }
+  if ((S.flags & 8) && S.tick >= t0 && S.tick <= t1) el(s, "line", { x1: X(S.tick), x2: X(S.tick), y1: top, y2: H, stroke: S.flags & 16 ? "#ff4a4f" : "#fff", "stroke-width": 2 });
+  if (!S.notes.length) {
+    el(s, "text", { x: W / 2, y: H / 2 - 6, "font-size": 26, "text-anchor": "middle", fill: "#fff" }, "EMPTY TAKE");
+    el(s, "text", { x: W / 2, y: H / 2 + 20, "font-size": 14, "text-anchor": "middle", fill: "#a2a2ad" }, "Record on the FM-1 (REC, PLAY, play the Seaboard) or double-click here to add a note");
+  }
+}
+function drawOverview() {
+  const s = $("ov"); s.innerHTML = "";
+  const W = 1100, H = 60, T = 32 * 16 * TPS, X = (t) => 4 + t / T * (W - 8);
+  el(s, "rect", { x: 0, y: 0, width: W, height: H, fill: "#0a0a0c" });
+  el(s, "rect", { x: X(ticks()), y: 0, width: W - X(ticks()), height: H, fill: "#050506" });
+  for (let b = 0; b <= 32; b++) el(s, "line", { x1: X(b * 128), x2: X(b * 128), y1: b % 4 ? 46 : 40, y2: H, stroke: "#3a3a40" });
+  for (let b = 0; b < 32; b += 4) el(s, "text", { x: X(b * 128) + 3, y: H - 3, "font-size": 10, fill: "#77777f" }, String(b + 1));
+  const [lo, hi] = range();
+  S.notes.forEach((r, i) => el(s, "rect", { x: X(r.start), y: 4 + (hi - clamp(r.note, lo, hi)) / (hi - lo + 1) * 34, width: Math.max(1, X(r.start + r.len) - X(r.start)), height: 2.5,
+    fill: i === S.sel ? "#fff" : r.plain ? "#d8d8d8" : heat(r.press[4]) }));
+  el(s, "rect", { x: X(S.t0), y: 1, width: X(S.t0 + vis()) - X(S.t0), height: H - 2, fill: "rgba(255,255,255,.06)", stroke: "#fff", "stroke-width": 1.5 });
+  if (S.flags & 8) el(s, "line", { x1: X(S.tick), x2: X(S.tick), y1: 0, y2: H, stroke: "#ff4a4f", "stroke-width": 1.5 });
+}
+const LANES = [
+  { id: "lnBend", name: "GLIDE", col: "#ffffff", get: (r, k) => r.bend[k], set: (r, k, v) => { r.bend[k] = v; } },
+  { id: "lnPress", name: "PRESS", col: "#f5b70a", get: (r, k) => r.press[k], set: (r, k, v) => { r.press[k] = v; } },
+  { id: "lnSlide", name: "SLIDE", col: "#5ac8ff", get: (r, k) => r.slide[k], set: (r, k, v) => { r.slide[k] = v; } }];
+function glideRange(r) { return Math.max(1, Math.ceil(Math.max(...r.bend.map(Math.abs)) * S.semis / 8192)); }
+function laneGeom(li, r) {
+  const W = 360, H = 170, x0 = 20, x1 = W - 14, y0 = 28, y1 = H - 14;
+  const px = (k) => x0 + (x1 - x0) * k / 15;
+  if (li === 0) { const g = glideRange(r) * 8192 / S.semis; return { px, py: (v) => (y0 + y1) / 2 - v / g * (y1 - y0) / 2, inv: (y) => ((y0 + y1) / 2 - y) / ((y1 - y0) / 2) * g, lo: -8192, hi: 8191, y0, y1, x0, x1 }; }
+  return { px, py: (v) => y1 - v / 127 * (y1 - y0), inv: (y) => (y1 - y) / (y1 - y0) * 127, lo: 0, hi: 127, y0, y1, x0, x1 };
+}
+function drawLanes() {
+  const r = S.sel >= 0 ? S.notes[S.sel] : null;
+  LANES.forEach((ln, li) => {
+    const s = $(ln.id); s.innerHTML = "";
+    el(s, "text", { x: 14, y: 20, "font-size": 15, fill: ln.col }, ln.name);
+    if (!r) { el(s, "text", { x: 180, y: 95, "font-size": 13, "text-anchor": "middle", fill: "#77777f" }, "pick a note in the roll"); return; }
+    const g = laneGeom(li, r);
+    el(s, "text", { x: 346, y: 20, "font-size": 12, "text-anchor": "end", fill: "#8a8a92" }, li === 0 ? "±" + glideRange(r) + " semitones" : "0–100 %");
+    for (let q = 0; q <= 4; q++) el(s, "line", { x1: g.x0, x2: g.x1, y1: g.y0 + (g.y1 - g.y0) * q / 4, y2: g.y0 + (g.y1 - g.y0) * q / 4, stroke: q === 2 && li === 0 ? "#3a3a40" : "#202026" });
+    if (r.plain) { el(s, "text", { x: 180, y: 100, "font-size": 13, "text-anchor": "middle", fill: "#77777f" }, "a key: no gestures"); return; }
+    const d = r[["bend", "press", "slide"][li]].map((v, k) => (k ? "L" : "M") + g.px(k).toFixed(1) + "," + g.py(v).toFixed(1)).join(" ");
+    if (li) el(s, "path", { d: d + ` L${g.px(15)},${g.y1} L${g.px(0)},${g.y1} Z`, fill: ln.col, opacity: 0.12 });
+    el(s, "path", { d, fill: "none", stroke: ln.col, "stroke-width": 2.5, "stroke-linejoin": "round" });
+    for (let k = 0; k < PTS; k++) el(s, "circle", { cx: g.px(k), cy: g.py(ln.get(r, k)), r: 5, fill: ln.col, stroke: "#0a0a0c", "stroke-width": 1.5, "data-k": k });
+  });
+}
+const CARDS = [
+  { l: "PITCH", v: (r) => noteName(r.note), d: (r, s) => { r.note = clamp(r.note + s, 0, 127); } },
+  { l: "START", v: (r) => pos(r.start), d: (r, s) => { r.start = clamp(r.start + s * TPS / 2, 0, ticks() - 1); } },
+  { l: "LENGTH", v: (r) => (r.len / TPS).toFixed(r.len % TPS ? 1 : 0), u: "steps", d: (r, s) => { r.len = clamp(r.len + s * TPS / 2, 1, 4096 - r.start); } },
+  { l: "STRIKE", v: (r) => r.strike, d: (r, s) => { r.strike = clamp(r.strike + s, 1, 127); } },
+  { l: "LIFT", v: (r) => r.lift, u: (r) => r.lift < 40 ? "slow" : r.lift > 90 ? "fast" : "", d: (r, s) => { r.lift = clamp(r.lift + s, 0, 127); } },
+  { l: "CHANNEL", v: (r) => r.plain ? "KEY" : "OWN", u: () => "", d: null }];
+function pos(t) { return `${Math.floor(t / 128) + 1}.${Math.floor(t / 32) % 4 + 1}.${Math.floor(t / 8) % 4 + 1}`; }
+function drawCards() {
+  const r = S.sel >= 0 ? S.notes[S.sel] : null, box = $("cards");
+  if (!box.children.length) CARDS.forEach((c, i) => {
+    const k = document.createElement("div"); k.className = "k"; k.innerHTML = `<div class="l">${c.l}</div><div class="v"></div>`; box.appendChild(k);
+    if (!c.d) return;
+    k.addEventListener("wheel", (e) => { e.preventDefault(); cardStep(i, e.deltaY < 0 ? 1 : -1); });
+    k.addEventListener("pointerdown", (e) => { let y = e.clientY; k.setPointerCapture(e.pointerId);
+      k.onpointermove = (m) => { const s = Math.trunc((y - m.clientY) / 6); if (s) { y -= s * 6; cardStep(i, s); } };
+      k.onpointerup = () => { k.onpointermove = null; }; });
+  });
+  CARDS.forEach((c, i) => {
+    const k = box.children[i]; k.classList.toggle("off", !r);
+    const u = r ? (typeof c.u === "function" ? c.u(r) : c.u || "") : "";
+    k.querySelector(".v").innerHTML = r ? `${c.v(r)}${u ? `<small>${u}</small>` : ""}` : "-";
+  });
+  $("nTitle").textContent = r ? `NOTE ${S.sel + 1} · ${noteName(r.note)} · BAR ${Math.floor(r.start / 128) + 1}` : "NO NOTE PICKED";
+}
+function cardStep(i, s) {
+  if (S.sel < 0) return;
+  CARDS[i].d(S.notes[S.sel], s);
+  putLater(S.sel);
+  drawAll();
+}
+function drawSide() {
+  $("selLen").value = S.bars; $("selQuant").value = S.quant; $("selMode").value = S.mode;
+  $("notes").textContent = `${S.notes.length} / ${S.max}`;
+  $("saved").textContent = !(S.flags & 1) ? "NOTHING SAVED" : S.flags & 2 ? "CHANGED" : "SAVED";
+  $("saved").style.color = (S.flags & 2) || !(S.flags & 1) ? "var(--acc)" : "#fff";
+  const kb = (16 + S.notes.length * 72) / 1024;
+  $("mem").style.width = (S.notes.length / S.max * 100) + "%";
+  $("memText").textContent = `${kb.toFixed(1)} KB of ${((16 + S.max * 72) / 1024).toFixed(1)} KB · a note is 72 bytes (16 points per gesture)`;
+  $("size").textContent = `TAKE ${S.notes.length} / ${S.max} · ${S.bars} BARS`;
+  $("mpe").textContent = S.flags & 32 ? "MPE ON · PIANO ROLL" : "MPE OFF · the roll is silent";
+  $("mpe").classList.toggle("hot", !!(S.flags & 32));
+  $("state").textContent = S.flags & 8 ? (S.flags & 16 ? "● REC · " + MODES[S.mode] : "▶ PLAYING") : "■ STOPPED";
+  if (S.flags & 4) $("state").textContent += " · TAKE FULL";
+  [...$("views").children].forEach((e, i) => e.classList.toggle("on", i === S.view));
+  [...$("zooms").children].forEach((e, i) => e.classList.toggle("on", i === S.zoom));
+}
+function drawLegend() {
+  const s = $("leg"); s.innerHTML = "";
+  const r = { start: 0, len: 64, note: 60, strike: 110, lift: 30, plain: 0, bend: [], press: [], slide: [] };
+  for (let k = 0; k < PTS; k++) { const t = k / 15; r.press.push(127 * (0.3 + 0.65 * Math.sin(Math.PI * t))); r.slide.push(30 + 90 * t); r.bend.push(t > 0.5 ? (t - 0.5) * 2 * 8192 / S.semis : 0); }
+  el(s, "rect", { x: 0, y: 0, width: 252, height: 50, fill: "#121214", rx: 6 });
+  drawNote(s, r, { x: 8, y: 16, w: 236, h: 22, rh: 12 });
+}
+function drawAll() { drawSide(); drawOverview(); drawRoll(); drawCards(); drawLanes(); }
+
+/* ------------------------------------------------------------------ the mouse and keys --- */
+function hit(x, y) {
+  if (!L) return null;
+  for (let i = S.notes.length - 1; i >= -1; i--) {
+    const j = i < 0 ? S.sel : (i === S.sel ? -2 : i);
+    if (j < 0) continue;
+    const r = S.notes[j], x0 = L.X(r.start), x1 = Math.max(x0 + 2, L.X(r.start + r.len)), y0 = L.Y(r.note);
+    if (x >= x0 && x <= x1 + 3 && y >= y0 && y <= y0 + L.rh) return { i: j, edge: x >= x1 - 6 };
+  }
+  return null;
+}
+function rollMouse() {
+  const s = $("roll");
+  let drag = null, last = { t: 0, x: 0, y: 0 };
+  s.addEventListener("pointerdown", (e) => {
+    const [x, y] = svgPoint(s, e), h = hit(x, y);
+    if (!h) {                                            /* (a double-click on an empty spot adds a note: by hand, as the
+                                                          * redraw replaces what was clicked) */
+      const dbl = e.timeStamp - last.t < 450 && Math.abs(x - last.x) < 6 && Math.abs(y - last.y) < 6;
+      last = { t: dbl ? 0 : e.timeStamp, x, y };
+      if (dbl && x >= L.kw && y >= L.top) { addNote(L.t0 + (x - L.kw) / (L.W - L.kw - 4) * (L.t1 - L.t0), clamp(L.hi - Math.floor((y - L.top) / L.rh), 0, 127)); return; }
+      if (S.sel >= 0) { S.sel = -1; drawAll(); }
+      return;
+    }
+    S.sel = h.i;
+    const r = S.notes[h.i];
+    drag = { i: h.i, edge: h.edge, x, y, start: r.start, len: r.len, note: r.note, moved: false };
+    s.setPointerCapture(e.pointerId);
+    drawAll();
+  });
+  s.addEventListener("pointermove", (e) => {
+    const [x, y] = svgPoint(s, e);
+    if (!drag) { const h = hit(x, y); s.style.cursor = h ? (h.edge ? "ew-resize" : "move") : "crosshair"; return; }
+    const r = S.notes[drag.i], dt = (x - drag.x) / (L.X(1) - L.X(0)), g = QTICKS[S.quant] || TPS / 2;
+    if (drag.edge) r.len = clamp(Math.round((drag.len + dt) / g) * g || g, 1, 4096 - r.start);
+    else {
+      r.start = clamp(Math.round((drag.start + dt) / g) * g, 0, ticks() - 1);
+      r.note = clamp(drag.note + Math.round((drag.y - y) / L.rh), 0, 127);
+    }
+    drag.moved = true;
+    putLater(drag.i);
+    drawAll();
+  });
+  s.addEventListener("pointerup", () => { drag = null; });
+  s.addEventListener("wheel", (e) => { e.preventDefault(); scrollTo(S.t0 + Math.sign(e.deltaY || e.deltaX) * 4 * TPS); }, { passive: false });
+  const ov = $("ov");
+  const ovAt = (e) => { const [x] = svgPoint(ov, e); scrollTo(Math.round(((x - 4) / 1092 * 4096 - vis() / 2) / (16 * TPS)) * 16 * TPS); };
+  ov.addEventListener("pointerdown", (e) => { ov.setPointerCapture(e.pointerId); ovAt(e); ov.onpointermove = ovAt; });
+  ov.addEventListener("pointerup", () => { ov.onpointermove = null; });
+  LANES.forEach((ln, li) => {
+    const sv = $(ln.id);
+    let k = -1;
+    sv.addEventListener("pointerdown", (e) => {
+      if (S.sel < 0 || S.notes[S.sel].plain) return;
+      const r = S.notes[S.sel], g = laneGeom(li, r), [x] = svgPoint(sv, e);
+      k = clamp(Math.round((x - g.x0) / (g.x1 - g.x0) * 15), 0, 15);
+      sv.setPointerCapture(e.pointerId);
+      move(e);
+    });
+    const move = (e) => {
+      if (k < 0) return;
+      const r = S.notes[S.sel], g = laneGeom(li, r), [x, y] = svgPoint(sv, e);
+      const kk = clamp(Math.round((x - g.x0) / (g.x1 - g.x0) * 15), 0, 15);
+      const v = clamp(Math.round(g.inv(y)), g.lo, g.hi);
+      for (let j = Math.min(k, kk); j <= Math.max(k, kk); j++) ln.set(r, j, v);   /* (a sweep draws the points it passes) */
+      k = kk;
+      putLater(S.sel);
+      drawRoll(); drawOverview(); drawLanes();
+    };
+    sv.addEventListener("pointermove", move);
+    sv.addEventListener("pointerup", () => { k = -1; });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "SELECT") return;
+    if ((e.key === "Delete" || e.key === "Backspace") && S.sel >= 0) { e.preventDefault(); delNote(S.sel); }
+    else if ((e.key === "q" || e.key === "Q") && S.sel >= 0) {
+      const r = S.notes[S.sel], g = QTICKS[S.quant] || TPS;
+      r.start = clamp(Math.round(r.start / g) * g, 0, ticks() - g);
+      putLater(S.sel); drawAll();
+    }
+  });
+}
+function scrollTo(t) { S.t0 = clamp(t, 0, Math.max(0, ticks() - vis())); drawOverview(); drawRoll(); }
+
+/* ------------------------------------------------------------------ start --- */
+let toastT = 0;
+function toast(t, bad) { const e = $("toast"); e.textContent = t; e.className = "toast show" + (bad ? " bad" : ""); clearTimeout(toastT); toastT = setTimeout(() => e.className = "toast", bad ? 5000 : 2500); }
+function lost() { port = null; S.ok = false; $("cdot").classList.remove("on"); $("ctext").textContent = "disconnected"; $("cover").hidden = false; $("coverText").textContent = "The FM-1 went away. Plug it in again and press CONNECT."; }
+function opt(sel, value, text) { const o = document.createElement("option"); o.value = value; o.textContent = text; sel.appendChild(o); }
+function buildSide() {
+  for (let b = 1; b <= 32; b++) opt($("selLen"), b, b + (b === 1 ? " bar" : " bars"));
+  QUANT.forEach((q, i) => opt($("selQuant"), i, q));
+  MODES.forEach((m, i) => opt($("selMode"), i, m));
+  $("selLen").onchange = () => setHead(+$("selLen").value, S.quant, S.mode).then(() => scrollTo(S.t0));
+  $("selQuant").onchange = () => setHead(S.bars, +$("selQuant").value, S.mode);
+  $("selMode").onchange = () => setHead(S.bars, S.quant, +$("selMode").value);
+  VIEWS.forEach((v, i) => { const e = document.createElement("span"); e.textContent = v; e.onclick = () => { S.view = i; drawAll(); }; $("views").appendChild(e); });
+  ZOOMS.forEach((z, i) => { const e = document.createElement("span"); e.textContent = z; e.title = z + " bars in view"; e.onclick = () => { S.zoom = i; scrollTo(Math.floor(S.t0 / 128) * 128); drawSide(); }; $("zooms").appendChild(e); });
+  $("btnSave").onclick = async () => {
+    await putNow();
+    const rc = await takeOp([6], 8000);
+    toast(rc ? "The FM-1 could not save the take (flash, or the transport would not stop)." : "Take saved on the FM-1.", !!rc);
+    drawSide();
+  };
+  $("btnRevert").onclick = async () => {
+    const rc = await takeOp([7], 8000);
+    if (rc === 1) { toast("No take saved on the FM-1 yet.", true); return; }
+    S.sel = -1;
+    await readAll();
+    toast("The saved take is back.");
+  };
+}
+async function start(p) {
+  port = p;
+  $("ctext").textContent = "connecting…";
+  const a = await request(C.INFO);
+  let i; let version; [version, i] = rstr(a, 0);
+  const NENG = a[i++]; i += 4;
+  for (let k = 0; k < NENG; k++) [, i] = rstr(a, i);
+  i += 2;
+  let takeOk = false;
+  while (i + 2 < a.length) { const tag = a[i]; if (tag === 0x59 && a[i + 1] === 1 && a[i + 2] >= 1) takeOk = true; i += 2 + (tag === 0x4D || tag === 0x46 || tag === 0x41 ? 2 : 1); }
+  if (!takeOk) { $("coverText").textContent = "This FM-1 firmware has no piano roll (TAKE command). Flash the new ARBI MPE 1 build, then connect again."; port = null; return; }
+  $("ctext").textContent = (MOCK ? "SIMULATED FM-1" : "FM-1") + " · " + version.replace(/^FELUCCA /, "");
+  $("cdot").classList.add("on");
+  $("cover").hidden = true;
+  S.ok = true;
+  await readAll();
+  setInterval(poll, 250);
+}
+async function poll() {                                  /* the head: playhead, flags; the notes again when they changed */
+  if (!S.ok || pending || queue.length || putIdx >= 0) return;
+  const g = S.gen;
+  try { await takeOp([0]); } catch (e) { return; }
+  if (S.gen !== g && putIdx < 0) await readAll();
+  else { drawSide(); if (S.flags & 8) { if (!(S.tick >= S.t0 && S.tick < S.t0 + vis())) S.t0 = Math.floor(S.tick / vis()) * vis(); drawOverview(); drawRoll(); } }
+}
+$("btnConn").onclick = async () => {
+  try { await start(MOCK ? mockDevice() : await connectMidi()); }
+  catch (e) { $("coverText").textContent = e.message; }
+};
+buildSide();
+rollMouse();
+drawLegend();
+drawAll();
+if (MOCK) $("btnConn").click();
+</script>
+</body>
+</html>
