@@ -16,7 +16,7 @@ static void ed_take_head(void)
     ed_b(roll.h.steps / 16u);
     ed_b(roll.h.n); ed_b(roll.h.n >> 7);
     ed_b(roll.h.quant); ed_b(roll.h.mode); ed_b(roll.h.trk);
-    ed_b(roll.h.rpn ? roll.h.semis : mpe_bend);      /* the range the take plays with (voice.c: the RPN 0 recorded, else BEND RNG) */
+    ed_b(roll_semis());                              /* the range the take plays with (voice.c: the RPN 0 recorded, else BEND RNG) */
     ed_b((roll_rs.saved ? 1u : 0u) | (roll_rs.dirty ? 2u : 0u) | (roll_rs.full ? 4u : 0u) | (roll_rs.run ? 8u : 0u) | (roll_rs.rec ? 16u : 0u) |
          (roll_mpe() ? 32u : 0u));
     ed_b(roll_rs.tick); ed_b(roll_rs.tick >> 7);

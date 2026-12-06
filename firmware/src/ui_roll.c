@@ -174,7 +174,7 @@ static void rnote_knob(uint32_t slot, int32_t steps)
             roll_scale(i, slot - 1u,
                        (uint32_t)clamp((int32_t)roll_peak(i, slot - 1u) + accel(EN_K1 + slot, steps, 127), 0, 127));
         } else {                                     /* GLIDE: its peak in 0.1 semitones */
-            uint32_t sm = roll.h.semis ? roll.h.semis : 48u;
+            uint32_t sm = roll_semis();
             int32_t t10 = (int32_t)((roll_peak(i, 2) * sm * 10u + 4096u) / 8192u);
             t10 = clamp(t10 + accel(EN_K4, steps, 120), 0, (int32_t)sm * 10);
             roll_scale(i, 2, (uint32_t)clamp(t10 * 8192 / ((int32_t)sm * 10), 0, 8191));
@@ -358,7 +358,7 @@ static int32_t ur_y(const ur_lay_t *L, uint32_t n)   /* a row's top: the rows sh
 static void ur_bar(const ur_lay_t *L, const roll_note_t *r, int sel)
 {
     int32_t x0 = ur_x(L, r->start), x1 = ur_x(L, (uint32_t)r->start + r->len), y = ur_y(L, r->note), h = L->rh - 1, w, x,
-            tail, sm = roll.h.semis ? roll.h.semis : 48, py = 0, lx = 0;
+            tail, sm = (int32_t)roll_semis(), py = 0, lx = 0;
     int plain = (r->flags & RF_PLAIN) != 0;
     if (x1 <= L->gx || x0 >= L->gx + L->gw)
         return;
@@ -399,6 +399,47 @@ static void ur_bar(const ur_lay_t *L, const roll_note_t *r, int sel)
         cv_frame(x0 - 1, y - 1, w + 2, h + 2, T_TEXT);
         if (h >= 6)
             cv_frame(x0 - 2, y - 2, w + 4, h + 4, T_ACCENT);
+    }
+}
+#define UR_LINK ur_c(RGB(255, 210, 63), T_ACCENT)
+/* the note after note i that its GLIDE lands on (roll_joined), else -1 */
+static int32_t ur_link(uint32_t i, int32_t sm)
+{
+    uint32_t j;
+    (void)sm;
+    for (j = 0; j < roll.h.n; j++)
+        if (roll_joined(&roll.note[i], &roll.note[j]))
+            return (int32_t)j;
+    return -1;
+}
+/* the glide connectors: a's last run of GLIDE points heading to the note it lands on, yellow, a dot where it lands */
+static void ur_links(const ur_lay_t *L)
+{
+    int32_t sm = (int32_t)roll_semis(), h = L->rh - 1, bi, k, k0, dir, big, px = 0, py = 0;
+    uint32_t i;
+    h = h < 1 ? 1 : h;
+    for (i = 0; i < roll.h.n; i++) {
+        const roll_note_t *a = &roll.note[i], *b;
+        uint32_t end = (uint32_t)a->start + a->len;
+        if (end < L->x0 || a->start >= L->x0 + L->vis || (bi = ur_link(i, sm)) < 0)
+            continue;
+        b = &roll.note[bi];
+        dir = a->bend[15] > a->bend[14] ? 1 : a->bend[15] < a->bend[14] ? -1 : 0;
+        big = (a->bend[15] - a->bend[14]) * dir * 6 / 10;
+        for (k0 = 14; k0 > 0 && dir && (a->bend[k0] - a->bend[k0 - 1]) * dir >= big; k0--)
+            ;
+        for (k = k0; k <= 15; k++) {
+            int32_t x = ur_x(L, a->start + (uint32_t)a->len * (uint32_t)k / 15u),
+                    y = clamp(ur_y(L, a->note) + h / 2 - a->bend[k] * sm * L->rh / 8192, L->gy, L->gy + L->gh - 1);
+            if (k > k0 && x > L->gx && px < L->gx + L->gw)
+                cv_line_t(px < L->gx ? L->gx : px, py, x >= L->gx + L->gw ? L->gx + L->gw - 1 : x, y, UR_LINK, 2);
+            px = x;
+            py = y;
+        }
+        if (px >= L->gx && px < L->gx + L->gw - 2) {
+            int32_t yb = clamp(ur_y(L, b->note) + h / 2 - b->bend[0] * sm * L->rh / 8192, L->gy + 1, L->gy + L->gh - 2);
+            cv_rect(px - 1, yb - 1, 3, 3, UR_LINK);
+        }
     }
 }
 static void ur_follow(void)                         /* playing: the view follows the playhead (but scrolled) */
@@ -465,6 +506,8 @@ static void roll_paint(int32_t oy, int32_t H)
             ur_bar(&L, &roll.note[i], 0);
     if (ur_ok() && roll.note[ur.sel].note >= L.lo && roll.note[ur.sel].note <= L.hi)
         ur_bar(&L, &roll.note[ur.sel], 1);
+    if (ur.view == RV_ALL || ur.view == RV_BEND)
+        ur_links(&L);
     for (i = 0; i < ROLL_FING; i++)                 /* the fingers recording, to the playhead */
         if (rfing[i].on && rfing[i].note >= L.lo && rfing[i].note <= L.hi && roll_rs.tick >= rfing[i].start) {
             int32_t x0 = ur_x(&L, rfing[i].start), x1 = ur_x(&L, roll_rs.tick);
@@ -549,7 +592,7 @@ static void rnote_cols(void)
     i = (uint32_t)ur.sel;
     r = &roll.note[i];
     if (ur.shape) {
-        uint32_t sm = roll.h.semis ? roll.h.semis : 48u, t10 = (roll_peak(i, 2) * sm * 10u + 4096u) / 8192u;
+        uint32_t sm = roll_semis(), t10 = (roll_peak(i, 2) * sm * 10u + 4096u) / 8192u;
         fmt_int(v, r->lift);
         draw_column(0, "LIFT", v, r->lift < 40u ? "SLOW" : r->lift > 90u ? "FAST" : "", VAL(0u),
                     (int32_t)r->lift * 1000 / 127, ICON_NONE);
@@ -604,7 +647,7 @@ static void graph_rnote(int32_t W, int32_t H)
 {
     static const char *const NM[3] = {"GLIDE", "PRESS", "SLIDE"};
     const roll_note_t *r;
-    int32_t lw = (W - 10) / 3, c, k, sm = roll.h.semis ? roll.h.semis : 48;
+    int32_t lw = (W - 10) / 3, c, k, sm = (int32_t)roll_semis(), g = 1;
     if (!ur_ok()) {
         GFX_HOOK_ALIGN(3, 0, 3 + W, 0, AL_H, "note hint centred");
         cv_text_in(3, H / 2 - 8, W, &AF_S, "ON ROLL, KNOB 3 PICKS A NOTE", T_MID, T_SURF);
@@ -617,10 +660,21 @@ static void graph_rnote(int32_t W, int32_t H)
         int hot = ur.shape && ui.hot_t && ui.hot_col == (uint32_t)(c == 0 ? 3 : c);
         cv_text(x0 + 2, 1, &AF_S, NM[c], hot ? T_ACCENT : col);
         cv_rect(x0, y0, lw, h, T_BG);
-        if (c == 0)                                  /* (GLIDE: around its middle, 2 semitones each way) */
+        if (c == 0) {                                /* (GLIDE: around its middle, zoomed to the note's glide: +-g semitones) */
+            char gb[16];
+            int32_t pk = 0;
+            for (k = 0; k < (int32_t)ROLL_PTS; k++)
+                pk = r->bend[k] > pk ? r->bend[k] : -r->bend[k] > pk ? -r->bend[k] : pk;
+            g = (pk * sm + 8191) / 8192;
+            g = g < 1 ? 1 : g;
+            fmt_int(gb, g);
+            str_cpy(gb + str_len(gb), " ST", 4);
             cv_rect(x0, y0 + h / 2, lw, 1, T_LINE);
+            GFX_HOOK_ALIGN(x0, 0, x0 + lw - 2, 0, AL_R, "glide zoom right");
+            cv_text_r(x0 + lw - 2, 1, &AF_S, gb, T_MID, T_SURF);
+        }
         for (k = 0; k < (int32_t)ROLL_PTS; k++) {
-            int32_t v = c == 0 ? 64 + r->bend[k] * sm * 63 / (2 * 8192) : c == 1 ? r->press[k] : r->slide[k];
+            int32_t v = c == 0 ? 64 + r->bend[k] * sm * 63 / (g * 8192) : c == 1 ? r->press[k] : r->slide[k];
             int32_t x = x0 + 2 + (lw - 5) * k / 15, y = y0 + h - 2 - clamp(v, 0, 127) * (h - 4) / 127;
             if (k)
                 cv_line_t(px, py, x, y, col, 2);

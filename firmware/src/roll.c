@@ -79,6 +79,8 @@ static void roll_ready(void)                        /* (a take with no LENGTH ye
 }
 static uint32_t roll_ticks(void) { return (uint32_t)(roll.h.steps < 16u ? 16u : roll.h.steps) * ROLL_TPS; }
 static int roll_mpe(void) { return song.g[G_ROUTE] == ROUTE_MPE; }
+/* the bend range the take plays with (semitones): its fingers' RPN 0 if recorded, else MENU > MIDI > BEND RNG (voice.c) */
+static uint32_t roll_semis(void) { return roll.h.rpn && roll.h.semis ? roll.h.semis : (mpe_bend ? mpe_bend : 48u); }
 static track_t *roll_trk(void) { return &trk[roll.h.trk % NPART]; }
 static int roll_recording(void) { return roll_mpe() && rec_on(&trk[song.sel % NPART]); }
 static void roll_touch(void) { roll_rs.gen++; roll_rs.dirty = 1; }
@@ -417,20 +419,50 @@ static void roll_clear(void)
     roll_rs.drop = 1;
     roll_edit_end();
 }
-/* the start of note i on the QUANT grid (1/16 with QUANT OFF) */
+/* note a glides into note b: b starts where a ends (2 ticks) and a's GLIDE ends on b's pitch, its own first point or its row
+ * (0.3 semitones): the web's GLIDE connector */
+static int roll_joined(const roll_note_t *a, const roll_note_t *b)
+{
+    int32_t sm = (int32_t)roll_semis(), end = (int32_t)a->start + a->len, pa = (int32_t)a->note * 8192 + a->bend[15] * sm, d, e;
+    if (a == b || (a->flags & RF_PLAIN) || (b->flags & RF_PLAIN) || (a->bend[15] < 16 && a->bend[15] > -16) ||
+        (int32_t)b->start - end > 2 || end - (int32_t)b->start > 2)
+        return 0;
+    d = (int32_t)b->note * 8192 + b->bend[0] * sm - pa;
+    e = (int32_t)b->note * 8192 - pa;
+    return (d < 2458 && d > -2458) || (e < 2458 && e > -2458);
+}
+/* the start of note i on the QUANT grid (1/16 with QUANT OFF); a glide connector stays joined: a note gliding into i ends
+ * where i now starts, and i (gliding into another) keeps its end */
 static void roll_quantize(uint32_t i)
 {
-    uint32_t g = RQ_TICKS[roll.h.quant % RQ_N], s;
+    static uint8_t into[ROLL_MAX];
+    uint32_t g = RQ_TICKS[roll.h.quant % RQ_N], s, j, n = 0, end = 0;
+    roll_note_t *r;
     if (i >= roll.h.n)
         return;
+    r = &roll.note[i];
     g = g ? g : ROLL_TPS;
-    roll_edit_begin();
-    s = ((uint32_t)roll.note[i].start + g / 2u) / g * g;
+    s = ((uint32_t)r->start + g / 2u) / g * g;
     if (s >= roll_ticks())
         s -= g;
-    if (s != roll.note[i].start)
-        roll_quiet(i);
-    roll.note[i].start = (uint16_t)s;
+    if (s == r->start)
+        return;
+    for (j = 0; j < roll.h.n; j++) {
+        if (roll_joined(&roll.note[j], r))
+            into[n++] = (uint8_t)j;
+        else if (!end && roll_joined(r, &roll.note[j]))
+            end = (uint32_t)r->start + r->len;
+    }
+    roll_edit_begin();
+    roll_quiet(i);
+    r->start = (uint16_t)s;
+    if (end > s)
+        r->len = (uint16_t)(end - s);
+    for (j = 0; j < n; j++)
+        if (s > roll.note[into[j]].start) {
+            roll_quiet(into[j]);
+            roll.note[into[j]].len = (uint16_t)(s - roll.note[into[j]].start);
+        }
     roll_edit_end();
 }
 /* the peak of a gesture of note i (0 PRESS, 1 SLIDE, 2 GLIDE: |bend|, 0..8192) */

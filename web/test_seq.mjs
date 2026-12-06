@@ -30,7 +30,7 @@ const browser = await chromium.launch();
 
 const page = await browser.newPage({ viewport: { width: 1680, height: 1150 }, deviceScaleFactor: shot ? 2 : 1 });
 const errors = [];
-page.on("pageerror", (e) => errors.push(e.message));
+page.on("pageerror", (e) => errors.push(e.message + " " + e.stack));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
 await page.exposeFunction("__toDevice", async (hex) => {
   const out = await toDevice(hex);
@@ -162,6 +162,18 @@ const m4 = d.find((r) => r.note === free && r.start === 16);
 check("GLIDE PEN: a line two rows up bends the whole note +2 semitones", m4 && m4.bend.every((v) => Math.abs(v * semis / 8192 - 2) < 0.6));
 await page.keyboard.press("v");
 
+// QUANTISE: the picked notes on the QUANT grid; a glide connector stays joined
+await ev(`(async () => { await setHead(S.bars, 2, S.mode); await putNow(); await readAll();
+  const mk = (start, len, note) => ({ start, len, note, strike: 90, lift: 60, plain: 0, bend: Array(16).fill(0), press: Array(16).fill(90), slide: Array(16).fill(64) });
+  S.notes.push(mk(203, 40, ${free}), mk(243, 20, ${free} - 2)); const a = S.notes.length - 2;
+  await sendPut(a); await sendPut(a + 1); S.gmode = 0; glideInto(a, a + 1); await putNow();
+  S.picks = new Set([a, a + 1]); S.sel = a; await new Promise((r) => setTimeout(r, 300)); })()`);
+await page.keyboard.press("q");
+await page.waitForTimeout(900);
+d = await fromDevice();
+const qa = d.find((r) => r.note === free && r.start === 200), qb = d.find((r) => r.note === free - 2 && r.start === 240);
+check("QUANTISE (Q): both picked notes on the 1/16 grid, the glide still lands where the next note starts",
+  qa && qb && qa.start + qa.len === 240 && Math.abs(qa.bend[15] * semis / 8192 + 2) < 0.05 && (await page.textContent("#btnQuant")).includes("1/16"));
 // LENGTH, SAVE, a change, REVERT
 await page.selectOption("#selLen", "4");
 await page.waitForTimeout(200);

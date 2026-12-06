@@ -1002,6 +1002,12 @@ static void roll_demo(int sel)
         }
     }
     roll.h.n = (uint16_t)(sizeof NT);
+    {                                                /* a glide connector: note 4 (C5) ramps onto note 5 (G4) where it starts */
+        roll_note_t *a = &roll.note[4];
+        a->len = (uint16_t)(roll.note[5].start - a->start);
+        for (k = 0; k < ROLL_PTS; k++)
+            a->bend[k] = (int16_t)(k < 10u ? 0 : -(int32_t)(k - 9u) * 5 * 8192 / 48 / 6);
+    }
     roll.h.n = (uint16_t)(roll.h.n + 3u);
     for (i = 0; i < 3u; i++) {
         roll_note_t *r = &roll.note[sizeof NT + i];

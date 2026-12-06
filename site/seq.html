@@ -125,7 +125,7 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
     <div class="meter"><i id="mem" style="width:0"></i></div>
     <div class="legend" id="memText" style="margin-top:6px">-</div>
     <h3 style="margin-top:16px">KEYS</h3>
-    <div class="legend"><b>V D E G</b> pick the tool, <b>B P S</b> the GLIDE / PRESS / SLIDE pens (draw right on a note). <b>Shift-click</b> picks more notes; the shape buttons and the lane under the roll change every picked note. <b>Ctrl+A</b> picks all, <b>Ctrl+Z</b> undoes. <b>Double-click</b> adds a note. <b>Drag</b> a note to move it, its <b>right edge</b> to resize. <b>Delete</b> removes the note picked, <b>Q</b> puts it on the QUANT grid.</div>
+    <div class="legend"><b>V D E G</b> pick the tool, <b>B P S</b> the GLIDE / PRESS / SLIDE pens (draw right on a note). <b>Shift-click</b> picks more notes; the shape buttons and the lane under the roll change every picked note. <b>Ctrl+A</b> picks all, <b>Ctrl+Z</b> undoes. <b>Double-click</b> adds a note. <b>Drag</b> a note to move it, its <b>right edge</b> to resize. <b>Delete</b> removes the note picked, <b>Q</b> (QUANTISE) puts the picked notes, or the whole take, on the QUANT grid.</div>
   </aside>
   <main>
     <div class="p"><div class="h">PIANO ROLL <em>the overview moves the view · pick a tool · Ctrl+Z undoes</em></div>
@@ -144,6 +144,7 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
         <label>GLIDE <select id="gmode"><option value="0">CONNECT (keep both notes)</option><option value="1">MERGE (one finger)</option></select></label>
         <label>GLIDE TIME <select id="gtime"></select></label>
         <span class="g"></span>
+        <button class="t" id="btnQuant" title="Put the picked notes' starts on the QUANT grid (none picked: the whole take). Glide connectors stay joined. Q">⊞ QUANTISE<kbd>Q</kbd></button>
         <button class="t" id="btnUndo" title="Undo (Ctrl+Z)">↶ UNDO</button>
         <span class="hint" id="toolHint"></span>
       </div>
@@ -628,6 +629,19 @@ function relink(i) {
   });
   return out;
 }
+/* QUANTISE: the picked notes' starts (none picked: every note) on the QUANT grid (OFF: 1/16), as the FM-1's OCT+ on ROLL;
+ * a note gliding into another keeps ending where that one starts (relink) */
+function quantise() {
+  if (!S.notes.length) return;
+  const list = S.picks.size ? [...S.picks] : S.sel >= 0 ? [S.sel] : S.notes.map((_, i) => i), g = QTICKS[S.quant] || TPS;
+  snapshot();
+  const moved = list.filter((i) => { const r = S.notes[i]; let t = Math.round(r.start / g) * g; if (t >= ticks()) t -= g;
+    t = Math.max(0, t); if (t === r.start) return false; r.start = t; return true; });
+  if (!moved.length) { undoStack.pop(); drawTools(); toast("Already on the " + QUANT[S.quant || 2] + " grid."); return; }
+  putMany(moved);
+  drawAll();
+  toast(`${moved.length} note${moved.length > 1 ? "s" : ""} quantised to ${QUANT[S.quant || 2]} (Ctrl+Z undoes).`);
+}
 /* the note after note i: the first to start later (the nearest pitch among those starting together) */
 function nextNote(i) {
   const a = S.notes[i]; let best = -1;
@@ -716,6 +730,7 @@ function buildTools() {
   $("gmode").onchange = () => { S.gmode = +$("gmode").value; };
   $("tools").querySelectorAll("[data-tool]").forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
   $("btnUndo").onclick = undo;
+  $("btnQuant").onclick = quantise;
   $("btnNext").onclick = () => { if (S.sel < 0) { toast("Pick a note first.", true); return; } glideInto(S.sel, nextNote(S.sel)); };
   VLANES.forEach((v, i) => { const e = document.createElement("span"); e.textContent = v; e.onclick = () => { S.vlane = i; drawVel(); drawTools(); }; $("vtabs").appendChild(e); });
   const em = document.createElement("em"); em.id = "vHint"; $("vtabs").appendChild(em);
@@ -735,6 +750,8 @@ function drawTools() {
   $("tools").querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === S.tool));
   $("toolHint").textContent = HINTS[S.tool];
   $("btnUndo").disabled = !undoStack.length;
+  $("btnQuant").firstChild.textContent = `⊞ QUANTISE ${QUANT[S.quant || 2]} `;   /* (the same width whatever is picked: no reflow) */
+  $("btnQuant").title = `Put ${S.picks.size ? "the " + S.picks.size + " picked notes'" : S.sel >= 0 ? "the picked note's" : "every note's"} start on the ${QUANT[S.quant || 2]} grid (QUANT; OFF: 1/16). Glide connectors stay joined. Q`;
   [...$("vtabs").querySelectorAll("span")].forEach((e, i) => e.classList.toggle("on", i === S.vlane));
   if ($("vHint")) $("vHint").textContent = `drag across the bars to set ${VLANES[S.vlane]}` + (S.picks.size > 1 ? ` · only the ${S.picks.size} picked notes` : " · every note you sweep");
 }
@@ -995,11 +1012,7 @@ function rollMouse() {
       S.sel = -1; S.picks.clear(); drawAll();
     }
     else if ((e.key === "Delete" || e.key === "Backspace") && S.sel >= 0) { e.preventDefault(); delNote(S.sel); }
-    else if ((e.key === "q" || e.key === "Q") && S.sel >= 0) {
-      const r = S.notes[S.sel], g = QTICKS[S.quant] || TPS;
-      r.start = clamp(Math.round(r.start / g) * g, 0, ticks() - g);
-      putLater(S.sel); drawAll();
-    }
+    else if (e.key === "q" || e.key === "Q") quantise();
   });
 }
 function scrollTo(t) { S.t0 = clamp(t, 0, Math.max(0, ticks() - vis())); drawOverview(); drawRoll(); }

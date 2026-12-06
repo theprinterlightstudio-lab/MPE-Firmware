@@ -246,6 +246,27 @@ static int edit_test(void)
     ok &= roll_save() == 1;                            /* (refused while playing) */
     stop();
     bad += check("roll: SAVE, then REVERT brings the saved take back; no SAVE while playing", ok);
+    {                                                  /* a glide connector stays joined through QUANTIZE */
+        uint32_t k, sm = roll_semis();
+        roll_clear();
+        roll.h.quant = 2;                                  /* (1/16) */
+        roll.note[0] = (roll_note_t){0};
+        roll.note[0].start = 3; roll.note[0].len = 30; roll.note[0].note = 60; roll.note[0].strike = 90;
+        for (k = 0; k < ROLL_PTS; k++)
+            roll.note[0].bend[k] = (int16_t)(k < 12u ? 0 : (int32_t)(k - 11u) * 5 * 8192 / (int32_t)sm / 4);
+        roll.note[1] = roll.note[0];
+        roll.note[1].start = 33; roll.note[1].len = 20; roll.note[1].note = 65;
+        for (k = 0; k < ROLL_PTS; k++)
+            roll.note[1].bend[k] = 0;
+        roll.h.n = 2;
+        ok = roll_joined(&roll.note[0], &roll.note[1]) && !roll_joined(&roll.note[1], &roll.note[0]);
+        roll_quantize(1);                                  /* 33 -> 32: the first now ends at 32 */
+        ok &= roll.note[1].start == 32u && roll.note[0].start + roll.note[0].len == 32u && roll_joined(&roll.note[0], &roll.note[1]);
+        roll_quantize(0);                                  /* 3 -> 0: it keeps ending at 32 */
+        ok &= roll.note[0].start == 0u && roll.note[0].len == 32u && roll_joined(&roll.note[0], &roll.note[1]);
+        bad += check("roll: QUANTIZE keeps a glide connector joined (the note gliding in ends where the next now starts)", ok);
+    }
+
     return bad;
 }
 
