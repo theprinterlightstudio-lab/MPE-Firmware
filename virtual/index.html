@@ -359,6 +359,7 @@ const FM1 = { inp: null, out: null, on: false, seen: false, last: 0, btn: 0, key
 // Its knobs and buttons (and this page's) then act on the FM-1 only; the state comes back as sections that the
 // Virtual Arbi MPE takes (editor_panel.c edp_take). Without it (older firmware) both are played by the same hands.
 const linked = () => FM1.on && FM1.st;
+let fm1Via = "";                                                  // "" = this page's own USB MIDI, else the Stream Deck
 const localBtn = () => { let m = latched; for (const b of btnBy.values()) m |= 1 << b; return m; };
 const localKeys = () => { let m = 0; for (const k of keyBy.values()) m |= 1 << k; return m; };
 const panelMsg = (op, bytes = []) => [0xF0, 0x7D, 0x46, 0x4C, 84, op, ...bytes, 0xF7];
@@ -695,7 +696,7 @@ function fm1Status() {
     : FM1.on ? (FM1.st ? "FM-1: connected, the emulator follows it (sounds, presets, pages, settings; MASTER stays separate)"
                        : "FM-1: connected, in step both ways (MASTER volume stays separate)")
     : FM1.seen ? "FM-1: found, no answer (another app may have its port, or update its firmware)" : "FM-1: found, asking…";
-  ftext.textContent = t;
+  ftext.textContent = fm1Via ? t.replace("FM-1:", "FM-1 (" + fm1Via + "):") : t;
   fled.className = "vled" + (FM1.on ? " ok" : FM1.inp ? " act" : "");
 }
 function fm1Frame(d) {                                         // the FM-1's panel (op 1 the reply, 2 a push, 0 off)
@@ -800,12 +801,14 @@ setInterval(() => {                                            // keep the FM-1'
   impMaybe();
   fm1Status();
 }, 1000);
+let midiBind = () => {};
 async function midiOn() {
   if (!navigator.requestMIDIAccess) return;
   let access;
   try { access = await navigator.requestMIDIAccess({ sysex: true }); }
   catch { try { access = await navigator.requestMIDIAccess(); } catch { return; } }   // no SysEx: no FM-1 link
-  const bind = () => {
+  const bind = midiBind = () => {
+    if (SD.proxy) return;                                       // (the Stream Deck holds the FM-1's port: it is our way)
     FM1.inp = FM1.out = null;
     for (const o of access.outputs.values())
       if (o.state !== "disconnected" && FM1_PORT.test(o.name || "") && !NOT_FM1.test(o.name || "")) FM1.out = o;
@@ -842,7 +845,18 @@ showBox.addEventListener("change", () => {
 // The plugin serves ws://127.0.0.1:8792; this page connects by itself and is played there at its hardware layer
 // (buttons by label, knobs by detents, keys, MASTER): any firmware running here. Back: the LEDs, the knobs (the four
 // cards as the firmware draws them, when it says; else the knob's own turn) and a small picture of the screen.
-const SD = { ws: null, wait: 2000, cards: null, leds: "", knob: {}, scr: "", scrT: 0 };
+const SD = { ws: null, wait: 2000, cards: null, leds: "", knob: {}, scr: "", scrT: 0, proxy: false };
+// When the plugin's FM-1 USB link is on it holds the FM-1's MIDI port (Windows: one program a port), so the FM-1 link of
+// this page goes through the plugin: {t:"fm1",on} / {t:"fm1",data} in, {t:"fm1out",data} out. Same as a USB link here:
+// the FM-1 is the master, this page follows its state (presets, pages), its keys play here too: the visualizers move.
+function sdProxy(on) {
+  if (on === SD.proxy) return;
+  SD.proxy = on; fm1Via = on ? "through the Stream Deck" : "";
+  fm1Lost();
+  if (on) { const p = { name: "Stream Deck USB link", send: (d) => sdSend({ t: "fm1out", data: Array.from(d) }) }; FM1.inp = p; FM1.out = p; FM1.sBtn = FM1.sKeys = -1; }
+  else { FM1.inp = FM1.out = null; midiBind(); }
+  syncButtons(true); syncKeys(true); fm1Status();
+}
 const SD_ROLE = ["SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4"];
 const sdSend = (m) => { if (SD.ws && SD.ws.readyState === 1) SD.ws.send(JSON.stringify(m)); };
 function sdConnect() {
@@ -852,11 +866,12 @@ function sdConnect() {
   ws.onopen = () => { SD.ws = ws; SD.wait = 2000; SD.leds = ""; SD.knob = {}; SD.scr = ""; for (let i = 0; i < 6; i++) SD["vis" + i] = "";
     sdSend({ t: "hello", name: document.title }); sdLeds(); sdKnobs(); sdScreen(true); send({ type: "strip", on: 1 }); };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } sdIn(m); };
-  ws.onclose = () => { if (SD.ws === ws) SD.ws = null; send({ type: "strip", on: 0 }); send({ type: "vis", modes: [] }); for (const id of [...btnBy.keys(), ...keyBy.keys()]) if (id[0] === "s") { btnBy.delete(id); keyBy.delete(id); }
+  ws.onclose = () => { if (SD.ws === ws) SD.ws = null; sdProxy(false); send({ type: "strip", on: 0 }); send({ type: "vis", modes: [] }); for (const id of [...btnBy.keys(), ...keyBy.keys()]) if (id[0] === "s") { btnBy.delete(id); keyBy.delete(id); }
     syncButtons(); syncKeys(); SD.wait = Math.min(SD.wait * 1.5, 15000); setTimeout(sdConnect, SD.wait); };
   ws.onerror = () => {};
 }
 function sdIn(m) {
+  if (m.t === "fm1") { if (m.on !== undefined) sdProxy(!!m.on); if (SD.proxy && Array.isArray(m.data)) fm1Frame(Uint8Array.from(m.data)); return; }
   if (m.t === "btn" && m.b >= 0 && m.b < 14) { if (m.down) btnBy.set("s" + m.b, m.b); else btnBy.delete("s" + m.b); syncButtons(); }
   else if (m.t === "key" && m.k >= 0 && m.k < 27) { if (m.down) keyBy.set("s" + m.k, m.k); else keyBy.delete("s" + m.k); syncKeys(); }
   else if (m.t === "enc" && m.role >= 0 && m.role < 7) turn(knobs.find((k) => k.role === m.role), Math.max(-20, Math.min(20, m.n | 0)));
