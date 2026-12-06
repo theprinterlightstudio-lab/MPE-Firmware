@@ -18,7 +18,7 @@
         --lit: #fff4d6; --green: #5fe08a; color-scheme: dark; }
 html, body { background: var(--bg); }
 body { margin: 0; color: var(--fg); font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
-main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 32px; }
+main { max-width: 1520px; margin: 0 auto; padding: 24px 16px 32px; }
 @media (orientation: portrait) and (max-width: 700px) { main { padding: 8px 8px 24px; } }
 a { color: inherit; }
 .device { position: relative; width: 100%; aspect-ratio: 1000 / 624; user-select: none; -webkit-user-select: none;
@@ -27,6 +27,13 @@ a { color: inherit; }
 .device canvas { position: absolute; image-rendering: crisp-edges; image-rendering: pixelated; background: #000; }
 .hit { position: absolute; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 10px; }
 .hit.knob { cursor: ns-resize; border-radius: 50%; }
+.hit.arrow { border-radius: 8px; }
+.kcomet { opacity: .8; transition: opacity .25s; }
+.hot .kcomet { opacity: 1; transition: none; }
+.arw .face { fill: var(--part); stroke: var(--edge); stroke-width: 1.5; }
+.arw.held .face { fill: #ff2a1e; stroke: #ff2a1e; }
+.arw path { fill: var(--label); }
+.arw.held path { fill: #fff; }
 .hit:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
 .face { transition: fill .05s; }
 .dim .face.btn { fill: #3a3934; }
@@ -81,6 +88,7 @@ footer small { font-size: 11px; opacity: .8; }
 .vled { width: 11px; height: 11px; border-radius: 50%; background: #555; display: inline-block; }
 .vled.ok { background: #3dff7a; box-shadow: 0 0 8px #3dff7a; }
 .vled.act { background: #ffd23f; box-shadow: 0 0 8px #ffd23f; }
+.vopt { margin-left: 18px; white-space: nowrap; font-weight: 700; color: #cfcfd6; cursor: pointer; }
 .keys select, .keys button { background: #18181c; color: #fff; border: 1px solid #33333b; }
 </style>
 </head>
@@ -89,7 +97,9 @@ footer small { font-size: 11px; opacity: .8; }
 <div class="vhead"><h1>VIRTUAL FM-1</h1><p>The ARBI MPE 1 firmware itself, running in this tab. Play it with the
   Seaboard (MIDI in), the mouse or the computer keys. With <b>VIRTUAL FM-1 ON</b> in their top bar, the Editor, the Sound
   Designer and the Sequencer talk to this tab as they would to the FM-1 over USB. Keep this tab open.</p>
-  <p class="vlink"><span class="vled" id="vled"></span><span id="vtext">Web tools: press Switch on first</span></p></div>
+  <p class="vlink"><span class="vled" id="vled"></span><span id="vtext">Web tools: press Switch on first</span></p>
+  <p class="vlink"><span class="vled" id="fled"></span><span id="ftext">FM-1: not connected (plug it in by USB, ARBI MPE 1 firmware)</span>
+    <label class="vopt"><input type="checkbox" id="showkeys" checked> Show keybed</label></p></div>
 <div class="device" id="device">
   <svg id="panel" viewBox="0 0 1000 624" aria-hidden="true"></svg>
   <canvas id="screen" width="240" height="240" role="img" aria-label="The screen"></canvas>
@@ -100,8 +110,10 @@ footer small { font-size: 11px; opacity: .8; }
   <span><kbd>Z</kbd>–<kbd>'</kbd> <kbd>Q</kbd>–<kbd>O</kbd> keys</span>
   <span><kbd>1</kbd>–<kbd>=</kbd> FX … REC</span>
   <span><kbd>[</kbd> <kbd>]</kbd> OCT</span>
+  <span><kbd>Space</kbd> PLAY / STOP</span>
+  <span><kbd>←</kbd> <kbd>→</kbd> PRESET</span>
+  <span><kbd>PgUp</kbd> <kbd>PgDn</kbd> TRACK</span>
   <span><kbd>↑</kbd> <kbd>↓</kbd> SELECT</span>
-  <span><kbd>←</kbd> <kbd>→</kbd> ALGORITHM</span>
   <span><kbd>Shift</kbd>-click holds a button</span>
   <span id="midiknobs" hidden><label><input type="checkbox" id="knobson"> MIDI CC 20–27 turn the panel's knobs</label>
   <select id="knobmode" aria-label="How the controller sends CC 20–26" hidden>
@@ -140,22 +152,36 @@ const FM6_BANK = 4096;   // a 32-voice FM6/DX7 bank (worklet 'fm6bank' -> web_fm
 // screen larger, the keys across the whole width). Rebuilt when the orientation changes; the state stays.
 const ROW1 = ["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"], ROW2 = ["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"];
 const KNOBS = ["MASTER", "SELECT", "PRESETS", "ALGORITHM", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"];
+// ARBI MPE 1 (Dec 6): the screen about twice its old size (WIDE: 2x pixels at full width), the knobs drawn as the
+// firmware's BANNER knobs, PRESETS / ALGORITHM / SELECT with step arrows either side (arrows: [index, dx])
 const LAYOUTS = {
   wide: {
-    w: 1000, h: 624, screen: [292, 44, 256],
-    knobs: [[105, 100, 24], [215, 100, 24], [105, 205, 24], [215, 205, 24], [610, 100, 22], [714, 100, 22], [818, 100, 22], [922, 100, 22]],
-    trays: [[50, 250, 220, 50], [568, 160, 400, 140]],
-    oct: [[60, 258, 90, 34], [170, 258, 90, 34]],
-    grid: [582, 174, 54, 48, 63, 62], keybed: [36, 332, 928, 256],
+    w: 1280, h: 704, screen: [350, 24, 440], logo: [1034, 420, 40],
+    knobs: [[100, 116, 26], [262, 116, 26], [100, 262, 26], [262, 262, 26], [870, 112, 26], [980, 112, 26], [1090, 112, 26], [1200, 112, 26]],
+    arrows: 58,
+    trays: [[36, 352, 292, 74], [824, 192, 420, 150]],
+    oct: [[54, 366, 120, 46], [190, 366, 120, 46]],
+    grid: [840, 206, 56, 52, 66, 68], keybed: [36, 488, 1208, 194],
   },
   tall: {
-    w: 600, h: 1070, screen: [130, 104, 340],
-    knobs: [[66, 64, 24], [186, 64, 24], [414, 64, 24], [534, 64, 24], [90, 512, 26], [230, 512, 26], [370, 512, 26], [510, 512, 26]],
-    trays: [[14, 572, 572, 146], [150, 728, 300, 62]],
-    oct: [[164, 737, 128, 44], [308, 737, 128, 44]],
-    grid: [24, 582, 86, 60, 94, 70], keybed: [14, 800, 572, 256],
+    w: 600, h: 1180, screen: [80, 104, 440], logo: [300, 1158, 24],
+    knobs: [[66, 64, 22], [186, 64, 22], [414, 64, 22], [534, 64, 22], [90, 612, 26], [230, 612, 26], [370, 612, 26], [510, 612, 26]],
+    arrows: 46,
+    trays: [[14, 672, 572, 146], [150, 828, 300, 62]],
+    oct: [[164, 837, 128, 44], [308, 837, 128, 44]],
+    grid: [24, 682, 86, 60, 94, 70], keybed: [14, 900, 572, 220],
   },
 };
+// the knobs' arcs, as BANNER's cards (ui_draw.c BK_COL): KNOB 1..4 red orange green blue, MASTER yellow, the rest red
+const KCOL = { MASTER: "#ffd21e", SELECT: "#ff2a1e", PRESETS: "#ff2a1e", ALGORITHM: "#ff2a1e",
+               "KNOB 1": "#ff1e1e", "KNOB 2": "#ff9600", "KNOB 3": "#28e650", "KNOB 4": "#00b4ff" };
+const STEPPED = ["SELECT", "PRESETS", "ALGORITHM"];
+const polar = (cx, cy, r, deg) => [cx + r * Math.sin(deg * Math.PI / 180), cy - r * Math.cos(deg * Math.PI / 180)];
+function arcPath(cx, cy, r, a0, a1) {                            // degrees, 0 up, clockwise
+  if (a1 - a0 >= 359.9) a1 = a0 + 359.9;
+  const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1);
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+}
 const svg = document.getElementById("panel"), device = document.getElementById("device"), canvas = document.getElementById("screen");
 function el(tag, attrs, parent = svg) {
   const e = document.createElementNS(NS, tag);
@@ -164,9 +190,10 @@ function el(tag, attrs, parent = svg) {
   return e;
 }
 const SANS = "-apple-system, 'Helvetica Neue', Arial, sans-serif", DOT = "'DotGothic16', " + SANS;
-function label(parent, x, y, s, size, font = SANS, ink = "var(--label)") {
-  const t = el("text", { x, y, "text-anchor": "middle", "font-family": font,
-                         "font-size": size, "font-weight": 600, fill: ink, "letter-spacing": ".04em" }, parent);
+const BOLD = "'Segoe UI', Inter, -apple-system, 'Helvetica Neue', Arial, sans-serif";   // the buttons' labels: solid, bold
+function label(parent, x, y, s, size, font = SANS, ink = "var(--label)", weight = 600) {
+  const t = el("text", { x, y, "text-anchor": "middle", "font-family": font, stroke: "none",
+                         "font-size": size, "font-weight": weight, fill: ink, "letter-spacing": weight > 700 ? ".01em" : ".04em" }, parent);
   t.textContent = s;
   return t;
 }
@@ -176,12 +203,15 @@ const keyName = (k) => KEYNAMES[k % 12] + (3 + Math.floor((k + 5) / 12));
 let node = null, btnMask = 0, keyMask = 0, latched = 0, masterValue = 700, lastLeds = [0, 0, 0, 0, 0], layout = null;
 const angle = Object.fromEntries(KNOBS.map((n) => [n, 0]));
 angle.MASTER = -135 + 270 * masterValue / 1023;
-const knobs = [], buttons = [], keys = [];
+const knobs = [], buttons = [], keys = [], arrows = [];
 const btnBy = new Map(), keyBy = new Map();                   // pointer / key code -> label bit or key
 const send = (m) => { if (node) node.port.postMessage(m); };
 
+const SHOW_KEYS = "arbi-vfm1-keybed";
+let showKeys = true;
+try { showKeys = localStorage.getItem(SHOW_KEYS) !== "0"; } catch {}
 function build(name) {
-  const L = LAYOUTS[name];
+  const L = showKeys ? LAYOUTS[name] : { ...LAYOUTS[name], h: LAYOUTS[name].keybed[1] };   // without the keybed: cut above it
   layout = name;
   svg.innerHTML = "";
   svg.setAttribute("viewBox", `0 0 ${L.w} ${L.h}`);
@@ -192,24 +222,66 @@ function build(name) {
   for (const [x, y, w, h] of L.trays) el("rect", { x, y, width: w, height: h, rx: 14, fill: "var(--tray)" });
   const [sx, sy, ss] = L.screen;
   el("rect", { x: sx, y: sy, width: ss, height: ss, rx: 18, fill: "#0b0b0c" });
+  if (L.logo) {                                                  // ARBI MPE 1: the name in dark grey (logo: centre x, baseline, size)
+    const [lx, ly, ls] = L.logo, t = el("text", { x: lx, y: ly, "text-anchor": "middle", "font-family": BOLD, "font-size": ls,
+                                                  "font-weight": 900, fill: "#3c3c42", "letter-spacing": ".06em" });
+    t.textContent = "ARBI MPE 1";
+  }
   const inset = ss / 32;                                         // the 240 x 240 panel inside its bezel
   Object.assign(canvas.style, { left: `${(sx + inset) / L.w * 100}%`, top: `${(sy + inset) / L.h * 100}%`,
                                 width: `${(ss - 2 * inset) / L.w * 100}%`, height: `${(ss - 2 * inset) / L.h * 100}%` });
+  // BANNER's knob (ui_draw.c draw_knob_banner): the arc's ring (radius 25..19 of the knob's 18), a ridged skirt lit
+  // from above, a brushed aluminium cap (12.5) with its cross-shaped sheen, a near-black pointer
+  const kdefs = el("defs", {});
+  const skirt = el("linearGradient", { id: "kskirt", x1: 0, y1: 0, x2: 0, y2: 1 }, kdefs);
+  [[0, "#6c6c72"], [0.5, "#3a3a3f"], [1, "#1c1c1f"]].forEach(([o, c]) => el("stop", { offset: o, "stop-color": c }, skirt));
+  const cap = el("radialGradient", { id: "kcap", cx: 0.5, cy: 0.42, r: 0.62 }, kdefs);
+  [[0, "#e6e6ea"], [0.55, "#b9b9bf"], [1, "#7c7c82"]].forEach(([o, c]) => el("stop", { offset: o, "stop-color": c }, cap));
+  const kb = el("filter", { id: "ksheen", x: "-20%", y: "-20%", width: "140%", height: "140%" }, kdefs);
+  el("feGaussianBlur", { stdDeviation: 1.6 }, kb);
   KNOBS.forEach((n, i) => {
-    const [x, y, r] = L.knobs[i], g = el("g", {});
-    el("circle", { cx: x, cy: y, r: r + 5, fill: "var(--tray)" }, g);
-    el("circle", { cx: x, cy: y, r, fill: "var(--part)", stroke: "var(--edge)", "stroke-width": 2 }, g);
-    const ind = n === "MASTER" ? el("line", { x1: x, y1: y - r + 5, x2: x, y2: y - r + 14, stroke: "var(--label)", "stroke-width": 3, "stroke-linecap": "round" }, g) : null;
-    label(g, x, y - r - 12, n, 16, DOT);
-    el("circle", { cx: x, cy: y, r: r + 12, fill: "transparent" }, g);
-    knobs.push({ g, ind, x, y, name: n, role: n === "MASTER" ? "master" : EN[n] });
+    const [x, y, r] = L.knobs[i], g = el("g", {}), u = r / 18, ra = 22 * u, w = 6 * u, col = KCOL[n];
+    const master = n === "MASTER";
+    el("path", { d: master ? arcPath(x, y, ra, -135, 135) : arcPath(x, y, ra, 0, 360), fill: "none", stroke: "#000", "stroke-width": w,
+                 "stroke-linecap": master ? "butt" : "butt" }, g);
+    const lit = el("path", { d: "", fill: "none", stroke: col, "stroke-width": w, class: master ? "" : "kcomet" }, g);
+    el("circle", { cx: x, cy: y, r, fill: "url(#kskirt)", stroke: "rgba(0,0,0,.55)", "stroke-width": 1.2 }, g);
+    const rot = el("g", {}, g);                                   // what turns: the ridges, the pointer
+    for (let j = 0; j < 24; j++) {
+      const [ax, ay] = polar(x, y, 12.5 * u + 0.6, j * 15), [bx, by] = polar(x, y, r - 0.8, j * 15);
+      el("line", { x1: ax, y1: ay, x2: bx, y2: by, stroke: "rgba(255,255,255,.16)", "stroke-width": 1.1 * u }, rot);
+    }
+    el("circle", { cx: x, cy: y, r: 12.5 * u, fill: "url(#kcap)", stroke: "rgba(255,255,255,.35)", "stroke-width": 0.8 }, g);
+    const sh = el("g", { filter: "url(#ksheen)", opacity: 0.55 }, g);   // the brushed cap's cross-shaped sheen
+    for (const a of [45, 135]) {
+      const [ax, ay] = polar(x, y, 11 * u, a), [bx, by] = polar(x, y, 11 * u, a + 180);
+      el("line", { x1: ax, y1: ay, x2: bx, y2: by, stroke: "#fff", "stroke-width": 2.2 * u, "stroke-linecap": "round" }, sh);
+    }
+    const ptr = el("g", {}, g);
+    el("line", { x1: x, y1: y - 18 * u * 0.15, x2: x, y2: y - 18 * u * 0.8, stroke: "#0b0b0c", "stroke-width": 2.6 * u,
+                 "stroke-linecap": "round" }, ptr);
+    label(g, x, y - ra - w / 2 - 10, n, 16, DOT);
+    el("circle", { cx: x, cy: y, r: ra + w / 2 + 3, fill: "transparent" }, g);
+    knobs.push({ g, rot, ptr, lit, x, y, ra, name: n, role: master ? "master" : EN[n] });
   });
+  // the step arrows, either side of PRESETS ALGORITHM SELECT: a tap one detent, held: repeating
+  arrows.length = 0;
+  for (const k of knobs.filter((k) => STEPPED.includes(k.name))) {
+    for (const d of [-1, 1]) {
+      const ax = k.x + d * L.arrows, aw = Math.round(L.arrows * 0.42), ah = Math.round(L.arrows * 0.52);
+      const g = el("g", { class: "arw" });
+      el("rect", { x: ax - aw / 2, y: k.y - ah / 2, width: aw, height: ah, rx: 6, class: "face" }, g);
+      const t = aw * 0.24;
+      el("path", { d: `M${ax + d * t} ${k.y}L${ax - d * t} ${k.y - t * 1.25}L${ax - d * t} ${k.y + t * 1.25}Z` }, g);
+      arrows.push({ g, k, d, name: `${k.name} ${d < 0 ? "previous (-1)" : "next (+1)"}` });
+    }
+  }
   const button = ([x, y, w, h], n, sub) => {
     const g = el("g", {});
     el("rect", { x, y, width: w, height: h, rx: 8, fill: "var(--part)", stroke: "var(--edge)", "stroke-width": 1.5, class: "face btn" }, g);
-    const ink = n === "REC" ? "#ff453a" : undefined;
-    if (sub) { label(g, x + w / 2, y + h / 2 - 2, n, 10.8, SANS, ink); label(g, x + w / 2, y + h / 2 + 11, sub, 9.9); }
-    else label(g, x + w / 2, y + h / 2 + 4.5, n, 12.6, SANS, ink);
+    const ink = n === "REC" ? "#ff453a" : "#f2f2f4";
+    if (sub) { label(g, x + w / 2, y + h / 2 - 2, n, 12, BOLD, ink, 800); label(g, x + w / 2, y + h / 2 + 12, sub, 11, BOLD, ink, 800); }
+    else label(g, x + w / 2, y + h / 2 + 5, n, 14, BOLD, ink, 800);
     buttons.push({ g, bit: B[n], name: sub ? `${n} / ${sub}` : n });
   };
   button(L.oct[0], "OCT-");
@@ -219,6 +291,7 @@ function build(name) {
     button([gx + i * dx, gy, gw, gh], ROW1[i]);
     button([gx + i * dx, gy + dy, gw, gh], ROW2[i], ROW2[i] === "PLAY" ? "STOP" : "");
   }
+  if (!showKeys) return finish(L);
   const [x0, y0, w, h] = L.keybed;
   // ARBI MPE 1: a soft black rubber keybed: the lower row soft light streaks (no hard edges), the upper row raised
   // narrow keys each with a bright line down its middle (the FM-1's own keys underneath: each line still lights)
@@ -250,6 +323,9 @@ function build(name) {
   WHITE.forEach((k, i) => key(x0 + 12 + (i + 0.5) * pitch, y0 + h * 0.70, k, pitch * 0.42, h * 0.56, false));
   el("rect", { x: x0 + 2, y: y0 + h * 0.40, width: w - 4, height: h * 0.14, fill: "url(#fadeTop)" });   // the streaks fade in
   BLACK_AFTER.forEach((a, j) => key(x0 + 12 + (a + 1) * pitch, y0 + h * 0.27, BLACK[j], pitch * 0.5, h * 0.44, true));
+  finish(L);
+}
+function finish(L) {
   // HTML targets over the drawing (pointer-events: none): touch-action and pointer capture work on them everywhere
   const hit = (c, cls, role) => {
     const b = c.g.getBBox(), d = document.createElement("div");
@@ -266,6 +342,7 @@ function build(name) {
     c.hit = d;
   };
   knobs.forEach((k) => { hit(k, "knob", "slider"); bindKnob(k); drawKnob(k); });
+  arrows.forEach((a) => { hit(a, "arrow", "button"); bindArrow(a); });
   buttons.forEach((b) => { hit(b, "", "button"); bindButton(b); });
   keys.forEach((k, i) => { hit(k, "", "button"); bindKey(k, i); });
   syncButtons(true);
@@ -274,9 +351,23 @@ function build(name) {
 }
 
 // ------------------------------------------------------------------ input
+// ARBI MPE 1: a connected FM-1 (PANEL, cmd 84: firmware/src/editor_panel.c) plays this emulator with its knobs, buttons
+// and keys, and what is done here is pressed on the FM-1 too, so both stay in step (MASTER stays each one's own)
+const FM1 = { inp: null, out: null, on: false, seen: false, last: 0, btn: 0, keys: 0, sBtn: -1, sKeys: -1 };
+const localBtn = () => { let m = latched; for (const b of btnBy.values()) m |= 1 << b; return m; };
+const localKeys = () => { let m = 0; for (const k of keyBy.values()) m |= 1 << k; return m; };
+const panelMsg = (op, bytes = []) => [0xF0, 0x7D, 0x46, 0x4C, 84, op, ...bytes, 0xF7];
+function fm1Send(role = -1, n = 0) {                             // this page's panel to the FM-1 (op 3)
+  if (!FM1.out || !FM1.on) return;
+  const b = localBtn(), k = localKeys(), e = [64, 64, 64, 64, 64, 64, 64];
+  if (role < 0 && b === FM1.sBtn && k === FM1.sKeys) return;
+  if (role >= 0) e[role] = 64 + Math.max(-63, Math.min(63, n));
+  FM1.sBtn = b; FM1.sKeys = k;
+  try { FM1.out.send(panelMsg(3, [b & 127, b >> 7 & 127, k & 127, k >> 7 & 127, k >> 14 & 127, k >> 21 & 127, ...e])); } catch {}
+}
 function syncButtons(redraw) {
-  let m = latched;
-  for (const b of btnBy.values()) m |= 1 << b;
+  let m = localBtn() | FM1.btn;
+  fm1Send();
   if (m !== btnMask) { btnMask = m; send({ type: "buttons", mask: m }); }
   else if (!redraw) return;
   for (const b of buttons) {
@@ -287,8 +378,8 @@ function syncButtons(redraw) {
   }
 }
 function syncKeys(redraw) {
-  let m = 0;
-  for (const k of keyBy.values()) m |= 1 << k;
+  let m = localKeys() | FM1.keys;
+  fm1Send();
   if (m !== keyMask) { keyMask = m; send({ type: "keys", mask: m }); }
   else if (!redraw) return;
   keys.forEach((k, i) => k.g.classList.toggle("held", !!(m & (1 << i))));
@@ -322,20 +413,51 @@ function release(e) {
 }
 for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) device.addEventListener(t, release);
 
-function drawKnob(k) { if (k.ind) k.ind.setAttribute("transform", `rotate(${angle[k.name]} ${k.x} ${k.y})`); }
+function drawKnob(k) {
+  const a = angle[k.name], t = `rotate(${a} ${k.x} ${k.y})`;
+  if (!k.ptr) return;
+  k.ptr.setAttribute("transform", t);
+  k.rot.setAttribute("transform", t);
+  if (k.role === "master") k.lit.setAttribute("d", a > -134.5 ? arcPath(k.x, k.y, k.ra, -135, a) : "");
+  else k.lit.setAttribute("d", arcPath(k.x, k.y, k.ra, a - 54, a));   // endless: a lit tail behind the pointer
+}
+const hotT = new Map();
+function hot(k) {                                                // turned: the arc bright for a moment
+  k.g.classList.add("hot");
+  clearTimeout(hotT.get(k));
+  hotT.set(k, setTimeout(() => k.g.classList.remove("hot"), 350));
+}
+function bindArrow(a) {
+  let rep = null;
+  const stop = () => { clearTimeout(rep); clearInterval(rep); rep = null; a.g.classList.remove("held"); };
+  a.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    stop();
+    a.hit.setPointerCapture(e.pointerId);
+    a.g.classList.add("held");
+    turn(a.k, a.d);
+    rep = setTimeout(() => { rep = setInterval(() => turn(a.k, a.d), 90); }, 420);
+  });
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) a.hit.addEventListener(t, stop);
+  a.hit.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { turn(a.k, a.d); e.preventDefault(); e.stopPropagation(); }
+  });
+}
 function setMaster(v) {
   masterValue = Math.max(0, Math.min(1023, v));
   angle.MASTER = -135 + 270 * masterValue / 1023;
   send({ type: "master", value: masterValue });
 }
-function turn(k, n) {
-  if (!n) return;
+function turn(k, n, fromFm1 = false) {
+  if (!n || !k) return;
   if (k.role === "master") setMaster(masterValue + n * 16);
   else {
     angle[k.name] = (angle[k.name] + n * 18) % 360;            // 20 detents a turn
     send({ type: "enc", role: k.role, n });
+    if (!fromFm1) fm1Send(k.role, n);
   }
   drawKnob(k);
+  hot(k);
 }
 function bindKnob(k) {
   let drag = null, wheel = 0;
@@ -383,7 +505,10 @@ const KEYMAP = {};
 ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"]
   .forEach((c, i) => KEYMAP[c] = { btn: B[[...ROW1, ...ROW2][i]] });
 Object.assign(KEYMAP, { BracketLeft: { btn: B["OCT-"] }, BracketRight: { btn: B["OCT+"] } });
-const ARROWS = { ArrowUp: [EN.SELECT, 1], ArrowDown: [EN.SELECT, -1], ArrowRight: [EN.ALGORITHM, 1], ArrowLeft: [EN.ALGORITHM, -1] };
+// ARBI MPE 1 (Dec 6): ← → the preset, Page Up / Page Down the track (ALGORITHM), ↑ ↓ SELECT, Space PLAY / STOP
+const ARROWS = { ArrowUp: [EN.SELECT, 1], ArrowDown: [EN.SELECT, -1], ArrowRight: [EN.PRESETS, 1], ArrowLeft: [EN.PRESETS, -1],
+                 PageUp: [EN.ALGORITHM, 1], PageDown: [EN.ALGORITHM, -1] };
+KEYMAP.Space = { btn: B.PLAY };
 addEventListener("keydown", (e) => {
   if (!node || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.(".hit.knob")) return;
   if (ARROWS[e.code]) { const [r, n] = ARROWS[e.code]; turn(knobs.find((k) => k.role === r), n); e.preventDefault(); return; }
@@ -527,26 +652,70 @@ addEventListener("drop", (e) => {
   e.preventDefault();
   loadBankFile(e.dataTransfer && e.dataTransfer.files[0]);
 });
+const FM1_PORT = /arbi mpe 1|felucca/i, NOT_FM1 = /update|virtual/i;
+const fled = document.getElementById("fled"), ftext = document.getElementById("ftext");
+function fm1Status() {
+  const t = !FM1.inp ? "FM-1: not connected (plug it in by USB, ARBI MPE 1 firmware)"
+    : !node ? "FM-1: found, press Switch on to link it"
+    : FM1.on ? "FM-1: connected, in step both ways (MASTER volume stays separate)"
+    : FM1.seen ? "FM-1: found, no answer (another app may have its port, or update its firmware)" : "FM-1: found, asking…";
+  ftext.textContent = t;
+  fled.className = "vled" + (FM1.on ? " ok" : FM1.inp ? " act" : "");
+}
+function fm1Frame(d) {                                         // the FM-1's panel (op 1 the reply, 2 a push, 0 off)
+  if (d.length < 7 || d[1] !== 0x7D || d[2] !== 0x46 || d[3] !== 0x4C || d[4] !== 84) return;
+  const op = d[5];
+  if (op === 0 || d.length < 20) { FM1.on = false; FM1.btn = FM1.keys = 0; syncButtons(true); syncKeys(true); fm1Status(); return; }
+  const was = FM1.on;
+  FM1.on = true; FM1.last = performance.now();
+  FM1.btn = d[6] | d[7] << 7;
+  FM1.keys = d[8] | d[9] << 7 | d[10] << 14 | d[11] << 21;
+  if (!was) { FM1.sBtn = FM1.sKeys = -1; fm1Status(); }
+  syncButtons(true);
+  syncKeys(true);
+  for (let i = 0; i < 7; i++) if (d[12 + i] !== 64) turn(knobs.find((k) => k.role === i), d[12 + i] - 64, true);
+}
+setInterval(() => {                                            // keep the FM-1's stream on (it stops 3 s after the last)
+  if (FM1.out && node) { FM1.seen = true; try { FM1.out.send(panelMsg(1)); } catch {} }
+  if (FM1.on && performance.now() - FM1.last > 3500) { FM1.on = false; FM1.btn = FM1.keys = 0; syncButtons(true); syncKeys(true); }
+  fm1Status();
+}, 1000);
 async function midiOn() {
   if (!navigator.requestMIDIAccess) return;
-  try {
-    const access = await navigator.requestMIDIAccess();
-    const bind = () => {
-      for (const input of access.inputs.values()) {
-        input.onmidimessage = (e) => {
-          const d = e.data;
-          if (d.length < 2 || d[0] < 0x80 || d[0] >= 0xF0) return;
-          const k = knobsOn && (d[0] & 0xF0) === 0xB0 ? midiKnob(knobCC, d[1], d[2] || 0, knobMode) : null;
-          if (!k) send({ type: "midi", data: [d[0], d[1], d[2] || 0] });
-          else if (k.master !== undefined) { setMaster(k.master); drawKnob(knobs.find((x) => x.role === "master")); }
-          else turn(knobs.find((x) => x.role === k.role), k.n);
-        };
-      }
-    };
-    access.onstatechange = bind;
-    bind();
-  } catch { /* no permission: the panel only */ }
+  let access;
+  try { access = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch { try { access = await navigator.requestMIDIAccess(); } catch { return; } }   // no SysEx: no FM-1 link
+  const bind = () => {
+    FM1.inp = FM1.out = null;
+    for (const o of access.outputs.values())
+      if (o.state !== "disconnected" && FM1_PORT.test(o.name || "") && !NOT_FM1.test(o.name || "")) FM1.out = o;
+    for (const input of access.inputs.values()) {
+      const fm1 = input.state !== "disconnected" && FM1_PORT.test(input.name || "") && !NOT_FM1.test(input.name || "");
+      if (fm1) FM1.inp = input;
+      input.onmidimessage = (e) => {
+        const d = e.data;
+        if (d[0] === 0xF0) { if (fm1) fm1Frame(d); return; }
+        if (d.length < 2 || d[0] < 0x80 || d[0] >= 0xF0) return;
+        if (fm1 && FM1.on) return;                              // (its keys come as the panel, not as notes)
+        const k = knobsOn && (d[0] & 0xF0) === 0xB0 ? midiKnob(knobCC, d[1], d[2] || 0, knobMode) : null;
+        if (!k) send({ type: "midi", data: [d[0], d[1], d[2] || 0] });
+        else if (k.master !== undefined) { setMaster(k.master); drawKnob(knobs.find((x) => x.role === "master")); }
+        else turn(knobs.find((x) => x.role === k.role), k.n);
+      };
+    }
+    if (!FM1.inp || !FM1.out) { FM1.on = false; FM1.btn = FM1.keys = 0; }
+    fm1Status();
+  };
+  access.onstatechange = bind;
+  bind();
 }
+const showBox = document.getElementById("showkeys");
+showBox.checked = showKeys;
+showBox.addEventListener("change", () => {
+  showKeys = showBox.checked;
+  try { localStorage.setItem(SHOW_KEYS, showKeys ? "1" : "0"); } catch {}
+  build(layout);
+});
 
 // ------------------------------------------------------------------ switching on
 const status = document.getElementById("status");

@@ -335,6 +335,17 @@ static int pages_test(void)
     ok &= !roll_rs.dirty && !ui.home && cur_page()->graph == GR_PROLL;
     bad += check("roll pages: TAKE's LENGTH and QUANT, OCT+ saves, OCT- reverts; SAVE on ROLL saves the take", ok);
 
+    {                                                  /* REC held in MPE mode: the take AND the track's steps cleared */
+        track_t *t = &trk[song.sel % NPART];
+        roll.h.n = 2;
+        t->step[3].n = 1;
+        t->step[3].hit = 1;
+        hold(B_REC);
+        frames(10);
+        ok = roll.h.n == 0u && seq_is_empty(t) && msg_is("TRACK CLEARED");
+        bad += check("REC held, MPE ON: the take and the selected track's steps cleared (TRACK CLEARED)", ok);
+    }
+
     {                                                  /* MPE ON: SEQ again goes on to the 4 x 64 steps' pages */
         uint32_t seen = 0;
         go_home();

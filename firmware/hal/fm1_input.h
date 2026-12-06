@@ -324,10 +324,16 @@ static void fm1_input_init(void)
         fm1_in.enc_prev[i] = fm1_in.enc_last[i] = 0xFF;   /* seeded by the first frame */
 }
 
+/* ARBI MPE 1 (src/editor_panel.c, PANEL op 3): buttons (by matrix id) and keys held from the Virtual FM-1's page, as if
+ * closed in the matrix (the same debounce), and knob detents added to a knob's count */
+#define FM1_INPUT_INJECT 1
+static volatile uint32_t fm1_inject_btn, fm1_inject_notes;
+
 static void fm1__key(uint32_t id, uint32_t closed)
 {
     volatile uint8_t *c = &fm1_in.cnt[id];
     uint32_t note = id >= 14u, bit = note ? 1u << (id - 14u) : 1u << id;
+    closed |= ((note ? fm1_inject_notes : fm1_inject_btn) & bit) != 0u;
     uint32_t on = ((note ? fm1_in.notes : fm1_in.buttons) & bit) != 0u;
     if (closed == on) {                            /* agrees with the state: start over */
         *c = 0;
@@ -762,6 +768,13 @@ static int32_t fm1_enc_take(uint32_t e)
     fm1_in.enc_steps[e] = 0;
     fm1__unlock(k);
     return s;
+}
+
+static void fm1_enc_add(uint32_t e, int32_t n)          /* (ARBI, PANEL op 3) */
+{
+    uint32_t k = fm1__lock();
+    fm1_in.enc_steps[e % FM1_NENC] = (int16_t)(fm1_in.enc_steps[e % FM1_NENC] + n);
+    fm1__unlock(k);
 }
 
 static uint32_t fm1_input_edges(uint32_t *released)

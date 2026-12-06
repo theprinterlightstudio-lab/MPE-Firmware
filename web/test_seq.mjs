@@ -61,7 +61,7 @@ check("a click picks the note: NOTE 1 · C4 · BAR 1, its cards", (await page.te
 
 // PITCH up two by the wheel, STRIKE by a drag
 await page.hover("#cards .k:nth-child(1)");
-await page.mouse.wheel(0, -100); await page.mouse.wheel(0, -100);
+await page.keyboard.down("Shift"); await page.mouse.wheel(0, -100); await page.mouse.wheel(0, -100); await page.keyboard.up("Shift");   // (Shift + wheel: plain wheel scrolls the page)
 await page.waitForTimeout(300);
 let d = await fromDevice();
 check("PITCH +2 on its card: the FM-1's note is D4", d[0].note === 62);
@@ -134,15 +134,13 @@ await page.keyboard.press("Control+z"); await page.waitForTimeout(800);
 await page.keyboard.press("Control+z"); await page.waitForTimeout(800);
 d = await fromDevice();
 check("UNDO twice: the first note back as it was painted", d.length === n1 + 2 && d.some((r) => r.note === free && r.start === 16 && r.len === 24 && r.bend[15] === 0));
-// GLIDE tool, MERGE, one click: the note glides into the next note as one finger; the pens draw a gesture right on a note
-await page.selectOption("#gmode", "1");
-await page.keyboard.press("g");
-const nxt = await ev(`(() => { const i = S.notes.findIndex((r) => r.note === ${free} && r.start === 16), j = nextNote(i); return [S.notes[j].note, S.notes[j].start]; })()`);
-p1 = await at(3 * 8, free); await page.mouse.click(p1[0], p1[1]);
+// MERGE (its own button): the note and the next one picked become one finger; the pens draw a gesture right on a note
+const nxt = await ev(`(() => { const i = S.notes.findIndex((r) => r.note === ${free} && r.start === 16), j = nextNote(i); S.picks = new Set([i, j]); S.sel = i; drawAll(); return [S.notes[j].note, S.notes[j].start]; })()`);
+await page.click("#btnMerge");
 await page.waitForTimeout(400);
 d = await fromDevice();
 const m2 = d.find((r) => r.note === free && r.start === 16);
-check(`GLIDE click: into the next note (${nxt[1]} ticks, one note bending ${nxt[0] - free})`, d.length === n1 + 1 && m2 &&
+check(`MERGE: the 2 picked notes are one finger (${nxt[1]} ticks on, bending ${nxt[0] - free})`, d.length === n1 + 1 && m2 &&
   m2.bend.some((v) => Math.abs(v * semis / 8192 - (nxt[0] - free)) < 0.6) && !d.some((r) => r.note === nxt[0] && r.start === nxt[1]));
 await page.keyboard.press("p");
 const pa = await at(16, free), pb = await at(16 + m2.len - 1, free);
@@ -166,14 +164,75 @@ await page.keyboard.press("v");
 await ev(`(async () => { await setHead(S.bars, 2, S.mode); await putNow(); await readAll();
   const mk = (start, len, note) => ({ start, len, note, strike: 90, lift: 60, plain: 0, bend: Array(16).fill(0), press: Array(16).fill(90), slide: Array(16).fill(64) });
   S.notes.push(mk(203, 40, ${free}), mk(243, 20, ${free} - 2)); const a = S.notes.length - 2;
-  await sendPut(a); await sendPut(a + 1); S.gmode = 0; glideInto(a, a + 1); await putNow();
+  await sendPut(a); await sendPut(a + 1); glideInto(a, a + 1); await putNow();
   S.picks = new Set([a, a + 1]); S.sel = a; await new Promise((r) => setTimeout(r, 300)); })()`);
 await page.keyboard.press("q");
 await page.waitForTimeout(900);
 d = await fromDevice();
 const qa = d.find((r) => r.note === free && r.start === 200), qb = d.find((r) => r.note === free - 2 && r.start === 240);
 check("QUANTISE (Q): both picked notes on the 1/16 grid, the glide still lands where the next note starts",
-  qa && qb && qa.start + qa.len === 240 && Math.abs(qa.bend[15] * semis / 8192 + 2) < 0.05 && (await page.textContent("#btnQuant")).includes("1/16"));
+  qa && qb && qa.start + qa.len === 240 && Math.abs(qa.bend[15] * semis / 8192 + 2) < 0.05 && (await page.inputValue("#qGrid")) === "2");
+// a glide transition picked on its own (click the yellow line): SMOOTH reshapes only it, VIBRATO wiggles it, the ends stay
+{
+  await ev("S.zoom = 1; scrollTo(192); S.sel = -1; S.picks.clear(); drawAll()");
+  await page.keyboard.press("v");
+  await page.evaluate(() => document.getElementById("roll").scrollIntoView({ block: "center" }));
+  const gp = await ev(`(() => { const i = S.notes.findIndex((r) => r.note === ${free} && r.start === 200), r = S.notes[i], [k0, k1] = ramps(r)[0], k = (k0 + k1) / 2;
+    const s = document.getElementById("roll"), b = s.getBoundingClientRect(), vb = s.viewBox.baseVal, bend = interp(r.bend, k / 15);
+    return [b.left + L.X(r.start + r.len * k / 15) * b.width / vb.width, b.top + (L.Y(r.note) + L.rh / 2 - bend * S.semis / 8192 * L.rh) * b.height / vb.height, k0, k1, i, [...r.bend]]; })()`);
+  await page.mouse.click(gp[0], gp[1]); await page.waitForTimeout(200);
+  const picked = await ev("!!S.gsel && !document.getElementById('gpanel').hidden");
+  await page.click('[data-gshape="1"]'); await page.waitForTimeout(600);
+  let g = (await fromDevice()).find((r) => r.note === free && r.start === 200);
+  const k0 = gp[2], k1 = gp[3], old = gp[5];
+  const smooth = g && g.bend[k0] === old[k0] && g.bend[k1] === old[k1] && g.bend.slice(0, k0 + 1).every((v, k) => v === old[k]) &&
+    Math.abs(g.bend[k0 + 1] - old[k0]) < Math.abs(old[k0 + 1] - old[k0]);
+  check(`a glide picked alone (points ${k0}..${k1}); SMOOTH: it starts gently, its ends and the rest of the note unchanged`, picked && smooth);
+  await ev("S.gsel = { r: S.notes.find((r) => r.note === " + free + " && r.start === 200), k0: 8, k1: 15 }; drawAll()");
+  await page.selectOption("#gVib", "0.5"); await page.waitForTimeout(600);
+  g = (await fromDevice()).find((r) => r.note === free && r.start === 200);
+  const dirs = g.bend.slice(8).map((v, k, a) => k ? Math.sign(v - a[k - 1]) : 0).filter((x) => x);
+  check("VIBRATO 0.5 st on the glide: it wiggles (goes both ways) and still lands where it did", new Set(dirs).size === 2 && g.bend[15] === old[15]);
+  await page.keyboard.press("Escape");
+  await ev("S.zoom = 3; scrollTo(0); drawAll()");
+}
+// Space: PLAY / STOP on the FM-1 (TAKE op 8); the wheel scrolls the page, Shift + wheel moves the view; the QUANTISE grid
+await page.keyboard.press(" "); await page.waitForTimeout(700);
+const playing = await ev("S.flags & 8");
+await page.keyboard.press(" "); await page.waitForTimeout(700);
+check("Space plays, Space again stops (the FM-1's transport)", playing && !(await ev("S.flags & 8")));
+{
+  await ev("S.zoom = 1; scrollTo(0); drawAll()");
+  const rb = await (await page.$("#roll")).boundingBox(), t0 = await ev("S.t0"), y0 = await ev("scrollY");
+  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await page.mouse.wheel(0, 300); await page.waitForTimeout(300);
+  const y1 = await ev("scrollY"), t1 = await ev("S.t0");
+  await page.evaluate(() => document.getElementById("roll").scrollIntoView({ block: "center" }));
+  const rb2 = await (await page.$("#roll")).boundingBox(); await page.mouse.move(rb2.x + rb2.width / 2, rb2.y + rb2.height / 2);
+  await page.keyboard.down("Shift"); await page.mouse.wheel(0, 120); await page.keyboard.up("Shift"); await page.waitForTimeout(300);
+  check("the wheel over the roll scrolls the page; Shift + wheel moves the view", y1 > y0 && t1 === t0 && (await ev("S.t0")) !== t1);
+  await ev("S.zoom = 3; scrollTo(0); drawAll()");
+}
+await page.selectOption("#qGrid", "3"); await page.waitForTimeout(400);
+check("QUANTISE TO 1/8: the take's QUANT on the FM-1, the LENGTH list in steps", (await ev("S.quant")) === 3 &&
+  (await page.$eval("#selLen", (s) => [...s.options].map((o) => o.textContent))).includes("256 steps · 16 bars"));
+// STRIKE lane: Ctrl+A picks all, a picked bar dragged up moves every note's STRIKE by the same amount
+{
+  await ev("S.vlane = 0; S.zoom = 3; scrollTo(0); drawAll()");
+  await page.evaluate(() => document.getElementById("roll").blur && document.body.focus());
+  await page.keyboard.press("Control+a"); await page.waitForTimeout(200);
+  const before = await fromDevice();
+  const vel = await page.$("#vel"); await vel.scrollIntoViewIfNeeded();
+  const p0 = await ev(`(() => { const s = document.getElementById("vel"), b = s.getBoundingClientRect(), vb = s.viewBox.baseVal;
+    const i = S.notes.findIndex((r) => r.start <= L.t1 && r.strike > 30 && r.strike < 90);
+    return [b.left + L.X(S.notes[i].start) * b.width / vb.width, b.top + (VL.y1 - S.notes[i].strike / 127 * (VL.y1 - VL.y0)) * b.height / vb.height, b.height / vb.height]; })()`);
+  await page.mouse.move(p0[0], p0[1]); await page.mouse.down();
+  await page.mouse.move(p0[0], p0[1] - 10 / 127 * 96 * p0[2], { steps: 4 }); await page.mouse.up();
+  await page.waitForTimeout(700);
+  const after = await fromDevice(), dv = before.map((r, i) => after[i].strike - r.strike);
+  check("STRIKE lane: all picked, a bar dragged up: every note +10 from its own STRIKE (relative)", dv.every((v, i) => v === Math.min(10, 127 - before[i].strike)) && dv.some((v) => v === 10));
+  await ev("S.picks.clear(); S.sel = -1; drawAll()");
+}
 // LENGTH, SAVE, a change, REVERT
 await page.selectOption("#selLen", "4");
 await page.waitForTimeout(200);

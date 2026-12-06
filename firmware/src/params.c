@@ -458,7 +458,7 @@ enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACK
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHORD, GR_SLICES, GR_EVENTS,
        GR_FMOP, GR_FMOP2, GR_FMENV, GR_INS, GR_GEST, GR_SEQTRK, GR_RECSET, GR_GRID64, GR_GROUTE, GR_KEYS, GR_BT,
-       GR_HOMEFLT, GR_PROLL, GR_PNOTE, GR_PTAKE, GR_CBOX };   /* (GR_CBOX: ARBI, SCL > BOX, chord_box.c) */   /* (ARBI: the piano roll's ROLL NOTE TAKE, ui_roll.c) */   /* (GR_SEQTRK: MPE fork, SEQ > TRACKS) */   /* (MPE fork: GR_GEST, the gesture curves, ui_gest.c) */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
+       GR_HOMEFLT, GR_PROLL, GR_PNOTE, GR_PTAKE, GR_CBOX, GR_MIDIP };   /* (GR_MIDIP: ARBI, GLO > MIDI, ui_midip.c) */   /* (GR_CBOX: ARBI, SCL > BOX, chord_box.c) */   /* (ARBI: the piano roll's ROLL NOTE TAKE, ui_roll.c) */   /* (GR_SEQTRK: MPE fork, SEQ > TRACKS) */   /* (MPE fork: GR_GEST, the gesture curves, ui_gest.c) */   /* (GR_STEPS: SEQ TOOLS' knobs; GR_FMOP..: FM6's operator pages, ui_fm6op.c) */
 
 typedef struct {
     const char *title;
@@ -503,6 +503,7 @@ static const page_t PAGES[] = {
     {"VOICE 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_SPRD, 0xFF, 0xFF, 0xFF}},   /* #148: SPREAD */
     {"GESTURES", FAM_EDIT, SC_TRACK, GR_GROUTE, {0xFF, 0xFF, 0xFF, 0xFF}},  /* MPE fork: where they go (ui_groute.c) */
     /* 1.2 (Discussion #153): a family's pages go round in this order, a tap of its button each (ui.c open_family) */
+    {"MIDI", FAM_GLO, SC_GLOBAL, GR_MIDIP, {0xFF, 0xFF, 0xFF, 0xFF}},      /* ARBI: GLO's first, MPE ON/OFF (OCT+ / OCT-), routing, ports */
     {"SONG", FAM_GLO, SC_GLOBAL, GR_SONG, {0xFF, 0xFF, 0xFF, 0xFF}},        /* GLO's only page (1.2; up to 1.1.5 SEQ's) */
     /* MPE fork: GLO > REC, the recording's settings (up to the fork REC held's layer): CLICK COUNT-IN LEVEL, CLEAR */
     {"REC", FAM_GLO, SC_GLOBAL, GR_RECSET, {0xFF, 0xFF, 0xFF, 0xFF}},

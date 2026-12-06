@@ -1661,9 +1661,41 @@ static int mpe2_test(void)
     mpe2_mode = 0;
     return bad;
 }
+/* ARBI, GLO > MIDI: IN ALL / USB / TRS (midi_in_ports), MPE ON / OFF on OCT+ / OCT-, the activity time per port */
+static int midip_test(void)
+{
+    int bad = 0, ok; track_t *t = &trk[0];
+    midi_test_reset(); midi_in_ports = 1u; fm1_ms = 500u;
+    queued(0x90, 60, 100, 2);
+    ok = !gate_note(t, 60) && midi_seen_ms[2] == 500u;
+    queued(0x90, 62, 100, 1);
+    ok &= gate_note(t, 62) && midi_seen_ms[1] == 500u;
+    bad += check("GLO > MIDI IN USB: TRS notes ignored (seen: the TRS dot), USB played", ok);
+    midi_test_reset(); midi_in_ports = 2u;
+    queued(0x90, 60, 100, 1); queued(0x90, 64, 100, 2);
+    bad += check("GLO > MIDI IN TRS: USB notes ignored, TRS played", !gate_note(t, 60) && gate_note(t, 64));
+    midi_test_reset(); midi_in_ports = 0u;
+    queued(0x90, 60, 100, 1); queued(0x91, 64, 100, 2);   /* (CH1-4: channel 2 is T2) */
+    bad += check("GLO > MIDI IN ALL: both", gate_note(t, 60) && gate_note(&trk[1], 64));
+    midi_test_reset(); song.g[G_ROUTE] = 3;
+    go_title("MIDI");
+    ok = cur_page()->graph == GR_MIDIP && cur_page()->fam == FAM_GLO;
+    press(B_OCTUP); ok &= song.g[G_ROUTE] == ROUTE_MPE && msg_is("MPE ON");
+    press(B_OCTUP); ok &= song.g[G_ROUTE] == ROUTE_MPE;
+    press(B_OCTDN); ok &= song.g[G_ROUTE] == 3 && msg_is("MPE OFF");
+    turn(EN_K1, 1); ok &= song.g[G_ROUTE] == ROUTE_MPE;
+    turn(EN_K1, -1); ok &= song.g[G_ROUTE] == 3;
+    turn(EN_K3, 1); ok &= midi_in_ports == 1u;
+    turn(EN_K3, 1); ok &= midi_in_ports == 2u;
+    turn(EN_K3, 1); ok &= midi_in_ports == 2u;
+    midi_in_ports = 0;
+    bad += check("GLO > MIDI: OCT+ MPE ON, OCT- MPE OFF (back to its routing), KNOB 1 the same, KNOB 3 IN ALL USB TRS", ok);
+    midi_test_reset();
+    return bad;
+}
 int main(void)
 {
     int bad = controls_test() + sustain_test() + ownership_test() + clock_test(1) + clock_test(2) + clock_arp_and_boundaries() +
-              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + mpe_test() + mpe2_test() + pc_test();
+              arp_ext_stop_test() + usb_burst_test() + route_test() + route_block_test() + route_track_test() + follow_test() + cc_map_test() + learn_test() + mpe_test() + mpe2_test() + pc_test() + midip_test();
     printf("%s\n", bad ? "MIDI CONTROL/CLOCK TEST FAILED" : "MIDI control/clock integration tests passed"); return bad != 0;
 }

@@ -8,7 +8,7 @@
  *         OCT+ QUANTISE the note (none picked: all), OCT- DELETE it, EDIT the NOTE page
  *   NOTE  the note picked: PITCH START LENGTH STRIKE, EDIT: its SHAPE (LIFT, PRESS SLIDE GLIDE scaled to a peak); the
  *         panel its three curves
- *   TAKE  LENGTH (bars) QUANT MODE COUNT; the panel the whole take, the view; OCT+ SAVE, OCT- REVERT
+ *   TAKE  LENGTH (steps, a bar a detent) QUANT MODE COUNT; the panel the whole take, the view; OCT+ SAVE, OCT- REVERT
  * SAVE on these pages saves the take (held: REVERT, the saved one back). Drawn by ui_draw.c (roll_full, ur_cols) and
  * ui_graph.c (ur_graph), the knobs and buttons ui_input.c */
 #if FELUCCA_ROLL
@@ -358,32 +358,40 @@ static int32_t ur_y(const ur_lay_t *L, uint32_t n)   /* a row's top: the rows sh
 static void ur_bar(const ur_lay_t *L, const roll_note_t *r, int sel)
 {
     int32_t x0 = ur_x(L, r->start), x1 = ur_x(L, (uint32_t)r->start + r->len), y = ur_y(L, r->note), h = L->rh - 1, w, x,
-            tail, sm = (int32_t)roll_semis(), py = 0, lx = 0;
-    int plain = (r->flags & RF_PLAIN) != 0;
+            tail, sm = (int32_t)roll_semis(), py = 0, lx = 0, y0c;
+    int plain = (r->flags & RF_PLAIN) != 0, glide;
     if (x1 <= L->gx || x0 >= L->gx + L->gw)
         return;
     x1 = x1 > x0 + 1 ? x1 : x0 + 2;
     w = x1 - x0;
     h = h < 1 ? 1 : h;
+    y0c = y;
     tail = h >= 4 ? (w / 4 < h / 2 ? w / 4 : h / 2) * (128 - (int32_t)r->lift) / 128 + 1 : 0;   /* slow lift: long point */
+    glide = !plain && roll_peak_ptr(r, 2) * sm >= 4096u;       /* (half a semitone or more: the bar rides its pitch) */
     for (x = 0; x < w; x++) {
-        int32_t xx = x0 + x, inset = 0, hh;
+        int32_t xx = x0 + x, inset = 0, hh, yo = 0;
         uint16_t c;
         if (xx < L->gx || xx >= L->gx + L->gw)
             continue;
         if (tail && x >= w - tail)                  /* the lift: the bar's end pointed */
             inset = (x - (w - tail) + 1) * (h / 2) / tail;
         hh = h - 2 * inset;
+        if (glide) {                                 /* a glide: this column on the row it sounds at (in the grid) */
+            yo = -ur_at(r, 2, x, w) * sm * L->rh / 8192;
+            yo = clamp(y + yo, L->gy, L->gy + L->gh - h) - y;
+        }
         c = plain ? T_THEME : ur.view == RV_SLIDE ? ur_sky((uint32_t)ur_at(r, 1, x, w)) :
             ur.view == RV_BEND ? ux_mix(T_RAISE, T_THEME, 40) : ur_heat((uint32_t)ur_at(r, 0, x, w));
-        cv_rect(xx, y + inset, 1, hh > 0 ? hh : 1, c);
+        cv_rect(xx, y + yo + inset, 1, hh > 0 ? hh : 1, c);
         if ((ur.view == RV_ALL || ur.view == RV_SLIDE) && !plain && h >= 5 && x % 4 == 2) {
             int32_t s = ur_at(r, 1, x, w) * (h / 2) / 127;   /* SLIDE: a tick from the top, as high as it */
-            cv_rect(xx, y + inset, 1, s > 0 ? s : 1, ur.view == RV_SLIDE ? T_TEXT : UR_SKY);
+            cv_rect(xx, y + yo + inset, 1, s > 0 ? s : 1, ur.view == RV_SLIDE ? T_TEXT : UR_SKY);
         }
+        if (x == 0)
+            y0c = y + yo;
     }
     if (x0 >= L->gx)                                /* the STRIKE: a cap, brighter the harder */
-        cv_rect(x0, y, w > 3 ? 2 : 1, h, ux_mix(T_RAISE, UR_WHITE, 35 + (int32_t)r->strike * 65 / 127));
+        cv_rect(x0, y0c, w > 3 ? 2 : 1, h, ux_mix(T_RAISE, UR_WHITE, 35 + (int32_t)r->strike * 65 / 127));
     if ((ur.view == RV_ALL || ur.view == RV_BEND) && !plain) {   /* GLIDE: a white line over the rows */
         for (x = 0; x < w + 1; x += 2) {
             int32_t xc = x < w ? x : w - 1, b = ur_at(r, 2, xc, w), yy = y + h / 2 - b * sm * L->rh / 8192;
@@ -622,8 +630,8 @@ static void rtake_cols(void)
 {
     char v[16];
     uint32_t cn = rp_get(RL_F[1]);
-    fmt_int(v, roll.h.steps / 16u);
-    draw_column(0, "LENGTH", v, roll.h.steps == 16u ? "BAR" : "BARS", VAL(0u), (int32_t)roll.h.steps * 1000 / 512,
+    fmt_int(v, roll.h.steps);                        /* (in steps: 16 a bar, a bar a detent, up to 512) */
+    draw_column(0, "LENGTH", v, "STEPS", VAL(0u), (int32_t)roll.h.steps * 1000 / 512,
                 ICON_NONE);
     draw_column(1, "QUANT", RQ_NAME[roll.h.quant % RQ_N], "", roll.h.quant ? VAL(1u) : T_DIM, (int32_t)roll.h.quant * 250,
                 ICON_NONE);

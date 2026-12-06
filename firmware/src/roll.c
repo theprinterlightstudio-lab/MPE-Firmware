@@ -465,10 +465,9 @@ static void roll_quantize(uint32_t i)
         }
     roll_edit_end();
 }
-/* the peak of a gesture of note i (0 PRESS, 1 SLIDE, 2 GLIDE: |bend|, 0..8192) */
-static uint32_t roll_peak(uint32_t i, uint32_t g)
+/* the peak of a gesture of note r (0 PRESS, 1 SLIDE, 2 GLIDE: |bend|, 0..8192) */
+static uint32_t roll_peak_ptr(const roll_note_t *r, uint32_t g)
 {
-    const roll_note_t *r = &roll.note[i % ROLL_MAX];
     uint32_t k, m = 0, v;
     for (k = 0; k < ROLL_PTS; k++) {
         v = g == 0u ? r->press[k] : g == 1u ? r->slide[k] : (uint32_t)(r->bend[k] < 0 ? -r->bend[k] : r->bend[k]);
@@ -476,6 +475,7 @@ static uint32_t roll_peak(uint32_t i, uint32_t g)
     }
     return m;
 }
+static uint32_t roll_peak(uint32_t i, uint32_t g) { return roll_peak_ptr(&roll.note[i % ROLL_MAX], g); }
 /* a gesture of note i scaled so its peak becomes `to` (a flat 0 PRESS or SLIDE: set to `to`) */
 static void roll_scale(uint32_t i, uint32_t g, uint32_t to)
 {

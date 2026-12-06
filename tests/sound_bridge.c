@@ -54,6 +54,11 @@ int main(int argc, char **argv)
         host_wire_n = 0; ota_frame_done();
         for (i = 0; i < n; i++) sysex_byte(f[i]);
         ed_service(); host_drain();
+        if (transport_req) {                       /* (TAKE op 8: a block runs the transport, as on the FM-1) */
+            uint32_t keep = host_wire_n;
+            events_block(CTL);
+            host_wire_n = keep;
+        }
         for (i = 0; i < host_wire_n; i++) printf("%02X", host_wire[i]);
         putchar('\n');
     }

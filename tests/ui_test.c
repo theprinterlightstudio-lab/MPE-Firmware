@@ -2721,7 +2721,7 @@ static int test_page_cycles(void)
         ok &= f != FAM_SEQ || PAGES[i].graph == GR_ROLL || PAGES[i].graph == GR_EVENTS || PAGES[i].graph == GR_SEQTRK ||
               PAGES[i].graph == GR_GRID64 || (PAGES[i].graph >= GR_PROLL && PAGES[i].graph <= GR_PTAKE);   /* (ARBI: ROLL NOTE TAKE) */
         ok &= f != FAM_GLO || PAGES[i].graph == GR_SONG || PAGES[i].graph == GR_GEST || PAGES[i].graph == GR_RECSET ||
-              PAGES[i].graph == GR_KEYS;   /* (1.2: GLO's only page; MPE fork: the curves, REC, KEYS) */
+              PAGES[i].graph == GR_KEYS || PAGES[i].graph == GR_MIDIP;   /* (1.2: GLO's only page; MPE fork: the curves, REC, KEYS; ARBI: MIDI) */
         ok &= f != FAM_TRK || PAGES[i].graph == GR_TRK || str_eq(PAGES[i].title, "CLOCK") || PAGES[i].graph == GR_HOMEFLT;   /* HOME's: MIXER CLOCK FILTER */
         ok &= PAGES[i].graph != GR_TRK || f == FAM_TRK;
         ui_power_on(); ui.home = 0; ui.page = (uint8_t)i; page_entered();
@@ -2757,16 +2757,16 @@ static int test_page_cycles(void)
         else if (PAGES[i].graph == GR_PATS) ui.fam_last[FAM_SEQ] = (uint8_t)i;
     ui.fam_last[FAM_SAVE] = 200u;
     ui.fam_last[FAM_ENV] = 250u;
-    open_family(FAM_GLO); ok = str_eq(cur_page()->title, "SONG");
+    open_family(FAM_GLO); ok = str_eq(cur_page()->title, "MIDI");   /* (ARBI: GLO > MIDI first) */
     open_family(FAM_SEQ); ok &= cur_page()->graph == GR_ROLL;
     open_family(FAM_ENV); ok &= str_eq(cur_page()->title, "ENV");
     open_family(FAM_SAVE); ok &= str_eq(cur_page()->title, "USER");
-    open_family(FAM_GLO); open_family(FAM_GLO);          /* (MPE fork: then REC, GLO's second page) */
+    open_family(FAM_GLO); open_family(FAM_GLO); open_family(FAM_GLO);   /* (MIDI, SONG, then REC) */
     ok &= str_eq(cur_page()->title, "REC");
     go_home(); open_family(FAM_GLO); ok &= str_eq(cur_page()->title, "REC");   /* (MPE fork: the GLO page shown last) */
     for (i = 0; i < 256u; i++) {                         /* any remembered index (the old GLOBAL 25, SYSTEM 27, ..) */
         go_home(); ui.fam_last[FAM_GLO] = (uint8_t)i; open_family(FAM_GLO);
-        ok &= (str_eq(cur_page()->title, "SONG") || (i < NPAGES && PAGES[i].fam == FAM_GLO && page_visible(i))) &&
+        ok &= (str_eq(cur_page()->title, "MIDI") || (i < NPAGES && PAGES[i].fam == FAM_GLO && page_visible(i))) &&
               ui.fam_last[FAM_GLO] == ui.page;            /* (MPE fork: GLO's own pages kept: REC, the curves) */
         go_home(); ui.fam_last[FAM_TRK] = (uint8_t)i; press(B_HOME);
         ok &= cur_page()->graph == GR_TRK && !ui.home;
@@ -2919,7 +2919,8 @@ static int test_product_ux(void)
     bad += check("1.2: HOME held still opens the menu", ui.menu == 1);
     ui_power_on();
     frames(320);                                       /* (taps further apart than a double tap: #83) */
-    press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "SONG");
+    press(B_GLO); frames(320); ok = cur_page()->fam == FAM_GLO && str_eq(cur_page()->title, "MIDI");   /* (ARBI: MIDI first) */
+    press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "SONG") && cur_page()->fam == FAM_GLO;
     press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "REC") && cur_page()->fam == FAM_GLO && !ui.home;   /* (MPE fork) */
     go_title("CLOCK"); press(B_GLO); frames(320); ok &= str_eq(cur_page()->title, "REC");   /* (the GLO page shown last) */
     bad += check("1.2: GLO opens SONG directly, again SONG (no GLOBAL, no SYSTEM, no MIXER)", ok);
@@ -3931,7 +3932,7 @@ static int test_quick_layers(void)
         btn_down(LB[i]);
         for (flash = 0, k = 0; k < 20u; k++) { frame(); flash |= ui.layer; }      /* 0.32 s */
         btn_up(LB[i]); frame();
-        ok &= !flash && !ui.home && (LB[i] == B_GLO ? str_eq(cur_page()->title, "SONG") :
+        ok &= !flash && !ui.home && (LB[i] == B_GLO ? str_eq(cur_page()->title, "MIDI") :
                                      LB[i] == B_SCL ? cur_page()->fam == FAM_SCL : str_eq(cur_page()->title, "EDIT 1"));
         hint &= msg_is(HINT[i]);
         go_home(); frame();
@@ -7225,12 +7226,12 @@ static int test_layer_lock(void)
     btn_up(B_SEQ); frame();
     ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "STEP");
     press(B_GLO); frames(400);
-    ok &= str_eq(cur_page()->title, "SONG") && !ui.lock;
+    ok &= str_eq(cur_page()->title, "MIDI") && !ui.lock;   /* (ARBI: GLO > MIDI first) */
     press(B_GLO);
     btn_down(B_GLO); frames(500);
     ok &= ui.layer == LAYER_GLO && !ui.lock;
     btn_up(B_GLO); frame();
-    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "REC");   /* (MPE fork: GLO's second page) */
+    ok &= !ui.layer && !ui.lock && str_eq(cur_page()->title, "SONG");   /* (GLO's second page) */
     press(B_SCL);
     lay_combo(B_SCL, white(2));
     key_up(white(2)); btn_up(B_SCL); frame(); frames(400);
@@ -7241,7 +7242,7 @@ static int test_layer_lock(void)
     press(B_GLO); frames(16);
     press(B_LFO); frames(16);
     press(B_GLO); frames(400);
-    ok = !ui.lock && str_eq(cur_page()->title, "SONG");   /* (another button between the taps: two taps) */
+    ok = !ui.lock && str_eq(cur_page()->title, "MIDI");   /* (another button between the taps: two taps) */
     ui_power_on();
     go_title("ENV"); frame();
     press(B_FX); press(B_FX); frames(100);

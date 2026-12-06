@@ -171,8 +171,11 @@ static int preferences(void)
     uint8_t a[4] = {0, 7, 0, 0};
     reset();
     uint32_t n = request(ED_INFO, a, 0);
+    bad += check("INFO ARBI MPE 1: 5A 01 1, PANEL (84), the FM-1 as the Virtual FM-1's controller, last",
+        host_wire[n - 4] == 0x5A && host_wire[n - 3] == 1 && host_wire[n - 2] == 1);
+    n -= 3u;
 #if FELUCCA_ROLL
-    bad += check("INFO ARBI MPE 1: 59 01 1, the piano roll's TAKE (83), last",
+    bad += check("INFO ARBI MPE 1: 59 01 1, the piano roll's TAKE (83), then PANEL's",
         host_wire[n - 4] == 0x59 && host_wire[n - 3] == 1 && host_wire[n - 2] == 1);
     n -= 3u;                                              /* (the tags before it, as the checks below read them) */
 #endif

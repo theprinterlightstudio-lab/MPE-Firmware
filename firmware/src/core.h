@@ -414,6 +414,13 @@ static midi_channel_t midi_ch[MCH_END];
 #define MPE_BEND_DEF 48u
 #define MPE_BEND_MAX 96u
 static uint8_t mpe_bend = MPE_BEND_DEF;
+/* ARBI: GLO > MIDI (ui_midip.c). midi_in_ports: which MIDI IN the notes / CCs come from, 0 USB + TRS, 1 USB, 2 TRS (realtime
+ * clock not filtered: GLO > MIDI's CLOCK picks its own); midip_route: MIDI IN's routing to go back to when MPE goes OFF;
+ * midi_seen_ms[1 USB, 2 TRS]: when a message last came in (the page's activity dots). Settings: favorites.factory[ENGI_DIGITAL]
+ * [28] MIDIP_TAG, [29] ports | route << 2 */
+static uint8_t midi_in_ports, midip_route;
+static volatile uint32_t midi_seen_ms[3];
+#define MIDIP_TAG 0xA7u
 uint8_t mpe_base_get(void);                    /* (seq.c: BASE CH, the zone's first member channel; voice.c reads it) */
 static uint8_t mpe_own[NTRK];
 #define MPE_OWN_PRES 1u

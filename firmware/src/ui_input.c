@@ -1055,6 +1055,8 @@ static void edit_param(uint32_t slot, int32_t steps)
     }
     if (ur_knob(slot, steps))                            /* ARBI: the piano roll's ROLL NOTE TAKE (ui_roll.c) */
         return;
+    if (mp_knob(slot, steps))                            /* ARBI: GLO > MIDI (ui_midip.c) */
+        return;
     if (pg->graph == GR_GRID64) {                        /* MPE fork, SEQ > GRID: CURSOR PITCH VEL LEN (ui_grid64.c) */
         grid64_knob(slot, steps);
         return;
@@ -1845,6 +1847,8 @@ static void ui_input(void)
                 break;
             }
             if (!lay && ur_oct(b == B_OCTUP))            /* ARBI, the piano roll: QUANTISE DELETE; TAKE: SAVE REVERT */
+                break;
+            if (!lay && mp_oct(b == B_OCTUP))            /* ARBI, GLO > MIDI: OCT+ MPE ON, OCT- MPE OFF */
                 break;
             if (grid64_page() && !lay) {                /* MPE fork, SEQ > GRID: OCT+ enters the step, OCT- erases it */
                 if (b == B_OCTUP)

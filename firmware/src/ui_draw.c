@@ -1187,6 +1187,8 @@ static void draw_columns(void)
     (void)motion_mask(song.sel, card_mot_mask);       /* (PLAY OFF: no scan) */
     if (ur_cols())                                      /* ARBI: the piano roll's NOTE, TAKE (ui_roll.c) */
         return;
+    if (mp_cols())                                      /* ARBI: GLO > MIDI (ui_midip.c) */
+        return;
     if (ui.home) {
         for (c = 0; c < 4u; c++) {
             int16_t *vp;

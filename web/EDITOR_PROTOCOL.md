@@ -1300,6 +1300,7 @@ the tag (or built with `FELUCCA_ROLL=0`) answers nothing.
 | 5 | `5` | CLEAR: no notes |
 | 6 | `6` | **SAVE** the take to flash (the transport is stopped first) |
 | 7 | `7` | **REVERT**: the saved take back (rc 1: none saved) |
+| 8 | `8 p` | **PLAY** (p 1) / **STOP** (p 0) the transport, as the PLAY button (the head's flag bit 3 follows) |
 
 Every reply (but op 1's, which adds its notes) is `op, rc, head`. rc: 0 ok, 1 bad request (or nothing saved), 2 flash
 (or the transport would not stop), 5 full.

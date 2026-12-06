@@ -442,13 +442,27 @@ static void rec_clear(void)
     }
 #if FELUCCA_ROLL
     if (roll_mpe()) {                                   /* ARBI: MPE mode, the piano roll's take (SAVE held on the */
-        roll_ready();                                   /* roll's pages: back to the saved one, ui_roll.c) */
-        if (!roll.h.n) {
+        int steps = !seq_is_empty(t) || motion_count(t) || glane_any[trk_index(t)];   /* roll's pages: back to the saved */
+        roll_ready();                                   /* one, ui_roll.c) AND the selected track's steps too (Arbi: */
+        if (!roll.h.n && !steps) {                      /* everything on the track, MPE or not) */
             ui_message("NOTHING TO CLEAR");
             return;
         }
-        roll_clear();
-        ui_message("TAKE CLEARED");
+        uint32_t took = roll.h.n;
+        if (took)
+            roll_clear();
+        if (steps) {
+            glane_clear(trk_index(t));
+            undo.keep = 0;
+            load_begin(t, UNDO_PAT);
+            track_defaults_steps(t);
+            load_end(t);
+            t->nheld = 0;
+            t->arp_phys = 0;
+            ui.force = 1;
+        }
+        ui_message(steps ? "TRACK CLEARED" : "TAKE CLEARED");
+        str_cpy(ui.msg2, took && steps ? "TAKE + STEPS" : steps ? "ITS STEPS" : "", sizeof ui.msg2);
         return;
     }
 #endif

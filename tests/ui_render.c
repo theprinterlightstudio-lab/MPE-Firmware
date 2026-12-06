@@ -774,7 +774,7 @@ enum { S_HOME, S_HOME_IDLE, S_MESSAGE, S_MESSAGE_KEY, S_MESSAGE_NOFILE, S_PRESET
        S_DETAIL_COND, S_DETAIL_FILL, S_AUTO_COND, S_GLO_FILL, S_SEQ_EUCLID, S_SEQ_EUCLID_DRUM, S_SEQ_EUCLID_64,
        S_MENU_SELECT, S_PROJECT_ERASE, S_CONFIRM_ERASE_PROJ, S_TOOLS_CLEAN, S_CONFIRM_CLEAN,
        S_MENU_MIDI_TRACK, S_MENU_MIDI_TCH_UNUSED, S_MENU_MIDI_AUTO, S_HOME_TRACKS_MIDI, S_MIXER_MIDI, S_EDIT_PHASE_FOLD,
-       S_PROLL, S_PROLL_PLAY, S_PROLL_WIDE, S_PROLL_EMPTY, S_PNOTE, S_PNOTE_SHAPE, S_PNOTE_NONE, S_PTAKE, S_COUNT };
+       S_PROLL, S_PROLL_PLAY, S_PROLL_WIDE, S_PROLL_EMPTY, S_PNOTE, S_PNOTE_SHAPE, S_PNOTE_NONE, S_PTAKE, S_GMIDI, S_GMIDI_OFF, S_COUNT };
 static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "message_key", "message_nofile", "presets", "presets_nofav", "user",
     "phrases", "project", "tools", "song_empty", "song", "step", "auto_steps", "auto_add_chance", "automation", "drum",
     "drum_hand", "drum_cym", "mixer", "mixer_from_home", "mixer_pan", "env", "env_dest", "lfo", "mod", "fx", "slicer", "dly", "scl", "chord", "chord_wide", "chord_off", "chord_kit", "arp",
@@ -806,7 +806,7 @@ static const char *const S_NAME[S_COUNT] = {"home", "home_idle", "message", "mes
     "layer_seq_euclid_64",
     "menu_select", "project_erase", "confirm_erase_project", "tools_clean", "confirm_clean",
     "menu_midi_track", "menu_midi_channels_unused", "menu_midi_auto_select", "home_tracks_midi", "mixer_midi", "edit_phase_fold",
-    "proll", "proll_playing", "proll_32bars", "proll_empty", "pnote", "pnote_shape", "pnote_none", "ptake"};
+    "proll", "proll_playing", "proll_32bars", "proll_empty", "pnote", "pnote_shape", "pnote_none", "ptake", "glo_midi", "glo_midi_off"};
 
 /* the STEP page's piano roll (ui_graph.c graph_roll) on track 1, stopped unless said: an empty pattern; ACID in
  * A minor; POLY chords (Am7 F C G, tied); a line with ties, slides and accents in C major; LEN 32 on its second
@@ -1290,6 +1290,12 @@ static void setup(int s)
     case S_PNOTE_NONE: roll_demo(-1); go_page(GR_PNOTE); break;
     case S_PTAKE: roll_demo(-1); go_page(GR_PTAKE); roll_rs.run = 1; roll_rs.tick = 40u * ROLL_TPS; break;
 #endif
+    case S_GMIDI:                                    /* ARBI, GLO > MIDI: MPE ON, USB + TRS, USB just played */
+        song.playing = 0; song.g[G_ROUTE] = ROUTE_MPE; midi_in_ports = 0; fm1_ms = 1000u; midi_seen_ms[1] = 990u;
+        midi_seen_ms[2] = 0; go_page(GR_MIDIP); break;
+    case S_GMIDI_OFF:                                /* MPE OFF: CH5-8, TRS only, the clock from USB */
+        song.playing = 0; song.g[G_ROUTE] = 2; midi_in_ports = 2; song.g[G_CLOCK] = 1; fm1_ms = 1000u;
+        midi_seen_ms[1] = 0; midi_seen_ms[2] = 995u; go_page(GR_MIDIP); ui.hot_col = 2; ui.hot_t = 30; break;
     case S_EDIT_PHASE_FOLD: eng(2); TSEL->p[P_E7] = 80; go_title("EDIT 2"); ui.hot_col = 3; ui.hot_t = 30; break;   /* 1.5.5 FOLD (#104) */
     case S_ALG1: case S_ALG2: case S_ALG3: case S_ALG4: case S_ALG5: case S_ALG6: case S_ALG7: case S_ALG8:
         eng(1); TSEL->p[P_E0] = (int16_t)(s - S_ALG1);      /* the 8 DIGITAL charts; FB on the odd ones, IDX high .. 0 */

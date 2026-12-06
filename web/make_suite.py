@@ -27,7 +27,7 @@ from make_site import product_of, strip_module  # noqa: E402  (the same checks a
 
 PAGES = ("index.html", "editor.html", "sound.html", "seq.html")
 FILES = ("suite.js", "arbi-mpe-1.jpg", "fukiai.ttf", "FUKIAI-LICENSE.txt", "fm1backup.js")
-EMU = ("index.html", "worklet.js", "felucca.wasm", "fonts/DotGothic16-subset.woff", "fonts/OFL.txt")
+EMU = ("index.html", "worklet.js", "arbi-mpe-1.jpg", "felucca.wasm", "fonts/DotGothic16-subset.woff", "fonts/OFL.txt")
 
 
 def mpe_version():

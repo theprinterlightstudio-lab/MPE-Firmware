@@ -77,6 +77,16 @@ int main(void)
     ok &= roll.h.steps == 512u && roll.h.quant == RQ_16 && roll.h.mode == RL_REPLACE;
     bad += check("LENGTH QUANT MODE set (bars clamped 1..32, a bad QUANT / MODE kept)", ok);
 
+    transport_req = 0;                                 /* PLAY / STOP: the transport request, as the PLAY button's */
+    a[0] = 8; a[1] = 1;
+    take(a, 2);
+    ok = host_wire[T_RC] == 0u && transport_req == 1u;
+    a[1] = 0;
+    take(a, 2);
+    ok &= host_wire[T_RC] == 0u && transport_req == 2u;
+    transport_req = 0;
+    bad += check("PLAY / STOP (op 8): the transport asked to start, then to stop", ok);
+
     a[0] = 6;
     take(a, 1);
     ok = host_wire[T_RC] == 0u && (host_wire[T_FLAGS] & 1u) && !(host_wire[T_FLAGS] & 2u);   /* (the RAM copy here; flash: persistence_test) */

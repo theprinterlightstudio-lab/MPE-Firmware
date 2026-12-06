@@ -6,7 +6,8 @@
  *     mode), the tick playing (2 x 7 bits), a change count (7 bits: read the notes again when it moves), ROLL_MAX
  *     (2 x 7 bits)
  *   a note (ED_TAKE_NOTE bytes): start, len (ticks, 2 x 7 bits each), note, strike, lift, flags (bit 0 from the keys),
- *     16 x GLIDE (v14), 16 x PRESS, 16 x SLIDE */
+ *     16 x GLIDE (v14), 16 x PRESS, 16 x SLIDE
+ *   op 8 PLAY / STOP (1 byte: 1 play, 0 stop), as the PLAY button: the head's flag 3 follows a block later */
 #if FELUCCA_ROLL
 enum { ED_TAKE = 83 };
 #define ED_TAKE_NOTE 72u
@@ -107,6 +108,8 @@ static int ed_take_handle(uint32_t cmd, const uint8_t *a, uint32_t n)
         rc = ed_flash_stop() || roll_save() ? 2u : 0u;
     } else if (op == 7u && n == 1u) {                /* REVERT: the saved take */
         rc = ed_flash_stop() ? 2u : roll_load() ? 1u : 0u;
+    } else if (op == 8u && n == 2u) {                /* PLAY (1) / STOP (0): the transport, as the FM-1's PLAY button */
+        transport_req = a[1] ? 1u : 2u;
     } else if (!(op == 0u && n <= 1u))
         rc = 1;
     ed_b(op); ed_b(rc); ed_take_head();

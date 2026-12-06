@@ -356,6 +356,7 @@ static int ed_flash_stop(void)
 #include "editor_palette.c"                  /* 1.6: CUSTOM, the user's palette (cmds 80, 81) */
 #include "editor_sound.c"                    /* ARBI MPE 1: the sound editor (cmd 82), SAVE in place */
 #include "editor_take.c"                     /* ARBI MPE 1: the piano roll's take (cmd 83) */
+#include "editor_panel.c"                    /* ARBI MPE 1: PANEL (cmd 84), the FM-1 as the Virtual FM-1's controller */
 
 /* MOTION's reply: the records of track k as (step, id, v14), a lock's id without its MOTION_LOCK bit (a 7-bit SysEx
  * byte); kinds (1.1: the ops 5..7): then one byte per record, in the same order, 0 automation, 1 lock. The query and
@@ -432,6 +433,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
         return;
     uint32_t cmd = f[3], i;
     const uint8_t *a = f + 4;
+    int r;
     uint32_t na = n - 4u;
     int16_t *vp;
     const param_desc_t *d;
@@ -449,6 +451,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
     if (ed_palette_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_sound_handle(cmd, a, na)) { ed_send(); return; }
     if (ed_take_handle(cmd, a, na)) { ed_send(); return; }
+    if ((r = ed_panel_handle(cmd, a, na)) != 0) { if (r > 0) ed_send(); return; }
     switch (cmd) {
     case ED_MOTION: {
         track_t *t = &trk[a[0]]; uint32_t rc = 0;
@@ -500,6 +503,7 @@ static void ed_handle(const uint8_t *f, uint32_t n)   /* f: the bytes between F0
 #if FELUCCA_ROLL
         ed_b(0x59); ed_b(1); ed_b(1);   /* ARBI MPE 1: TAKE (83), the piano roll (editor_take.c) */
 #endif
+        ed_b(0x5A); ed_b(1); ed_b(1);   /* ARBI MPE 1: PANEL (84), the FM-1 as the Virtual FM-1's controller */
         break;
     case ED_GET:
     case ED_SET:
@@ -966,6 +970,7 @@ static void ed_service(void)
     const uint8_t *p;
     uint32_t n;
     ed_sync();                                             /* v2 pushes (while watched) */
+    ed_panel_service();                                    /* ARBI: PANEL pushes (editor_panel.c) */
     if (!ota_frame_get(&p, &n) || n < 4u || p[0] != ED_HDR0 || p[1] != ED_HDR1 || p[2] != ED_HDR2)
         return;
     ed_w.last_ms = fm1_ms;                                 /* any request keeps WATCH alive */

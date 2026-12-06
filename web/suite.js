@@ -3,7 +3,7 @@
 // VIRTUAL FM-1 switch. Load it in <head> as a plain script, before the page's own: <script src="suite.js"></script>
 // (a page one folder down: data-base="../").
 //
-// VIRTUAL FM-1 ON: the page's Web MIDI is replaced by one port, "Felucca ARBI MPE 1 (virtual)". Its SysEx goes over
+// VIRTUAL FM-1 ON: the page's Web MIDI is replaced by one port, "ARBI MPE 1 (virtual)". Its SysEx goes over
 // a BroadcastChannel to the Virtual FM-1 page (virtual/index.html: the firmware itself, compiled to WebAssembly,
 // with its editor handler), which must be open in another tab of the same site. The installer gets a virtual FM-1
 // of its own (the update protocol: the running firmware, its loader, the reboot), which checks every byte it reads.
@@ -20,7 +20,7 @@
   try { on = localStorage.getItem(KEY) === "1"; } catch (e) {}
   if (page === "virtual") on = false;               // the Virtual FM-1 page itself uses real MIDI (the Seaboard)
 
-  const NAME = "Felucca ARBI MPE 1 (virtual)";
+  const NAME = "ARBI MPE 1 (virtual)";
   const chan = "BroadcastChannel" in window ? new BroadcastChannel("arbi-vfm1") : null;
   const me_id = Math.random().toString(36).slice(2);
   let alive = false, lastPong = 0;

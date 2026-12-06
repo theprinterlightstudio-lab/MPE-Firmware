@@ -162,6 +162,10 @@ static int settings_import(persist_t *p, int n)
         kv_curve = (int8_t)(p->mpe_more[4] >= 1u && p->mpe_more[4] <= 11u ? (int32_t)p->mpe_more[4] - 6 : 0);
 #if defined(FELUCCA_FAVORITES) && defined(CBOX_TAG)
         cbox_unpack(favorites.factory[ENGI_DIGITAL][30], favorites.factory[ENGI_DIGITAL][31]);   /* ARBI: SCL > BOX */
+        if (favorites.factory[ENGI_DIGITAL][28] == MIDIP_TAG) {   /* ARBI: GLO > MIDI's IN ports, the route MPE OFF returns to */
+            midi_in_ports = (uint8_t)(favorites.factory[ENGI_DIGITAL][29] & 3u) % 3u;
+            midip_route = (uint8_t)((favorites.factory[ENGI_DIGITAL][29] >> 2) % ROUTE_MPE);
+        }
 #endif
 #if FELUCCA_BT
         bt_off = (uint8_t)(p->mpe_more[5] & 1u);        /* GLO > BT (radio.c): OFF, the remembered device */
@@ -207,6 +211,8 @@ static void settings_export(persist_t *p)
 #ifdef CBOX_TAG
     favorites.factory[ENGI_DIGITAL][30] = CBOX_TAG;   /* ARBI: SCL > BOX (chord_box.c; DIGITAL is never selectable) */
     favorites.factory[ENGI_DIGITAL][31] = cbox_pack();
+    favorites.factory[ENGI_DIGITAL][28] = MIDIP_TAG;  /* ARBI: GLO > MIDI (ui_midip.c) */
+    favorites.factory[ENGI_DIGITAL][29] = (uint8_t)(midi_in_ports % 3u | (midip_route % ROUTE_MPE) << 2);
 #endif
     memcpy(&p->favorites, &favorites, sizeof favorites);
     favorites_ml_bind();

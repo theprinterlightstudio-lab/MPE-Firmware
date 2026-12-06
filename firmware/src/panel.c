@@ -57,11 +57,25 @@ static uint32_t panel_btn_of(uint32_t matrix_id)        /* label of a matrix but
 
 /* steps of a role, + = clockwise */
 static uint8_t panel_moved;                     /* a knob turned since ui.c scr_input last looked (SCREEN OFF) */
+/* ARBI MPE 1, PANEL (editor_panel.c): while the Virtual FM-1 listens, the detents each knob turned, for its next push */
+static uint8_t panel_remote_on;
+static int8_t panel_remote[NE];
+static int8_t panel_echo[NE];                   /* detents the page sent (PANEL op 3): not sent back to it */
 static int32_t panel_enc(uint32_t role)
 {
     int32_t s = fm1_enc_take(panel.enc[role]) * panel.dir[role];
     if (s)
         panel_moved = 1;
+    if (s && panel_remote_on && role < NE) {
+        int32_t t = s, e = panel_echo[role], r;
+        if (e && (e > 0) == (t > 0)) {          /* the page's own turn coming back: absorbed */
+            int32_t a = (e > 0 ? e : -e) < (t > 0 ? t : -t) ? e : t;
+            panel_echo[role] = (int8_t)(e - a);
+            t -= a;
+        }
+        r = panel_remote[role] + t;
+        panel_remote[role] = (int8_t)(r > 100 ? 100 : r < -100 ? -100 : r);
+    }
     return s;
 }
 

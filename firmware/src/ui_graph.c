@@ -46,6 +46,7 @@ static void graph_bt(void)
 #endif
 #include "ui_grid64.c"                               /* MPE fork: SEQ > GRID, the 64 steps */
 #include "ui_roll.c"                                 /* ARBI MPE 1: SEQ in MPE mode, the piano roll */
+#include "ui_midip.c"                                /* ARBI MPE 1: GLO > MIDI, MPE ON/OFF, ports */
 
 /* Matches voice.c: attack is linear, decay and release are exponential
  * (env += (target - env) * k each tick, ~99 % after the set time). Time
@@ -1162,7 +1163,7 @@ static int32_t song_follow(const song_lay_t *L)
 
 /* MENU > LARGE's strip under the tall cards (ui.c LK_TALL): HOME's scope, ENV's ADSR, LFO's wave,
  * MIXER's tracks drawn small; on the other pages the page's title and number (their charts need the whole panel) */
-enum { SK_NONE, SK_SCOPE, SK_ADSR, SK_LFO, SK_TRK, SK_TITLE, SK_GEST, SK_ROLL };   /* (SK_ROLL: ARBI, ui_roll.c) */   /* (SK_GEST: MPE fork, ui_gest.c) */
+enum { SK_NONE, SK_SCOPE, SK_ADSR, SK_LFO, SK_TRK, SK_TITLE, SK_GEST, SK_ROLL, SK_MIDIP };   /* (SK_ROLL: ARBI, ui_roll.c) */   /* (SK_GEST: MPE fork, ui_gest.c) */
 static uint32_t strip_kind(void)
 {
     uint32_t g;
@@ -1172,7 +1173,7 @@ static uint32_t strip_kind(void)
         return SK_SCOPE;
     g = cur_page()->graph;
     return g == GR_ADSR ? SK_ADSR : g == GR_LFO ? SK_LFO : g == GR_TRK ? SK_TRK : g == GR_GEST ? SK_GEST :
-           FELUCCA_ROLL && (g == GR_PNOTE || g == GR_PTAKE) ? SK_ROLL : SK_TITLE;
+           FELUCCA_ROLL && (g == GR_PNOTE || g == GR_PTAKE) ? SK_ROLL : g == GR_MIDIP ? SK_MIDIP : SK_TITLE;
 }
 /* the page's title and its number in its family ("ENV DEST 2/2", EDIT: the engine's "OSC 1/2"); the piano roll: its
  * scale ("C MIN"); ti holds 20 (the footer, the strip) */
@@ -1261,6 +1262,8 @@ static uint32_t graph_signature(void)
 #endif
     if (roll_page_g(pg->graph))                      /* ARBI: the piano roll's (ui_roll.c) */
         h ^= ur_sig() * 2654435761u;
+    if (pg->graph == GR_MIDIP)                       /* ARBI, GLO > MIDI: the activity dots, the settings */
+        h ^= mp_sig() * 2246822519u;
     if (pg->graph == GR_GROUTE)                      /* MPE fork: the routes */
         h ^= gr_sig() * 2654435761u;
     if (pg->graph == GR_GEST) {                      /* MPE fork: the curves (the sound's, GLOBAL's), the knob turned */
@@ -2671,6 +2674,7 @@ static void draw_graph(void)
         else if (k == SK_LFO) graph_lfo(t, c);
         else if (k == SK_GEST) graph_gest(c);
         else if (k == SK_ROLL) { cv_oy = 0; ur_graph(LG_H_GRAPH); }   /* (ARBI: NOTE's curves, TAKE's take) */
+        else if (k == SK_MIDIP) { cv_oy = 0; graph_midip(); }         /* (ARBI: GLO > MIDI's connections) */
         else graph_title();
         graph_ht = 100;
     } else if (ui.home) {
@@ -2779,6 +2783,10 @@ static void draw_graph(void)
             graph_bt();
             break;
 #endif
+        case GR_MIDIP:                               /* ARBI, GLO > MIDI (ui_midip.c) */
+            cv_oy = 0;
+            graph_midip();
+            break;
         case GR_KEYS:                                /* MPE fork, GLO > KEYS */
             cv_oy = 0;
             panel_note(kv_on ? "VELOCITY FROM THE KEYS" : "EVERY KEY AT FIXED", kv_on ? "CURVE: - SOFTER, + HARDER" :

@@ -309,6 +309,8 @@ if [ -f build/gen/felucca_tables.h ]; then
     run "ARBI sound editor: SOUND (82) gestures and routes, SAVE in place (factory store, own user slot), reload, FORGET, full, power cycle" "$OUT/sound_editor_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/take_editor_test" tests/take_editor_test.c -lm
     run "ARBI piano roll over the editor: TAKE (83) head, notes put / read / replaced / deleted, LENGTH QUANT MODE, SAVE CLEAR REVERT, full" "$OUT/take_editor_test"
+    $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/panel_remote_test" tests/panel_remote_test.c -lm
+    run "ARBI PANEL (84): the FM-1 as the Virtual FM-1's controller, both ways, keep-alive" "$OUT/panel_remote_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/e2_presets_test" tests/e2_presets_test.c -lm
     run "ARBI Equator2-style sounds: ANALOG / M1 appended, extra records load (TYPE, LFO, matrix, curves, routes)" "$OUT/e2_presets_test"
     $CC -O1 -w -Ibuild/gen -Ifirmware/src -o "$OUT/panic_test" tests/panic_test.c -lm

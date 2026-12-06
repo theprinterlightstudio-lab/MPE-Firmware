@@ -45,6 +45,7 @@ static const struct { const char *title, *hint; } HELP_PAGE[] = {
     {"VOICE 2", "[K2]DETUNE[K3]PAN[K4]MUTE"},
     {"VOICE 3", "[K1]STEREO SPREAD[EDIT]EDIT 1"},
     {"KEYS", "[K1]VEL[K2]CURVE[K3]FIXED"},           /* (MPE fork: GLO > KEYS) */
+    {"MIDI", "[OCT+]MPE ON[OCT-]MPE OFF[K3]IN"},         /* (ARBI: GLO > MIDI, ui_midip.c) */
     {"GESTURES", "[K2]TO[K3]DEPTH[SAVE]KEEP"},             /* (MPE fork: EDIT > GESTURES) */
     {"SONG", "[K1]SECTION[KEYS]A-D[PLAY]SONG"},
     {"USER", "[K1]SLOT[OCT+]SAVE[SAVE]PRESETS"},
