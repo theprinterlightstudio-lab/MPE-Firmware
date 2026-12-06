@@ -114,6 +114,8 @@ if (typeof registerProcessor === "function") {
         this.sysexOut();
       }
       else if (m.type === "visible") this.period = m.on ? 1 / 30 : 1 / 4;
+      else if (m.type === "vis") { this.vis = Array.isArray(m.modes) ? m.modes.filter((x) => x >= 0 && x < 6).slice(0, 6) : []; this.visT = 0; }   // (Stream Deck VISUALIZER dials)
+      else if (m.type === "strip") { this.wantStrip = !!m.on; this.sentStrip = -1; }   // (a Stream Deck is there)
     }
 
     sysexOut() {                                      // the device's SysEx out (replies, pushes) to the page
@@ -147,7 +149,28 @@ if (typeof registerProcessor === "function") {
         msg.cards = [0, 1, 2, 3].map((c) => ({ label: str(c * 56, 16), val: str(c * 56 + 16, 16), unit: str(c * 56 + 32, 12),
                                                ratio: dv.getInt32(c * 56 + 44, true), dim: dv.getInt32(c * 56 + 48, true) }));
       }
+      if (ex.web_sound_name) {                        // ARBI MPE 1: the sound's name (the Stream Deck PRESETS dial)
+        const nb = new Uint8Array(mem, ex.web_sound_name(), 16);
+        let pn = ""; for (let i = 0; i < 16 && nb[i]; i++) pn += String.fromCharCode(nb[i]);
+        if (pn !== this.sentName) { this.sentName = pn; msg.pname = pn; }
+      }
       const transfer = [];
+      if (ex.web_strip_draw && this.wantStrip) {      // ARBI MPE 1: the Stream Deck PRESET dial strip (200 x 100)
+        const g = ex.web_strip_draw();
+        if (g !== this.sentStrip) {
+          this.sentStrip = g;
+          msg.strip = new Uint16Array(mem, ex.web_strip_px(), 200 * 100).slice();
+          transfer.push(msg.strip.buffer);
+        }
+      }
+      if (ex.web_vis_draw && this.vis && this.vis.length && currentTime - (this.visT || 0) >= 0.1) {   // ARBI: VISUALIZER strips, 10 a second
+        this.visT = currentTime;
+        msg.vis = this.vis.map((mode) => {
+          const px = new Uint16Array(ex.memory.buffer, ex.web_vis_draw(mode), 240 * 120).slice();
+          transfer.push(px.buffer);
+          return { mode, px };
+        });
+      }
       const draws = ex.web_screen_draws();
       if (draws !== this.sentDraws) {
         this.sentDraws = draws;
@@ -159,7 +182,7 @@ if (typeof registerProcessor === "function") {
         this.sentWrites = writes;
         msg.sectors = storeSectors(new Uint8Array(mem, ex.web_nor(), ex.web_nor_size()));
       }
-      if (msg.leds || msg.fb || msg.sectors || msg.cards || msg.load !== undefined) this.port.postMessage(msg, transfer);
+      if (msg.leds || msg.fb || msg.sectors || msg.cards || msg.strip || msg.vis || msg.pname !== undefined || msg.load !== undefined) this.port.postMessage(msg, transfer);
     }
 
     // A click's down and up can arrive within one render quantum, but the FM-1's contacts never close for less than

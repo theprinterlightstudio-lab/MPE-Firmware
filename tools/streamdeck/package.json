@@ -4,13 +4,14 @@
   "type": "module",
   "description": "Stream Deck plugin: plays the Virtual Arbi MPE (web/emu) and a linked FM-1",
   "scripts": {
-    "build": "esbuild src/plugin.js --bundle --platform=node --format=esm --target=node20 --outfile=com.arbi.virtualmpe.sdPlugin/bin/plugin.js \"--banner:js=import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
+    "build": "esbuild src/plugin.js --bundle --platform=node --format=esm --target=node20 --external:@julusian/midi --outfile=com.arbi.virtualmpe.sdPlugin/bin/plugin.js \"--banner:js=import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\"",
     "validate": "streamdeck validate com.arbi.virtualmpe.sdPlugin",
     "pack": "streamdeck pack com.arbi.virtualmpe.sdPlugin --output dist --force"
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.7",
-    "ws": "^8.23.1"
+    "ws": "^8.23.1",
+    "@julusian/midi": "^3.9.0"
   },
   "devDependencies": {
     "@elgato/cli": "^1.10.6",

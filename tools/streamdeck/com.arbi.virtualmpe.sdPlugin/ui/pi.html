@@ -21,6 +21,13 @@ const FORMS = {
   dial: [["role", "Knob", ROLES, "K1"], ["press", "Push / tap", [["NONE", "nothing"], ...opts(BTN)], "NONE"],
          ["speed", "Detents / tick", [["1", "1"], ["2", "2"], ["4", "4"]], "1"]],
   screen: [],
+  link: [["port", "MIDI port", "ports", ""]],
+  vis: [["mode", "Visualizer", [["SCOPE", "SCOPE (waveform)"], ["OSC", "OSC (two cycles)"], ["SPECTRUM", "SPECTRUM"], ["LFO", "LFO"], ["ORBIT", "ORBIT (MPE fingers on the keys)"], ["MPE", "MPE (glide, press, slide)"]], "SCOPE"],
+        ["turn", "Turning", [["MODE", "picks the next visualizer"], ["PRESETS", "PRESETS"], ["SELECT", "SELECT"], ["ALGORITHM", "ALGORITHM"], ["K1", "KNOB 1"], ["K2", "KNOB 2"], ["K3", "KNOB 3"], ["K4", "KNOB 4"], ["MASTER", "MASTER"]], "MODE"],
+        ["press", "Push / tap", [["NONE", "nothing"], ...opts(BTN)], "NONE"]],
+  preset: [["turn", "Turning", [["PRESETS", "PRESETS (next / previous sound)"], ["SELECT", "SELECT"], ["ALGORITHM", "ALGORITHM (track)"], ["NONE", "nothing"]], "PRESETS"],
+           ["press", "Push / tap", [["NONE", "nothing"], ...opts(BTN)], "NONE"],
+           ["speed", "Detents / tick", [["1", "1"], ["2", "2"], ["4", "4"]], "1"]],
 };
 const HINTS = {
   button: "Hold two Button keys together for combos (REC + HOME = PANIC), or set “Held with”.",
@@ -28,6 +35,9 @@ const HINTS = {
   keybed: "F3 .. G5, the FM-1's 27 rubber keys. Lights as the slit does.",
   dial: "The touch strip shows this knob's part of the Virtual Arbi MPE's screen.",
   screen: "Shows the Virtual Arbi MPE's screen.",
+  link: "Pick the FM-1's MIDI port (Refresh after plugging it in; Auto finds ARBI MPE 1), then press the key to play the FM-1 itself over USB, no browser. While it is on, Windows lets no other program use that port: the web page, the editor, FM Buddy or a DAW. MASTER, the screen and the visualizers need the page.",
+  vis: "The strip shows one of the firmware's graphs live (ten frames a second). Turn the dial to switch visualizers.",
+  preset: "The strip shows the sound's category, engine and name, drawn by the firmware as on its screen.",
 };
 window.connectElgatoStreamDeckSocket = (port, uuid, event, info, actionInfo) => {
   const ai = JSON.parse(actionInfo), kind = ai.action.split(".").pop(), s = Object.assign({}, ai.payload.settings || {});
@@ -35,10 +45,42 @@ window.connectElgatoStreamDeckSocket = (port, uuid, event, info, actionInfo) => 
   ws.onopen = () => ws.send(JSON.stringify({ event, uuid }));
   const save = () => ws.readyState === 1 && ws.send(JSON.stringify({ event: "setSettings", context: uuid, payload: s }));
   const f = document.getElementById("f");
+  let fillPorts = null;
+  const ask = () => ws.readyState === 1 && ws.send(JSON.stringify({ event: "sendToPlugin", action: ai.action, context: uuid, payload: { get: "ports" } }));
+  ws.onmessage = (e) => {                                  // from the plugin: the ports, the link's state
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.event !== "sendToPropertyInspector" || !m.payload) return;
+    const p = m.payload;
+    if (p.ports && fillPorts) fillPorts(p.ports.out || [], s.port || "");
+    if (p.ports && p.ports.error) p.status = "MIDI: " + p.ports.error;
+    const st = document.getElementById("status"); if (st && p.status) st.textContent = p.status;
+  };
   for (const [key, name, choices, def] of FORMS[kind] || []) {
     const l = document.createElement("label"); l.textContent = name;
     let el;
     if (choices === "text") { el = document.createElement("input"); el.placeholder = "(the button's name)"; }
+    else if (choices === "ports") {                       // the MIDI ports the plugin sees (Windows / Mac), to pick from
+      el = document.createElement("select");
+      fillPorts = (out, cur) => {
+        el.innerHTML = "";
+        el.add(new Option("Auto (finds ARBI MPE 1)", ""));
+        const names = [...out];
+        if (cur && !names.includes(cur)) names.push(cur);
+        for (const n of names) el.add(new Option(n + (/virtual/i.test(n) ? "  (the Virtual one: not the FM-1)" : /arbi mpe|felucca/i.test(n) ? "  (FM-1)" : "") + (out.includes(n) ? "" : "  (not plugged in)"), n));
+        el.value = cur || "";
+      };
+      fillPorts([], s[key] || "");
+      const b = document.createElement("button"); b.textContent = "Refresh"; b.type = "button";
+      b.onclick = () => ask();
+      const box = document.createElement("div"); box.style.cssText = "display:flex;gap:6px;min-width:0"; el.style.cssText = "flex:1;min-width:0";
+      b.style.cssText = "background:#555;color:#eee;border:0;border-radius:3px;padding:4px 8px;font:inherit;cursor:pointer";
+      box.append(el, b);
+      if (s[key] === undefined) s[key] = def;
+      el.addEventListener("change", () => { s[key] = el.value; save(); });
+      l.appendChild(box); f.appendChild(l);
+      const st = document.createElement("p"); st.id = "status"; st.style.color = "#e8e8e8"; f.appendChild(st);
+      continue;
+    }
     else { el = document.createElement("select"); for (const [v, t] of choices) el.add(new Option(t, v)); }
     if (s[key] === undefined) s[key] = def;
     el.value = s[key];
@@ -46,6 +88,6 @@ window.connectElgatoStreamDeckSocket = (port, uuid, event, info, actionInfo) => 
     l.appendChild(el); f.appendChild(l);
   }
   document.getElementById("hint").textContent = HINTS[kind] || "";
-  ws.onopen = () => { ws.send(JSON.stringify({ event, uuid })); save(); };
+  ws.onopen = () => { ws.send(JSON.stringify({ event, uuid })); save(); if (kind === "link") ask(); };
 };
 </script></body></html>

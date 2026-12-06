@@ -12,6 +12,12 @@ static uint32_t p_keys(void)
 {
     return host_wire[8] | (uint32_t)host_wire[9] << 7 | (uint32_t)host_wire[10] << 14 | (uint32_t)host_wire[11] << 21;
 }
+static uint32_t sec_seen_after_face(void)            /* (op 5 in what just came out) */
+{
+    for (uint32_t j = 0; j + 6u < host_wire_n; j++)
+        if (host_wire[j] == 0xF0 && host_wire[j + 4] == ED_PANEL && host_wire[j + 5] == 5u) return 1;
+    return 0;
+}
 static void service(void) { host_wire_n = 0; ed_service(); host_drain(); }
 
 /* the state sections (op 5) in what came out: kept per section */
@@ -145,6 +151,27 @@ int main(void)
               trk[2].eng_req == eng2 && mpe_gest_glob[5] == 33 && !memcmp(song.g, g0, sizeof g0) &&
               !ui.home && ui.page == page && !memcmp(ui.fam_last, fam, sizeof fam);
         bad += check("PANEL state taken: preset, the sound's values, curves (track + GLOBAL), globals, engine, page, page memory", ok);
+    }
+    {   /* the Stream Deck plugin (84 01 02): the face, op 7, once, and again only when it changes */
+        uint32_t faces = 0, i, len = 0, sel;
+        uint8_t b[3] = {1, 2};
+        pnl(b, 2);
+        for (i = 0; i < 6u; i++) {
+            fm1_ms += 60u; host_wire_n = 0; ed_service(); host_drain();
+            for (uint32_t j = 0; j + 6u < host_wire_n; j++)
+                if (host_wire[j] == 0xF0 && host_wire[j + 4] == ED_PANEL && host_wire[j + 5] == 7u) {
+                    uint32_t k = j;
+                    while (k < host_wire_n && host_wire[k] != 0xF7) k++;
+                    len = k - j - 6u;
+                    faces++;
+                }
+        }
+        ok = faces == 1u && len == 13u + 5u + 16u + 8u + 4u * 29u && !sec_seen_after_face();
+        sel = song.sel; song.sel = (sel + 1u) % NTRK;
+        fm1_ms += 60u; host_wire_n = 0; ed_service(); host_drain();
+        ok &= host_wire_n > 0u;
+        song.sel = (uint8_t)sel;
+        bad += check("PANEL face (op 7) for the Stream Deck plugin: sent once, again when it changes; no state sections", ok);
     }
     printf("%s\n", bad ? "PANEL TEST FAILED" : "panel remote tests passed");
     return bad != 0;

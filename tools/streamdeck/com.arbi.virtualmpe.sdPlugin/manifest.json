@@ -2,9 +2,9 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.arbi.virtualmpe",
   "Name": "Virtual Arbi MPE",
-  "Version": "1.0.0.0",
+  "Version": "1.5.0.0",
   "Author": "Arbi",
-  "Description": "Plays the Virtual Arbi MPE (the FM-1 emulator page) and, through it, a linked FM-1: its 14 buttons, 7 knobs, MASTER and 27 keys, with their lights and the BANNER knobs on the touch strip.",
+  "Description": "Plays the Virtual Arbi MPE (the FM-1 emulator page) or, with the FM-1 USB link key, the FM-1 itself over USB: its 14 buttons, 7 knobs, MASTER and 27 keys, with their lights, the preset name and the BANNER knobs on the touch strip.",
   "Category": "Virtual Arbi MPE",
   "CategoryIcon": "imgs/category",
   "Icon": "imgs/plugin",
@@ -29,6 +29,21 @@
   },
   "PropertyInspectorPath": "ui/pi.html",
   "Actions": [
+    {
+      "Name": "FM-1 USB link",
+      "UUID": "com.arbi.virtualmpe.link",
+      "Icon": "imgs/act-link",
+      "Tooltip": "Plays the FM-1 itself over USB (ARBI MPE 1 firmware), no browser: press to switch on / off",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
     {
       "Name": "Button",
       "UUID": "com.arbi.virtualmpe.button",
@@ -56,6 +71,50 @@
         "layout": "layouts/knob.json",
         "TriggerDescription": {
           "Rotate": "Turn the knob",
+          "Push": "The button you chose",
+          "Touch": "The button you chose"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "Name": "Preset display",
+      "UUID": "com.arbi.virtualmpe.preset",
+      "Icon": "imgs/act-preset",
+      "Tooltip": "The sound's name and category on the touch strip; turning steps PRESETS",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/knob.json",
+        "TriggerDescription": {
+          "Rotate": "PRESETS (or the knob you chose)",
+          "Push": "The button you chose",
+          "Touch": "The button you chose"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "Name": "Visualizer",
+      "UUID": "com.arbi.virtualmpe.vis",
+      "Icon": "imgs/act-vis",
+      "Tooltip": "A live visualizer on the touch strip: SCOPE, OSC, SPECTRUM, LFO, ORBIT or MPE",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/knob.json",
+        "TriggerDescription": {
+          "Rotate": "Next / previous visualizer",
           "Push": "The button you chose",
           "Touch": "The button you chose"
         }

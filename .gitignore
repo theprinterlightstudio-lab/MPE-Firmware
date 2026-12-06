@@ -6,6 +6,8 @@ ref/
 .arbi_tmp/
 # the web suite's firmware package is published with the site (the rule above ignores *.fwsc elsewhere)
 !site/firmware/*.fwsc
+# the other MPE firmwares (FMini-1, JIANT, OberVave, InfeKt, h1), each its author's; see mpe-firmwares/README.md
+!mpe-firmwares/*.fwsc
 # kept on this PC only, not published: the Equator2 audit and name maps list ROLI's own preset names
 docs/EQUATOR2_AUDIT.md
 tools/eq2_names.json

@@ -647,6 +647,26 @@ static int32_t bk_cov(int32_t edge, int32_t d)          /* 0 .. 16: how much of 
     int32_t v = edge - d + 8;
     return v < 0 ? 0 : v > 16 ? 16 : v;
 }
+/* ARBI: the four knob cards as drawn, for the Stream Deck plugin linked straight to the FM-1 (editor_panel.c op 7);
+ * pcard_gen changes when one does */
+#ifndef WEB_CARD
+#define PCARD_ON 1
+static struct { char l[10], v[10], u[6]; int16_t r; uint8_t dim; } pcard[4];
+static uint32_t pcard_gen;
+static void pcard_put(uint32_t c, const char *l, const char *v, const char *u, int32_t r, int dim)
+{
+    char a[10], b[10], d[6];
+    str_cpy(a, l, sizeof a); str_cpy(b, v, sizeof b); str_cpy(d, u, sizeof d);
+    c &= 3u;
+    if (str_eq(a, pcard[c].l) && str_eq(b, pcard[c].v) && str_eq(d, pcard[c].u) && pcard[c].r == (int16_t)r &&
+        pcard[c].dim == (uint8_t)dim)
+        return;
+    str_cpy(pcard[c].l, a, sizeof a); str_cpy(pcard[c].v, b, sizeof b); str_cpy(pcard[c].u, d, sizeof d);
+    pcard[c].r = (int16_t)r;
+    pcard[c].dim = (uint8_t)dim;
+    pcard_gen++;
+}
+#endif
 static void draw_knob_banner(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
                              int hot, int32_t kid)
 {
@@ -837,6 +857,8 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
         unit = "";                                      /* "BPM 124 BPM", "USB OFF USB": the label says it */
 #ifdef WEB_CARD
     WEB_CARD(c, label, val, unit, ratio, vc == T_DIM);   /* (ARBI: the Virtual Arbi MPE's Stream Deck dials, felucca_web.c) */
+#else
+    pcard_put(c, label, val, unit, ratio, vc == T_DIM);  /* (ARBI: the Stream Deck plugin's dials, editor_panel.c op 7) */
 #endif
     if (xl_cap.on) {                                    /* MPE fork, XL (ui_xl.c): what the card shows, not drawn */
         struct xl_col_s *k = &xl_cap.col[c & 3u];

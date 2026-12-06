@@ -7,8 +7,14 @@
 //   page -> plugin  {t:"hello", name}  {t:"leds", leds:[litB, litK, dimB, dimK]}  {t:"img", id:"SCREEN", url} (144 x 144)
 //                   {t:"knob", id, label, val, unit, ratio (0..1000, -1: an endless knob: angle), dim, angle}
 //                   (id: "K1".."K4", "SELECT", "PRESETS", "ALGORITHM", "MASTER"; K1..K4 as the firmware's cards show them)
+//                   {t:"img", id:"PRESET", url} (200 x 100: the sound's category, engine, name, track, drawn by the firmware)
+//                   {t:"img", id:"VIS0".."VIS5", url} (200 x 100: the VISUALIZER strips, ten a second, while asked for)
+//   plugin -> page  {t:"resend"} (back from DIRECT mode: send everything again)
+//   DIRECT mode (the FM-1 USB key, fm1direct.js): the plugin plays the FM-1 itself over USB MIDI, no page
+//   plugin -> page  {t:"vis", modes:[..]} the visualizers on the dials (0 SCOPE 1 OSC 2 SPECTRUM 3 LFO 4 ORBIT 5 MPE)
 import streamDeck, { SingletonAction } from "@elgato/streamdeck";
 import { WebSocketServer } from "ws";
+import { createDirect } from "./fm1direct.js";
 
 const PORT = 8792, UUID = "com.arbi.virtualmpe";
 const BTN = ["FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"];
@@ -20,17 +26,45 @@ const keyName = (k) => NOTE[(53 + k) % 12] + (Math.floor((53 + k) / 12) - 1);   
 // ---- the page(s)
 const state = { pages: 0, leds: [0, 0, 0, 0], img: {}, knob: {} };
 const wss = new WebSocketServer({ host: "127.0.0.1", port: PORT });
-const send = (m) => { const s = JSON.stringify(m); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
+const toPage = (m) => { const s = JSON.stringify(m); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
+// DIRECT mode (fm1direct.js): the FM-1 over USB, no page. The inputs go to the FM-1; its face (LEDs, sound, cards) back
+const angle = [0, 0, 0, 0, 0, 0, 0];                      // (direct: the endless knobs' pointers, turned from here)
+const direct = createDirect({
+  log: (t) => streamDeck.logger.info(t),
+  onState: () => { refreshAll(); refreshLink(); },
+  onFace: (f) => {
+    const leds = f.leds.join(","), was = state.leds.join(",");
+    state.leds = f.leds;
+    if (leds !== was) refreshLeds();
+    f.cards.forEach((c, i) => { const id = "K" + (i + 1), k = c.label || c.val ? { id, ...c, angle: angle[3 + i] } : { id, label: "", val: "", unit: "", ratio: -1, dim: 0, angle: angle[3 + i] };
+      if (JSON.stringify(state.knob[id]) !== JSON.stringify(k)) { state.knob[id] = k; refreshImg(id); } });
+    const pk = { id: "PRESETS", label: "PRESETS", val: "", unit: "", ratio: -1, dim: 0, angle: angle[2], name: f.name };
+    if (JSON.stringify(state.knob.PRESETS) !== JSON.stringify(pk)) { state.knob.PRESETS = pk; refreshImg("PRESETS"); }
+    const u = presetFace(f);
+    if (u !== state.img.PRESET) { state.img.PRESET = u; refreshImg("PRESET"); }
+  },
+});
+const live = () => (direct.on ? direct.state().alive : state.pages > 0);
+const send = (m) => {
+  if (!direct.on) return toPage(m);
+  if (m.t === "enc" && m.role >= 0 && m.role < 7) {
+    angle[m.role] = (angle[m.role] + (m.n | 0) * 18) % 360;
+    const id = ["SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4"][m.role];
+    if (state.knob[id]) { state.knob[id] = { ...state.knob[id], angle: angle[m.role] }; refreshImg(id); }
+  }
+  direct.input(m);
+};
 wss.on("error", (e) => streamDeck.logger.error(`port ${PORT}: ${e.message}`));
 wss.on("connection", (ws) => {
-  state.pages++; refreshAll();
+  state.pages++; if (!direct.on) refreshAll(); visTell(true);
   ws.on("message", (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (direct.on) return;                                 // (direct mode: the FM-1 is the source, not a page)
     if (m.t === "leds" && Array.isArray(m.leds)) { state.leds = m.leds; refreshLeds(); }
     else if (m.t === "img" && typeof m.id === "string" && typeof m.url === "string") { state.img[m.id] = m.url; refreshImg(m.id); }
     else if (m.t === "knob" && ROLE[m.id] !== undefined) { state.knob[m.id] = m; refreshImg(m.id); }
   });
-  ws.on("close", () => { state.pages--; refreshAll(); });
+  ws.on("close", () => { state.pages--; if (!direct.on) refreshAll(); });
 });
 
 // ---- key pictures (144 x 144 SVG)
@@ -87,7 +121,10 @@ function knobSvg(id, k) {
   const label = fit(k ? k.label || ROLE_NAME[id] : ROLE_NAME[id], 10), val = k ? fit(k.val || "", 9) : "", unit = k ? fit(k.unit || "", 5) : "";
   const vs = val.length > 6 ? 22 : 30, F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
   g += `<text x="100" y="34" ${F} font-size="18" fill="#fff">${esc(label)}</text>`;
-  if (k) g += `<text x="100" y="72" ${F} font-size="${vs}" fill="#fff">${esc(val)}<tspan font-size="15" font-weight="700" dx="3">${esc(unit)}</tspan></text>`;
+  if (k && k.name !== undefined) {                         // PRESETS: the sound's name in red under the title
+    const nm = fit(k.name || "-", 12), ns = nm.length > 9 ? 13 : nm.length > 6 ? 16 : 20;
+    g += `<text x="100" y="64" ${F} font-size="${ns}" fill="#ff2a1e">${esc(nm)}</text>`;
+  } else if (k) g += `<text x="100" y="72" ${F} font-size="${vs}" fill="#fff">${esc(val)}<tspan font-size="15" font-weight="700" dx="3">${esc(unit)}</tspan></text>`;
   else g += `<text x="100" y="66" ${F} font-size="12" fill="#8a8a8e">open the Virtual</text><text x="100" y="82" ${F} font-size="12" fill="#8a8a8e">Arbi MPE page</text>`;
   const defs = `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c6c72"/><stop offset=".5" stop-color="#3a3a3f"/><stop offset="1" stop-color="#1c1c1f"/></linearGradient>` +
     `<radialGradient id="cap" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#e6e6ea"/><stop offset=".55" stop-color="#b9b9bf"/><stop offset="1" stop-color="#7c7c82"/></radialGradient>` +
@@ -96,7 +133,7 @@ function knobSvg(id, k) {
 }
 const bitOn = (m, i) => ((m >>> i) & 1) === 1;
 function btnLook(b) {
-  if (!state.pages) return "none";
+  if (!live()) return "none";
   const [litB, , dimB] = state.leds, i = BTN.indexOf(b);
   if (i < 0) return "off";
   if (b === "PLAY" && bitOn(litB, 14)) return "green";
@@ -136,7 +173,7 @@ class ButtonAction extends SingletonAction {             // one of the 14 button
 class StepAction extends SingletonAction {               // a knob a detent at a time (held: repeats)
   manifestId = `${UUID}.step`;
   timers = new Map();
-  draw(a, s) { const r = s.role || "ALGORITHM", d = +(s.dir || 1); a.setImage(keySvg(d > 0 ? "▶" : "◀", ROLE_NAME[r], state.pages ? "off" : "none")); }
+  draw(a, s) { const r = s.role || "ALGORITHM", d = +(s.dir || 1); a.setImage(keySvg(d > 0 ? "▶" : "◀", ROLE_NAME[r], live() ? "off" : "none")); }
   onWillAppear(ev) { this.draw(ev.action, ev.payload.settings); }
   onDidReceiveSettings(ev) { this.draw(ev.action, ev.payload.settings); }
   turn(s) { const r = s.role || "ALGORITHM", n = (+(s.dir || 1)) * Math.max(1, +(s.size || 1));
@@ -155,7 +192,7 @@ class KeybedAction extends SingletonAction {             // one rubber key, F3 .
   key(s) { return Math.max(0, Math.min(26, +(s.key ?? 0))); }
   draw(a, s) {
     const k = this.key(s), [, litK, , dimK] = state.leds;
-    a.setImage(slitSvg(keyName(k), !state.pages ? "none" : bitOn(litK, k) ? "lit" : bitOn(dimK, k) ? "dim" : "off"));
+    a.setImage(slitSvg(keyName(k), !live() ? "none" : bitOn(litK, k) ? "lit" : bitOn(dimK, k) ? "dim" : "off"));
   }
   onWillAppear(ev) { this.draw(ev.action, ev.payload.settings); }
   onDidReceiveSettings(ev) { this.draw(ev.action, ev.payload.settings); }
@@ -165,14 +202,14 @@ class KeybedAction extends SingletonAction {             // one rubber key, F3 .
 
 class ScreenAction extends SingletonAction {             // the screen, small (a key)
   manifestId = `${UUID}.screen`;
-  onWillAppear(ev) { const u = state.img.SCREEN; if (u) ev.action.setImage(u); }
+  onWillAppear(ev) { const u = !direct.on && state.img.SCREEN; ev.action.setImage(u || keySvg("SCREEN", direct.on ? "page only" : "", "none")); }
   onKeyDown() {}
 }
 
 class DialAction extends SingletonAction {               // a knob on a dial; its part of the screen on the strip
   manifestId = `${UUID}.dial`;
   role(s) { return ROLE[s.role] !== undefined ? s.role : "K1"; }
-  draw(a, s) { const r = this.role(s); a.setFeedback({ knob: knobSvg(r, state.pages ? state.knob[r] : null) }); }
+  draw(a, s) { const r = this.role(s); a.setFeedback({ knob: knobSvg(r, live() ? state.knob[r] || (direct.on ? { label: ROLE_NAME[r], val: r === "MASTER" ? "FM-1" : "", unit: "", ratio: -1, angle: 0, dim: 0 } : null) : null) }); }
   onWillAppear(ev) { this.draw(ev.action, ev.payload.settings); }
   onDidReceiveSettings(ev) { this.draw(ev.action, ev.payload.settings); }
   onDialRotate(ev) {
@@ -187,7 +224,133 @@ class DialAction extends SingletonAction {               // a knob on a dial; it
   }
 }
 
-const A = { button: new ButtonAction(), step: new StepAction(), keybed: new KeybedAction(), screen: new ScreenAction(), dial: new DialAction() };
+// the PRESET strip as the firmware draws it (web/emu/felucca_web.c web_strip_draw: the LCD's fonts, BANNER colours);
+// before a page is there, a placeholder in the same look
+function presetIdle() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">` +
+    `<rect width="200" height="100" fill="#780000"/><rect x="0.5" y="0.5" width="199" height="99" fill="none" stroke="#ff1e1e"/>` +
+    `<text x="8" y="21" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" fill="#f2f2f2">PRESET</text>` +
+    `<rect x="8" y="28" width="184" height="1" fill="#ff1e1e"/>` +
+    `<text x="100" y="62" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="20" fill="#ffdc00">VIRTUAL ARBI MPE</text>` +
+    `<text x="8" y="90" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="11" fill="#c8c8c8">switch it on in the browser</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+class PresetAction extends SingletonAction {             // the sound's name and category on the strip; turning: PRESETS
+  manifestId = `${UUID}.preset`;
+  turn(s) { return ROLE[s.turn] !== undefined || s.turn === "NONE" ? s.turn : "PRESETS"; }
+  draw(a) { a.setFeedback({ knob: live() && state.img.PRESET ? state.img.PRESET : presetIdle() }); }
+  onWillAppear(ev) { this.draw(ev.action); }
+  onDidReceiveSettings(ev) { this.draw(ev.action); }
+  onDialRotate(ev) {
+    const s = ev.payload.settings, r = this.turn(s), n = ev.payload.ticks * Math.max(1, +(s.speed || 1));
+    if (r === "NONE") return;
+    if (r === "MASTER") send({ t: "master", n }); else send({ t: "enc", role: ROLE[r], n });
+  }
+  onDialDown(ev) { const b = ev.payload.settings.press; if (b && b !== "NONE") pressBtn(b, true); }
+  onDialUp(ev) { const b = ev.payload.settings.press; if (b && b !== "NONE") pressBtn(b, false); }
+  onTouchTap(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") { pressBtn(b, true); setTimeout(() => pressBtn(b, false), 80); }
+  }
+}
+
+// the VISUALIZER: one of the firmware's graphs on the strip (web/emu/felucca_web.c web_vis_draw); turning picks the next
+const VIS = ["SCOPE", "OSC", "SPECTRUM", "LFO", "ORBIT", "MPE"];
+function visIdle(mode) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">` +
+    `<rect width="200" height="100" fill="#000"/><rect x="3" y="0" width="194" height="100" rx="5" fill="#161616"/>` +
+    `<text x="10" y="18" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="12" fill="#9a9a9e">${esc(VIS[mode])}</text>` +
+    `<path d="M12 60 Q 36 30 60 60 T 108 60 T 156 60 T 188 60" fill="none" stroke="#ff2a1e" stroke-width="2"/>` +
+    `<text x="100" y="90" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="11" fill="#9a9a9e">switch on the Virtual Arbi MPE</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+const visMode = new Map();                                // action id -> its mode (for the page's list)
+function visModes() { return [...new Set(visMode.values())].sort(); }
+let visSent = "";
+function visTell(force) { const m = visModes(), k = m.join(","); if (force || k !== visSent) { visSent = k; send({ t: "vis", modes: m }); } }
+class VisAction extends SingletonAction {
+  manifestId = `${UUID}.vis`;
+  mode(s) { const m = VIS.indexOf(s.mode); return m >= 0 ? m : 0; }
+  draw(a, s) { const m = this.mode(s), u = !direct.on && state.pages ? state.img["VIS" + m] : null; a.setFeedback({ knob: u || visIdle(m) }); }
+  onWillAppear(ev) { visMode.set(ev.action.id, this.mode(ev.payload.settings)); visTell(); this.draw(ev.action, ev.payload.settings); }
+  onWillDisappear(ev) { visMode.delete(ev.action.id); visTell(); }
+  onDidReceiveSettings(ev) { visMode.set(ev.action.id, this.mode(ev.payload.settings)); visTell(); this.draw(ev.action, ev.payload.settings); }
+  async onDialRotate(ev) {
+    const s = ev.payload.settings;
+    if (s.turn && s.turn !== "MODE") {                    // (or a knob of the FM-1)
+      const n = ev.payload.ticks;
+      if (s.turn === "MASTER") send({ t: "master", n }); else if (ROLE[s.turn] !== undefined) send({ t: "enc", role: ROLE[s.turn], n });
+      return;
+    }
+    const m = ((this.mode(s) + (ev.payload.ticks > 0 ? 1 : -1)) % VIS.length + VIS.length) % VIS.length;
+    const ns = { ...s, mode: VIS[m] };
+    await ev.action.setSettings(ns);
+    visMode.set(ev.action.id, m); visTell(); this.draw(ev.action, ns);
+  }
+  onDialDown(ev) { const b = ev.payload.settings.press; if (b && b !== "NONE") pressBtn(b, true); }
+  onDialUp(ev) { const b = ev.payload.settings.press; if (b && b !== "NONE") pressBtn(b, false); }
+  onTouchTap(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") { pressBtn(b, true); setTimeout(() => pressBtn(b, false), 80); }
+  }
+}
+
+// DIRECT mode's PRESET strip, drawn here in the firmware's BANNER look (the FM-1 sends the texts, not pictures)
+function presetFace(f) {
+  const nm = f.name || f.engine || "-", ns = nm.length > 12 ? 18 : nm.length > 9 ? 22 : nm.length > 6 ? 26 : 30;
+  const F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">` +
+    `<rect width="200" height="100" fill="#780000"/><rect x="0.5" y="0.5" width="199" height="99" fill="none" stroke="#ff1e1e"/>` +
+    `<text x="8" y="22" ${F} font-size="15" fill="#f2f2f2">${esc(f.cat === "-" ? "SOUND" : f.cat)}</text>` +
+    `<text x="192" y="22" text-anchor="end" ${F} font-size="15" fill="#f2f2f2">${esc(f.engine)}</text>` +
+    `<rect x="8" y="28" width="184" height="1" fill="#ff1e1e"/>` +
+    `<text x="100" y="${58 + ns / 3}" text-anchor="middle" ${F} font-size="${ns}" fill="#ffdc00">${esc(nm)}</text>` +
+    `<text x="8" y="91" ${F} font-size="11" fill="#c8c8c8">TR${f.sel + 1}${f.user ? "  USER " + f.user : ""}${f.playing ? "  \u25B6" : ""}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+
+// the FM-1 USB key: DIRECT mode on / off (kept in the plugin's global settings), its state on the key
+const link = { on: false, port: "" };
+function linkSvg() {
+  const d = direct.state(), F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
+  const [face, ink, sub] = !link.on ? ["#3a3934", "#f2f2f2", "OFF"] : d.alive ? ["#7dff8a", "#111", "LINKED"] : d.open ? ["#f5b70a", "#111", "NO ANSWER"] : ["#ff3b30", "#fff", "NOT FOUND"];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#1d1d1f"/>` +
+    `<rect x="10" y="10" width="124" height="124" rx="18" fill="${face}"/>` +
+    `<text x="72" y="58" text-anchor="middle" ${F} font-size="26" fill="${ink}">FM-1</text>` +
+    `<text x="72" y="88" text-anchor="middle" ${F} font-size="22" fill="${ink}">USB</text>` +
+    `<text x="72" y="116" text-anchor="middle" ${F} font-size="${sub.length > 7 ? 15 : 18}" fill="${ink}">${sub}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+function refreshLink() {
+  for (const x of A.link.actions) x.setImage(linkSvg());
+  streamDeck.ui.sendToPropertyInspector({ status: linkStatus() }).catch(() => {});
+}
+function linkSet(on, port) {
+  const was = link.on;
+  link.on = !!on; link.port = port || "";
+  direct.set(link.on, link.port);
+  if (was && !link.on) toPage({ t: "resend" });             // (back to the page: it sends everything again)
+  refreshAll(); refreshLink();
+}
+function linkStatus() {
+  const d = direct.state();
+  return !link.on ? "OFF" : d.alive ? `LINKED: ${d.port}` : d.open ? `NO ANSWER: ${d.port} (rebuild the FM-1 firmware for LEDs / names)` : "NOT FOUND: plugged in? another program has the port?";
+}
+class LinkAction extends SingletonAction {
+  manifestId = `${UUID}.link`;
+  async onSendToPlugin(ev) {                              // the settings page asks for the ports (and the link's state)
+    const p = ev.payload || {};
+    if (p.get === "ports") await streamDeck.ui.sendToPropertyInspector({ ports: direct.ports(), status: linkStatus(), port: link.port });
+  }
+  onWillAppear(ev) { ev.action.setImage(linkSvg()); }
+  async onDidReceiveSettings(ev) { const p = ev.payload.settings.port || ""; if (p !== link.port) { linkSet(link.on, p); await streamDeck.settings.setGlobalSettings({ ...link }); } }
+  async onKeyDown(ev) {
+    linkSet(!link.on, ev.payload.settings.port || link.port);
+    await streamDeck.settings.setGlobalSettings({ ...link });
+  }
+}
+
+const A = { link: new LinkAction(), vis: new VisAction(), preset: new PresetAction(), button: new ButtonAction(), step: new StepAction(), keybed: new KeybedAction(), screen: new ScreenAction(), dial: new DialAction() };
 for (const a of Object.values(A)) streamDeck.actions.registerAction(a);
 
 async function each(a, fn) { for (const x of a.actions) { try { await fn(x, await x.getSettings()); } catch {} } }
@@ -197,12 +360,18 @@ function refreshLeds() {
 }
 function refreshImg(id) {
   if (id === "SCREEN") { for (const x of A.screen.actions) x.setImage(state.img.SCREEN); return; }
+  if (id === "PRESET") { for (const x of A.preset.actions) A.preset.draw(x); return; }
+  if (id.startsWith("VIS")) { each(A.vis, (x, s) => { if ("VIS" + A.vis.mode(s) === id) A.vis.draw(x, s); }); return; }
   each(A.dial, (x, s) => { if (A.dial.role(s) === id) A.dial.draw(x, s); });
 }
 function refreshAll() {
-  if (!state.pages) { state.img = {}; state.knob = {}; }
+  if (!live()) { state.img = {}; state.knob = {}; }
   refreshLeds();
   each(A.step, (x, s) => A.step.draw(x, s));
   each(A.dial, (x, s) => A.dial.draw(x, s));
+  for (const x of A.preset.actions) A.preset.draw(x);
+  each(A.vis, (x, s) => A.vis.draw(x, s));
 }
-streamDeck.connect();
+streamDeck.connect().then(async () => {
+  try { const g = await streamDeck.settings.getGlobalSettings(); if (g && g.on) linkSet(true, g.port || ""); } catch {}
+});

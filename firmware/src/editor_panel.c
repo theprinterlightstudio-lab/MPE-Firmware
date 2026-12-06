@@ -21,6 +21,8 @@ static struct {
     uint8_t on, st, rr;                                 /* st: the page asked for the state (84 01 01) */
     uint32_t last_ms, btn, keys, in_btn, in_keys;      /* in_: what the page holds (op 3), by label / key */
     uint32_t st_ms, sent, h[EDP_NSEC];                 /* the state sections: sent = bit per section sent, h its hash */
+    uint8_t face;                                       /* the Stream Deck plugin asked for the face (84 01 02): op 7 */
+    uint32_t face_ms, face_h;
 } edp;
 #ifndef FM1_INPUT_INJECT                                    /* (the host tests, the Virtual FM-1 itself: none) */
 static uint32_t fm1_inject_btn, fm1_inject_notes;
@@ -39,7 +41,7 @@ static void edp_inject(uint32_t btn, uint32_t keys)
 }
 static void edp_off(void)
 {
-    edp.on = edp.st = 0;
+    edp.on = edp.st = edp.face = 0;
     panel_remote_on = 0;
     memset(panel_remote, 0, sizeof panel_remote);
     memset(panel_echo, 0, sizeof panel_echo);
@@ -229,6 +231,93 @@ static void edp_take(uint32_t sec, const uint8_t *a, uint32_t na)
         ui.force = 1;
     }
 }
+/* ---- the face (op 7): what the Stream Deck plugin shows when it plays the FM-1 itself (84 01 02 asks for it) ----
+ *   F0 7D 46 4C 54 07 lb0 lb1 lb2 lk0..lk3 db0 db1 dk0..dk3 sel eng cat user playing name[16] engine[8]
+ *                     4 x (label[10] val[10] unit[6] ratio+1 (2 x 7 bit, 0: none) dim) F7
+ *   lb: the buttons lit by label (bit 14: PLAY's green), lk the keys lit, db / dk the dim glow; texts 7-bit, 0-padded.
+ *   Sent when it changed, at most every EDP_FACE_MS. */
+#define EDP_FACE_MS 50u
+#ifndef WEB_CARD
+#ifdef FM1_NCOL
+static uint32_t edp_led(const uint8_t *l, uint32_t id)     /* an LED's line (FM1_KEYMAP) */
+{
+    uint32_t c, r;
+    for (c = 0; c < FM1_NCOL; c++)
+        for (r = 1; r < 5u; r++)
+            if (FM1_KEYMAP[r][c] == (int8_t)id)
+                return (l[c] >> r) & 1u;
+    return 0;
+}
+static void edp_ledm(const uint8_t *l, uint32_t *btn, uint32_t *keys)
+{
+    uint32_t b, k;
+    *btn = *keys = 0;
+    for (b = 0; b < NB; b++)
+        *btn |= edp_led(l, panel.btn[b]) << b;
+    for (k = 0; k < 27u; k++)
+        *keys |= edp_led(l, 14u + k) << k;
+}
+#endif
+static void edp_txt(const char *s, uint32_t n)
+{
+    uint32_t i, z = 0;
+    for (i = 0; i < n; i++) {
+        uint32_t ch = z ? 0u : (uint8_t)s[i];
+        if (!ch) z = 1;
+        ed_b(ch & 0x7Fu);
+    }
+}
+static void edp_face(void)
+{
+    uint32_t lb, lk, db, dk, i, h;
+    char pn[16];
+    const track_t *t = TSEL;
+    if (!edp.face || fm1_ms - edp.face_ms < EDP_FACE_MS || !ed_room())
+        return;
+    edp.face_ms = fm1_ms;
+#ifdef FM1_NCOL
+    edp_ledm(fm1_led, &lb, &lk);
+    edp_ledm(fm1_led_dim, &db, &dk);
+    lb |= (uint32_t)((fm1_led[LED_PLAY_GREEN >> 3] >> (LED_PLAY_GREEN & 7u)) & 1u) << 14;
+#else
+    lb = lk = db = dk = 0;                                  /* (the host tests: no LEDs) */
+#endif
+#ifdef PCARD_ON
+    sound_name(t, pn);                                      /* (ui_draw.c) */
+#else
+    pn[0] = 0;
+#endif
+    ed_begin(ED_PANEL);
+    ed_b(7);
+    ed_b(lb); ed_b(lb >> 7); ed_b(lb >> 14);
+    ed_b(lk); ed_b(lk >> 7); ed_b(lk >> 14); ed_b(lk >> 21);
+    ed_b(db); ed_b(db >> 7);
+    ed_b(dk); ed_b(dk >> 7); ed_b(dk >> 14); ed_b(dk >> 21);
+    ed_b(song.sel); ed_b(t->eng_req % NENGINES); ed_b(track_cat(t) % CAT_N);
+    ed_b(user_of(t) < UP_SLOTS ? user_of(t) + 1u : 0u); ed_b(song.playing != 0);
+    edp_txt(pn, 16);
+    edp_txt(ENGINES[t->eng_req % NENGINES]->name, 8);
+#ifdef PCARD_ON
+    for (i = 0; i < 4u; i++) {
+        uint32_t r = pcard[i].r < 0 ? 0u : (uint32_t)pcard[i].r + 1u;
+        edp_txt(pcard[i].l, 10); edp_txt(pcard[i].v, 10); edp_txt(pcard[i].u, 6);
+        ed_b(r); ed_b(r >> 7); ed_b(pcard[i].dim);
+    }
+#else
+    for (i = 0; i < 4u * 29u; i++)                          /* (no cards in this build) */
+        ed_b(0);
+#endif
+    h = edp_hash();
+    if (h == edp.face_h) {
+        ed_n = 0;
+        return;
+    }
+    edp.face_h = h;
+    ed_send();
+}
+#else
+static void edp_face(void) {}
+#endif
 static int ed_panel_handle(uint32_t cmd, const uint8_t *a, uint32_t na)
 {
     uint32_t i;
@@ -269,6 +358,9 @@ static int ed_panel_handle(uint32_t cmd, const uint8_t *a, uint32_t na)
     if (!edp.on || !edp.st)
         edp.sent = 0;                                       /* (a new link: the whole state) */
     edp.st = na >= 2u && (a[1] & 1u);
+    if (na >= 2u && (a[1] & 2u) && !edp.face)
+        edp.face_h = 0;                                     /* (a new plugin: the face at once) */
+    edp.face = na >= 2u && (a[1] & 2u) ? 1u : 0u;
     edp.on = 1;
     panel_remote_on = 1;
     edp.last_ms = fm1_ms;
@@ -299,4 +391,5 @@ static void ed_panel_service(void)
         ed_send();
     }
     edp_state();
+    edp_face();
 }

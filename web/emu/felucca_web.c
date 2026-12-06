@@ -594,6 +594,205 @@ EXPORT uint16_t *web_screen(void) { return web_fb; }
 EXPORT struct web_card_s *web_cards(void) { return web_card; }   /* 4 x 56 bytes: label 16, val 16, unit 12, ratio, dim, gen */
 EXPORT int32_t web_cards_gen(void) { return web_card_gen; }
 EXPORT uint32_t web_screen_draws(void) { return web_draws; }
+
+/* ARBI: the Stream Deck VISUALIZER dial strips: 240 x 120 (the page scales them to the strip's 200 x 100), drawn with
+ * the firmware's own graphs (ui_graph.c) in the current style's colours, between main-loop passes (worklet publish):
+ *   0 SCOPE (the output's waveform)  1 OSC (the waveform, two of its cycles)  2 SPECTRUM  3 LFO (the track's LFO)
+ *   4 ORBIT (HOME ORBIT's field)  5 MPE (the fingers: note, GLIDE, PRESS, SLIDE) */
+#define VIS_W 240u
+#define VIS_H 120u
+#define VIS_N 6u
+static const char *const VIS_NAME[VIS_N] = {"SCOPE", "OSC", "SPECTRUM", "LFO", "ORBIT", "MPE"};
+static uint16_t web_vis[VIS_W * VIS_H];
+static float vis_spec[48];
+static void vis_osc(uint16_t c)                       /* two cycles of the output, from its rising zero crossings */
+{
+    static int16_t sn[SCOPE_N];
+    uint32_t w = scope_w, i, a0 = 0, a1 = 0, a2 = 0, k = 0;
+    int32_t cy = (int32_t)cv_h / 2 + 6, py = cy, x, peak = 1500, amp = (int32_t)cv_h / 2 - 16;
+    for (i = 0; i < SCOPE_N; i++) {
+        sn[i] = scope_buf[(w + i) & (SCOPE_N - 1u)];
+        if (sn[i] > peak) peak = sn[i]; else if (-sn[i] > peak) peak = -sn[i];
+    }
+    for (i = 1; i < SCOPE_N && k < 3u; i++)
+        if (sn[i - 1] < 0 && sn[i] >= 0) {
+            if (k == 0u) a0 = i; else if (k == 1u) a1 = i; else a2 = i;
+            k++;
+        }
+    if (k < 3u || a2 - a0 < 8u) {                     /* no pitch found: the plain scope */
+        graph_scope(c);
+        return;
+    }
+    (void)a1;
+    cv_rect(PANEL_X0, cy, PANEL_W, 1, T_RAISE);
+    for (x = 0; x < PANEL_W; x++) {
+        uint32_t f = (a2 - a0) * (uint32_t)x * 256u / PANEL_W, j = a0 + f / 256u;
+        int32_t v = j + 1u < SCOPE_N ? (sn[j] * (int32_t)(256u - f % 256u) + sn[j + 1u] * (int32_t)(f % 256u)) / 256 : sn[j];
+        int32_t y = cy - v * amp / peak;
+        if (x)
+            cv_line_t(PANEL_X0 - 1 + x, py, PANEL_X0 + x, y, c, 2);
+        py = y;
+    }
+}
+static void vis_spectrum(uint16_t c)                  /* 48 bars, 40 Hz .. 16 kHz on a log scale, -60 .. 0 dB */
+{
+    static float win[SCOPE_N];
+    static int init;
+    uint32_t w = scope_w, i, b;
+    const int32_t x0 = 12, bw = 4, gap = 1, base = (int32_t)cv_h - 8, top = 22;
+    if (!init) {
+        for (i = 0; i < SCOPE_N; i++)
+            win[i] = 0.5f - 0.5f * __builtin_cosf(6.2831853f * (float)i / (float)(SCOPE_N - 1u));
+        init = 1;
+    }
+    for (b = 0; b < 48u; b++) {
+        float f = 40.0f * __builtin_powf(400.0f, (float)b / 47.0f), cw = 2.0f * __builtin_cosf(6.2831853f * f / (float)FS);
+        float s0, s1 = 0, s2 = 0, m, db;
+        for (i = 0; i < SCOPE_N; i++) {               /* Goertzel at f */
+            s0 = (float)scope_buf[(w + i) & (SCOPE_N - 1u)] * win[i] + cw * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        m = s1 * s1 + s2 * s2 - cw * s1 * s2;
+        db = 10.0f * __builtin_log10f(m > 1.0f ? m : 1.0f) - 10.0f * __builtin_log10f(8.0e12f);   /* 0 dB: about full scale */
+        db = db < -60.0f ? 0.0f : db > 0.0f ? 1.0f : (db + 60.0f) / 60.0f;
+        vis_spec[b] = db > vis_spec[b] ? db : vis_spec[b] * 0.82f + db * 0.18f;   /* up at once, down slowly */
+    }
+    cv_rect(x0, base, 48 * (bw + gap), 1, T_RAISE);
+    for (b = 0; b < 48u; b++) {
+        int32_t h = (int32_t)(vis_spec[b] * (float)(base - top));
+        if (h > 0)
+            cv_rect(x0 + (int32_t)b * (bw + gap), base - h, bw, h, b < 16u ? c : b < 32u ? UX_AMBER : T_TEXT);
+    }
+}
+static void vis_mpe(void)                             /* the fingers sounding on the selected track, up to 4 */
+{
+    const track_t *t = TSEL;
+    uint32_t i, n = 0;
+    const int32_t rh = 24, y0 = 22;
+    cv_text(96, 4, &AF_S, "GLIDE", T_MID);
+    cv_text(156, 4, &AF_S, "PRESS", T_MID);
+    cv_text(200, 4, &AF_S, "SLIDE", T_MID);
+    for (i = 0; i < NVOICE && n < 4u; i++) {
+        const voice_t *v = &t->v[i];
+        int32_t y = y0 + (int32_t)n * rh, w, bend = 0, at = 0, sl = 64;
+        char nb[6];
+        if (!v->active || !v->gate)
+            continue;
+        if (v->mch < 16u) {
+            bend = midi_ch[v->mch].bend;
+            at = midi_ch[v->mch].at;
+            sl = midi_ch[v->mch].cc74;
+        }
+        note_name(nb, v->note);
+        cv_text(10, y + CAP_IN(M, 16), &AF_M, nb, T_TEXT);
+        cv_rect(60, y + 3, 84, 12, T_RAISE);         /* GLIDE, from the centre */
+        w = bend * 42 / 8192;
+        if (w >= 0) cv_rect(102, y + 3, w ? w : 1, 12, T_ACCENT); else cv_rect(102 + w, y + 3, -w, 12, T_ACCENT);
+        cv_rect(150, y + 3, 40, 12, T_RAISE);        /* PRESS */
+        cv_rect(150, y + 3, at * 40 / 127, 12, UX_AMBER);
+        cv_rect(196, y + 3, 36, 12, T_RAISE);        /* SLIDE, from the centre */
+        w = (sl - 64) * 18 / 64;
+        if (w >= 0) cv_rect(214, y + 3, w ? w : 1, 12, T_TEXT); else cv_rect(214 + w, y + 3, -w, 12, T_TEXT);
+        n++;
+    }
+    if (!n)
+        cv_text_in(0, 54, (int32_t)VIS_W, &AF_M, "PLAY A NOTE", T_MID, T_SURF);
+}
+EXPORT uint16_t *web_vis_draw(uint32_t mode)          /* -> web_vis, 240 x 120 (RGB565, bytes swapped) */
+{
+    const int32_t oy = cv_oy, mag = cv_mag, sc = cv_scroll, gh = graph_ht;
+    const uint16_t c = ACC;
+    mode %= VIS_N;
+    cv_mag = 1; cv_scroll = 0; cv_oy = 0;
+    cv_begin(VIS_W, VIS_H, T_BG);
+    cv_rrect(3, 0, (int32_t)VIS_W - 6, (int32_t)VIS_H, 5, T_SURF, T_BG);
+    cv_bg = T_SURF;
+    if (mode == 0u) graph_scope(c);
+    else if (mode == 1u) vis_osc(c);
+    else if (mode == 2u) vis_spectrum(c);
+    else if (mode == 3u) { graph_ht = 104; cv_oy = 10; graph_lfo(TSEL, c); cv_oy = 0; }
+    else if (mode == 4u) {                            /* ORBIT: its own trails (the LCD's are kept apart: other height) */
+        static __typeof__(orb) vorb;
+        static uint32_t vframe;
+        static uint8_t vlo = 48;
+        __typeof__(orb) keep;
+        const uint32_t kf = orb_frame;
+        const uint8_t kl = orb_lo;
+        memcpy(keep, orb, sizeof orb);
+        memcpy(orb, vorb, sizeof orb); orb_frame = vframe; orb_lo = vlo;
+        graph_orbit();
+        memcpy(vorb, orb, sizeof orb); vframe = orb_frame; vlo = orb_lo;
+        memcpy(orb, keep, sizeof orb); orb_frame = kf; orb_lo = kl;
+    }
+    else vis_mpe();
+    cv_bg = T_SURF;
+    if (mode != 4u && mode != 5u)
+        cv_text(10, 4, &AF_S, VIS_NAME[mode], T_MID);
+    memcpy(web_vis, cv_px, sizeof web_vis);
+    cv_oy = oy; cv_mag = (uint8_t)mag; cv_scroll = (uint8_t)sc; graph_ht = gh;
+    return web_vis;
+}
+
+/* ARBI: the Stream Deck "PRESET" dial strip, 200 x 100: the sound's category, its engine, its name and track, drawn
+ * with the LCD's own fonts and BANNER colours (gfx.c canvas) into web_strip (RGB565, bytes swapped as web_screen).
+ * Drawn between main-loop passes (worklet publish), only when what it shows changes. */
+#define STRIP_W 200u
+#define STRIP_H 100u
+static uint16_t web_strip[STRIP_W * STRIP_H];
+static uint32_t web_strip_sig, web_strip_n;
+EXPORT uint16_t *web_strip_px(void) { return web_strip; }
+static char web_pname[16];
+EXPORT char *web_sound_name(void) { sound_name(TSEL, web_pname); return web_pname; }   /* ARBI: the PRESETS dial's name */
+EXPORT uint32_t web_strip_draw(void)                  /* -> its generation (changes when it was drawn again) */
+{
+    char pn[16], tr[24], b[8];
+    const track_t *t = TSEL;
+    const engine_t *e = ENGINES[t->eng_req % NENGINES];
+    uint32_t cat = track_cat(t) % CAT_N, u = user_of(t), sig;
+    sound_name(t, pn);
+    if (!pn[0])
+        str_cpy(pn, e->name, sizeof pn);
+    str_cpy(tr, "TR", sizeof tr);
+    fmt_int(tr + 2, (int32_t)song.sel + 1);
+    str_cpy(tr + str_len(tr), u < UP_SLOTS ? "  USER " : "  ", sizeof tr - str_len(tr));
+    if (u < UP_SLOTS) {
+        fmt_int(b, (int32_t)u + 1);
+        str_cpy(tr + str_len(tr), b, sizeof tr - str_len(tr));
+    }
+    sig = str_hash(str_hash(str_hash(0x5A17u + cat * 131u + ux.style * 7u, pn), e->name), tr);
+    if (sig == web_strip_sig && web_strip_n)
+        return web_strip_n;
+    web_strip_sig = sig;
+    {
+        const int32_t oy = cv_oy, mag = cv_mag, sc = cv_scroll;
+        const uint16_t band = ST_BAN ? UX_BAND : T_BG, name = ST_BAN ? UX_NAME : T_TEXT;
+        const char *cn = cat ? CAT_NAME[cat] : "SOUND";
+        const aafont_t *nf = large_face_has(pn) && text_w(&AF_L, pn) <= (int32_t)STRIP_W - 16 ? &AF_L
+                           : text_w(&AF_M, pn) <= (int32_t)STRIP_W - 16 ? &AF_M : &AF_S;
+        const int32_t ch = nf == &AF_L ? AF_L_CAP_H : nf == &AF_M ? AF_M_CAP_H : AF_S_CAP_H;
+        const int32_t cy = nf == &AF_L ? AF_L_CAP_Y : nf == &AF_M ? AF_M_CAP_Y : AF_S_CAP_Y;
+        cv_oy = 0; cv_mag = 1; cv_scroll = 0;
+        cv_begin(STRIP_W, STRIP_H, band);
+        cv_text_fit(8, 8, &AF_M, cn, T_TEXT, band, 96);                  /* the category, as the LIST names it */
+        cv_text_r((int32_t)STRIP_W - 8, 8, &AF_M, e->name, T_THEME, band); /* the engine, as the footer */
+        cv_rect(8, 28, (int32_t)STRIP_W - 16, 1, ST_BAN ? UX_BANDLN : T_MID);
+        if (nf == &AF_S)                                                  /* the sound's name, as big as fits */
+            cv_free_text(8, 30 + HALF_UP(40 - ch) - cy, &AF_S, pn, name, band, (int32_t)STRIP_W - 16);
+        else
+            cv_text_on(((int32_t)STRIP_W - text_w(nf, pn)) / 2, 30 + HALF_UP(40 - ch) - cy, nf, pn, name, band);
+        cv_text_fit(8, 78, &AF_S, tr, T_MID, band, (int32_t)STRIP_W - 16);   /* its track (and user slot) */
+        if (ST_BAN) {                                                     /* the band's frame */
+            cv_rect(0, 0, (int32_t)STRIP_W, 1, UX_BANDLN);
+            cv_rect(0, (int32_t)STRIP_H - 1, (int32_t)STRIP_W, 1, UX_BANDLN);
+            cv_rect(0, 0, 1, (int32_t)STRIP_H, UX_BANDLN);
+            cv_rect((int32_t)STRIP_W - 1, 0, 1, (int32_t)STRIP_H, UX_BANDLN);
+        }
+        memcpy(web_strip, cv_px, sizeof web_strip);
+        cv_oy = oy; cv_mag = (uint8_t)mag; cv_scroll = (uint8_t)sc;
+    }
+    return ++web_strip_n;
+}
 EXPORT uint32_t web_now_ms(void) { return fm1_ms; }
 EXPORT uint32_t web_playing(void) { return song.playing; }
 EXPORT uint32_t web_sample_rate(void) { return FS; }

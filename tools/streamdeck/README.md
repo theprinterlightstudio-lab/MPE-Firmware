@@ -28,3 +28,14 @@ Rows 3-4: Keybed keys F3..G5 (27), or a folder with them.
     npm install
     npm run build      # src/plugin.js -> com.arbi.virtualmpe.sdPlugin/bin/plugin.js
     npm run pack       # dist/com.arbi.virtualmpe.streamDeckPlugin
+
+## Other firmwares (FMini-1, JIANT, OberVave, InfeKt)
+
+`mpe-firmwares/PLAY-VIRTUAL-FIRMWARES.bat` (repo root) serves `mpe-firmwares/virtual/` on http://127.0.0.1:8793 and opens a chooser. Every Virtual device there
+has the Stream Deck bridge (`bridge/sdbridge.js`) inside, so the same plugin and profile play it: buttons, knobs, keys,
+MASTER, the LEDs and the screen. JIANT also shows its four knob values on the dial strips (the firmware's own cards).
+
+- `bridge/add-streamdeck.py PAGE.html`: puts the bridge into any emulator page (run again after rebuilding one).
+- `bridge/add-cards.py FIRMWARE_ROOT`: adds the knob-card hook to a Felucca-family firmware's web build
+  (ui_draw.c `#ifdef WEB_CARD`, web/emu/felucca_web.c, web/emu/worklet.js). The FM-1 build is unchanged.
+- h1 has no emulator. InfeKt's emulator is its own single page with the stock InfeKt firmware inside (no source).

@@ -39,9 +39,9 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// ../../../../../tmp/sd/node_modules/ws/lib/constants.js
+// node_modules/ws/lib/constants.js
 var require_constants = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/constants.js"(exports, module) {
+  "node_modules/ws/lib/constants.js"(exports, module) {
     "use strict";
     var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
     var hasBlob = typeof Blob !== "undefined";
@@ -62,9 +62,9 @@ var require_constants = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/buffer-util.js
+// node_modules/ws/lib/buffer-util.js
 var require_buffer_util = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/buffer-util.js"(exports, module) {
+  "node_modules/ws/lib/buffer-util.js"(exports, module) {
     "use strict";
     var { websocketMask, websocketUnmask } = __require("http");
     var {
@@ -150,9 +150,9 @@ var require_buffer_util = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/limiter.js
+// node_modules/ws/lib/limiter.js
 var require_limiter = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/limiter.js"(exports, module) {
+  "node_modules/ws/lib/limiter.js"(exports, module) {
     "use strict";
     var kDone = /* @__PURE__ */ Symbol("kDone");
     var kRun = /* @__PURE__ */ Symbol("kRun");
@@ -200,9 +200,9 @@ var require_limiter = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/permessage-deflate.js
+// node_modules/ws/lib/permessage-deflate.js
 var require_permessage_deflate = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/permessage-deflate.js"(exports, module) {
+  "node_modules/ws/lib/permessage-deflate.js"(exports, module) {
     "use strict";
     var zlib = __require("zlib");
     var bufferUtil = require_buffer_util();
@@ -582,9 +582,9 @@ var require_permessage_deflate = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/validation.js
+// node_modules/ws/lib/validation.js
 var require_validation = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/validation.js"(exports, module) {
+  "node_modules/ws/lib/validation.js"(exports, module) {
     "use strict";
     var { isUtf8 } = __require("buffer");
     var { hasBlob } = require_constants();
@@ -783,9 +783,9 @@ var require_validation = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/receiver.js
+// node_modules/ws/lib/receiver.js
 var require_receiver = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/receiver.js"(exports, module) {
+  "node_modules/ws/lib/receiver.js"(exports, module) {
     "use strict";
     var { Writable } = __require("stream");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -1417,9 +1417,9 @@ var require_receiver = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/sender.js
+// node_modules/ws/lib/sender.js
 var require_sender = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/sender.js"(exports, module) {
+  "node_modules/ws/lib/sender.js"(exports, module) {
     "use strict";
     var { Duplex } = __require("stream");
     var { randomFillSync } = __require("crypto");
@@ -1913,9 +1913,9 @@ var require_sender = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/event-target.js
+// node_modules/ws/lib/event-target.js
 var require_event_target = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/event-target.js"(exports, module) {
+  "node_modules/ws/lib/event-target.js"(exports, module) {
     "use strict";
     var { kForOnEventAttribute, kListener } = require_constants();
     var kCode = /* @__PURE__ */ Symbol("kCode");
@@ -2142,9 +2142,9 @@ var require_event_target = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/extension.js
+// node_modules/ws/lib/extension.js
 var require_extension = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/extension.js"(exports, module) {
+  "node_modules/ws/lib/extension.js"(exports, module) {
     "use strict";
     var { tokenChars } = require_validation();
     function push(dest, name, elem) {
@@ -2295,9 +2295,9 @@ var require_extension = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/websocket.js
+// node_modules/ws/lib/websocket.js
 var require_websocket = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/websocket.js"(exports, module) {
+  "node_modules/ws/lib/websocket.js"(exports, module) {
     "use strict";
     var EventEmitter2 = __require("events");
     var https = __require("https");
@@ -3237,9 +3237,9 @@ var require_websocket = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/stream.js
+// node_modules/ws/lib/stream.js
 var require_stream = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/stream.js"(exports, module) {
+  "node_modules/ws/lib/stream.js"(exports, module) {
     "use strict";
     var WebSocket2 = require_websocket();
     var { Duplex } = __require("stream");
@@ -3335,9 +3335,9 @@ var require_stream = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/subprotocol.js
+// node_modules/ws/lib/subprotocol.js
 var require_subprotocol = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/subprotocol.js"(exports, module) {
+  "node_modules/ws/lib/subprotocol.js"(exports, module) {
     "use strict";
     var { tokenChars } = require_validation();
     function parse2(header) {
@@ -3380,9 +3380,9 @@ var require_subprotocol = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/ws/lib/websocket-server.js
+// node_modules/ws/lib/websocket-server.js
 var require_websocket_server = __commonJS({
-  "../../../../../tmp/sd/node_modules/ws/lib/websocket-server.js"(exports, module) {
+  "node_modules/ws/lib/websocket-server.js"(exports, module) {
     "use strict";
     var EventEmitter2 = __require("events");
     var http = __require("http");
@@ -3784,10 +3784,10 @@ var require_websocket_server = __commonJS({
   }
 });
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/i18n/language.js
+// node_modules/@elgato/utils/dist/i18n/language.js
 var defaultLanguage = "en";
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/explicit-resource-management/deferred.js
+// node_modules/@elgato/utils/dist/explicit-resource-management/deferred.js
 function deferredDisposable(dispose) {
   let isDisposed = false;
   const guardedDispose = () => {
@@ -3802,7 +3802,7 @@ function deferredDisposable(dispose) {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/event-emitter.js
+// node_modules/@elgato/utils/dist/event-emitter.js
 var DEFAULT_OPTIONS = Object.freeze({});
 var EventEmitter = class {
   /**
@@ -4110,7 +4110,7 @@ var EventEmitter = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/objects/freeze.js
+// node_modules/@elgato/utils/dist/objects/freeze.js
 function freeze(value) {
   if (value !== void 0 && value !== null && typeof value === "object" && !Object.isFrozen(value)) {
     Object.freeze(value);
@@ -4118,13 +4118,13 @@ function freeze(value) {
   }
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/objects/get.js
+// node_modules/@elgato/utils/dist/objects/get.js
 function get(source, path5) {
   const props = path5.split(".");
   return props.reduce((obj, prop) => obj && obj[prop], source);
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/i18n/provider.js
+// node_modules/@elgato/utils/dist/i18n/provider.js
 var I18nProvider = class {
   /**
    * Backing field for the default language.
@@ -4223,7 +4223,7 @@ var I18nProvider = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/enumerable.js
+// node_modules/@elgato/utils/dist/enumerable.js
 var Enumerable = class _Enumerable {
   /**
    * Backing function responsible for providing the iterator of items.
@@ -4515,10 +4515,10 @@ var Enumerable = class _Enumerable {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/explicit-resource-management/index.js
+// node_modules/@elgato/utils/dist/explicit-resource-management/index.js
 Symbol.dispose ??= /* @__PURE__ */ Symbol("Symbol.dispose");
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/lazy.js
+// node_modules/@elgato/utils/dist/lazy.js
 var Lazy = class {
   /**
    * Private backing field for {@link Lazy.value}.
@@ -4547,7 +4547,7 @@ var Lazy = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/promises.js
+// node_modules/@elgato/utils/dist/promises.js
 function withResolvers() {
   let resolve;
   let reject;
@@ -4558,7 +4558,7 @@ function withResolvers() {
   return { promise: promise2, resolve, reject };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/mini/external.js
+// node_modules/zod/v4/mini/external.js
 var external_exports = {};
 __export(external_exports, {
   $brand: () => $brand,
@@ -4820,7 +4820,7 @@ __export(external_exports, {
   xor: () => xor
 });
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/index.js
+// node_modules/zod/v4/core/index.js
 var core_exports2 = {};
 __export(core_exports2, {
   $ZodAny: () => $ZodAny,
@@ -5137,7 +5137,7 @@ __export(core_exports2, {
   withParser: () => withParser
 });
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/util.js
+// node_modules/zod/v4/core/util.js
 var util_exports = {};
 __export(util_exports, {
   BIGINT_FORMAT_RANGES: () => BIGINT_FORMAT_RANGES,
@@ -5993,7 +5993,7 @@ function constantCatch(value) {
   return fn;
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/core.js
+// node_modules/zod/v4/core/core.js
 var _a;
 var NEVER = /* @__PURE__ */ Object.freeze({
   status: "aborted"
@@ -6115,7 +6115,7 @@ function config(newConfig) {
   return globalConfig;
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/errors.js
+// node_modules/zod/v4/core/errors.js
 function _getMessage() {
   const internals = this._zod;
   internals.message ?? (internals.message = JSON.stringify(internals.def, jsonStringifyReplacer, 2));
@@ -6307,7 +6307,7 @@ function prettifyError(error62) {
   return lines.join("\n");
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/parse.js
+// node_modules/zod/v4/core/parse.js
 function finalizeParams(callee, params) {
   return { callee: params?.callee ?? callee, Err: params?.Err };
 }
@@ -6467,7 +6467,7 @@ var _safeDecodeAsync = (_Err) => async (schema, value, _ctx) => {
 };
 var safeDecodeAsync = /* @__PURE__ */ _safeDecodeAsync($ZodRealError);
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/regexes.js
+// node_modules/zod/v4/core/regexes.js
 var regexes_exports = {};
 __export(regexes_exports, {
   anyString: () => anyString,
@@ -6639,7 +6639,7 @@ var sha512_hex = /^[0-9a-fA-F]{128}$/;
 var sha512_base64 = /* @__PURE__ */ fixedBase64(86, "==");
 var sha512_base64url = /* @__PURE__ */ fixedBase64url(86);
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/checks.js
+// node_modules/zod/v4/core/checks.js
 var $ZodCheck = /* @__PURE__ */ $constructor("$ZodCheck", (inst, def) => {
   var _a3;
   inst._zod ?? (inst._zod = {});
@@ -7115,7 +7115,7 @@ var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (ins
   };
 });
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/doc.js
+// node_modules/zod/v4/core/doc.js
 var Doc = class {
   constructor(args = [], closed = {}) {
     this.content = [];
@@ -7156,14 +7156,14 @@ ${content.join("\n")}
   }
 };
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/versions.js
+// node_modules/zod/v4/core/versions.js
 var version = {
   major: 4,
   minor: 6,
   patch: 7
 };
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/schemas.js
+// node_modules/zod/v4/core/schemas.js
 var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   var _a3;
   inst ?? (inst = {});
@@ -9605,7 +9605,7 @@ function handleRefineResult(result, payload, input2, inst) {
   }
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/memoizer.js
+// node_modules/zod/v4/core/memoizer.js
 var $ZodCyclicError = class extends Error {
   constructor() {
     super(`Cannot parse a reference cycle that closes through a transform`);
@@ -9882,7 +9882,7 @@ function isBackEdge(ctx, value) {
   return backEdges !== void 0 && isRef(value) && backEdges.has(value);
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/index.js
+// node_modules/zod/v4/locales/index.js
 var locales_exports = {};
 __export(locales_exports, {
   ar: () => ar_default,
@@ -9950,7 +9950,7 @@ __export(locales_exports, {
   zhTW: () => zh_TW_default
 });
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ar.js
+// node_modules/zod/v4/locales/ar.js
 var error = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0641", verb: "\u0623\u0646 \u064A\u062D\u0648\u064A" },
@@ -10062,7 +10062,7 @@ function ar_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/az.js
+// node_modules/zod/v4/locales/az.js
 var error2 = () => {
   const Sizable = {
     string: { unit: "simvol", verb: "olmal\u0131d\u0131r" },
@@ -10173,7 +10173,7 @@ function az_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/be.js
+// node_modules/zod/v4/locales/be.js
 function getBelarusianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -10342,7 +10342,7 @@ function be_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/bg.js
+// node_modules/zod/v4/locales/bg.js
 var error4 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0430", verb: "\u0434\u0430 \u0441\u044A\u0434\u044A\u0440\u0436\u0430" },
@@ -10468,7 +10468,7 @@ function bg_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/bn.js
+// node_modules/zod/v4/locales/bn.js
 var error5 = () => {
   const Sizable = {
     string: { unit: "\u0985\u0995\u09CD\u09B7\u09B0", verb: "\u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7" },
@@ -10582,7 +10582,7 @@ function bn_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ca.js
+// node_modules/zod/v4/locales/ca.js
 var error6 = () => {
   const Sizable = {
     string: { unit: "car\xE0cters", verb: "contenir" },
@@ -10696,7 +10696,7 @@ function ca_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ckb.js
+// node_modules/zod/v4/locales/ckb.js
 var error7 = () => {
   const Sizable = {
     string: { unit: "\u067E\u06CC\u062A", verb: "\u0628\u06CE\u062A" },
@@ -10829,7 +10829,7 @@ function ckb_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/cs.js
+// node_modules/zod/v4/locales/cs.js
 var error8 = () => {
   const Sizable = {
     string: { unit: "znak\u016F", verb: "m\xEDt" },
@@ -10946,7 +10946,7 @@ function cs_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/da.js
+// node_modules/zod/v4/locales/da.js
 var error9 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "havde" },
@@ -11067,7 +11067,7 @@ function da_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/de.js
+// node_modules/zod/v4/locales/de.js
 var error10 = () => {
   const Sizable = {
     string: { unit: "Zeichen", verb: "zu haben" },
@@ -11181,7 +11181,7 @@ function de_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/el.js
+// node_modules/zod/v4/locales/el.js
 var error11 = () => {
   const Sizable = {
     string: { unit: "\u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2", verb: "\u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9" },
@@ -11294,7 +11294,7 @@ function el_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/en.js
+// node_modules/zod/v4/locales/en.js
 var error12 = () => {
   const Sizable = {
     string: { unit: "characters", verb: "to have" },
@@ -11419,7 +11419,7 @@ function en_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/eo.js
+// node_modules/zod/v4/locales/eo.js
 var error13 = () => {
   const Sizable = {
     string: { unit: "karaktrojn", verb: "havi" },
@@ -11534,7 +11534,7 @@ function eo_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/es.js
+// node_modules/zod/v4/locales/es.js
 var error14 = () => {
   const Sizable = {
     string: { unit: "caracteres", verb: "tener" },
@@ -11671,7 +11671,7 @@ function es_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/fa.js
+// node_modules/zod/v4/locales/fa.js
 var error15 = () => {
   const Sizable = {
     string: { unit: "\u06A9\u0627\u0631\u0627\u06A9\u062A\u0631", verb: "\u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F" },
@@ -11791,7 +11791,7 @@ function fa_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/fi.js
+// node_modules/zod/v4/locales/fi.js
 var error16 = () => {
   const Sizable = {
     string: { unit: "merkki\xE4", subject: "merkkijonon" },
@@ -11909,7 +11909,7 @@ function fi_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/fr.js
+// node_modules/zod/v4/locales/fr.js
 var error17 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -12039,7 +12039,7 @@ function fr_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/fr-CA.js
+// node_modules/zod/v4/locales/fr-CA.js
 var error18 = () => {
   const Sizable = {
     string: { unit: "caract\xE8res", verb: "avoir" },
@@ -12152,7 +12152,7 @@ function fr_CA_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/gu.js
+// node_modules/zod/v4/locales/gu.js
 var error19 = () => {
   const Sizable = {
     string: { unit: "\u0A85\u0A95\u0ACD\u0AB7\u0AB0", verb: "\u0AB9\u0ACB\u0AB5\u0ABE \u0A9C\u0ACB\u0A88\u0A8F" },
@@ -12266,7 +12266,7 @@ function gu_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/he.js
+// node_modules/zod/v4/locales/he.js
 var error20 = () => {
   const TypeNames = {
     string: { label: "\u05DE\u05D7\u05E8\u05D5\u05D6\u05EA", gender: "f" },
@@ -12468,7 +12468,7 @@ function he_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/hi.js
+// node_modules/zod/v4/locales/hi.js
 var error21 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0930\u0916\u0928\u0947 \u0915\u0947 \u0932\u093F\u090F" },
@@ -12580,7 +12580,7 @@ function hi_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/hr.js
+// node_modules/zod/v4/locales/hr.js
 var error22 = () => {
   const Sizable = {
     string: { unit: "znakova", verb: "imati" },
@@ -12707,7 +12707,7 @@ function hr_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/hu.js
+// node_modules/zod/v4/locales/hu.js
 var error23 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "legyen" },
@@ -12821,7 +12821,7 @@ function hu_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/hy.js
+// node_modules/zod/v4/locales/hy.js
 function getArmenianPlural(count, one, many) {
   return Math.abs(count) === 1 ? one : many;
 }
@@ -12980,7 +12980,7 @@ function hy_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/id.js
+// node_modules/zod/v4/locales/id.js
 var error25 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "memiliki" },
@@ -13092,7 +13092,7 @@ function id_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/is.js
+// node_modules/zod/v4/locales/is.js
 var error26 = () => {
   const Sizable = {
     string: { unit: "stafi", verb: "a\xF0 hafa" },
@@ -13207,7 +13207,7 @@ function is_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/it.js
+// node_modules/zod/v4/locales/it.js
 var error27 = () => {
   const Sizable = {
     string: { unit: "caratteri", verb: "avere" },
@@ -13321,7 +13321,7 @@ function it_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ja.js
+// node_modules/zod/v4/locales/ja.js
 var error28 = () => {
   const Sizable = {
     string: { unit: "\u6587\u5B57", verb: "\u3067\u3042\u308B" },
@@ -13434,7 +13434,7 @@ function ja_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ka.js
+// node_modules/zod/v4/locales/ka.js
 var error29 = () => {
   const Sizable = {
     string: { unit: "\u10E1\u10D8\u10DB\u10D1\u10DD\u10DA\u10DD", verb: "\u10E3\u10DC\u10D3\u10D0 \u10E8\u10D4\u10D8\u10EA\u10D0\u10D5\u10D3\u10D4\u10E1" },
@@ -13552,7 +13552,7 @@ function ka_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/km.js
+// node_modules/zod/v4/locales/km.js
 var error30 = () => {
   const Sizable = {
     string: { unit: "\u178F\u17BD\u17A2\u1780\u17D2\u179F\u179A", verb: "\u1782\u17BD\u179A\u1798\u17B6\u1793" },
@@ -13668,12 +13668,12 @@ function km_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/kh.js
+// node_modules/zod/v4/locales/kh.js
 function kh_default() {
   return km_default();
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/kn.js
+// node_modules/zod/v4/locales/kn.js
 var error31 = () => {
   const Sizable = {
     string: { unit: "\u0C85\u0C95\u0CCD\u0CB7\u0CB0\u0C97\u0CB3\u0CC1", verb: "\u0CB9\u0CCA\u0C82\u0CA6\u0CB2\u0CC1" },
@@ -13789,7 +13789,7 @@ function kn_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ko.js
+// node_modules/zod/v4/locales/ko.js
 var error32 = () => {
   const Sizable = {
     string: { unit: "\uBB38\uC790", verb: "to have" },
@@ -13906,7 +13906,7 @@ function ko_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/lt.js
+// node_modules/zod/v4/locales/lt.js
 var capitalizeFirstCharacter = (text) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
@@ -14114,7 +14114,7 @@ function lt_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/mk.js
+// node_modules/zod/v4/locales/mk.js
 var error34 = () => {
   const Sizable = {
     string: { unit: "\u0437\u043D\u0430\u0446\u0438", verb: "\u0434\u0430 \u0438\u043C\u0430\u0430\u0442" },
@@ -14229,7 +14229,7 @@ function mk_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ms.js
+// node_modules/zod/v4/locales/ms.js
 var error35 = () => {
   const Sizable = {
     string: { unit: "aksara", verb: "mempunyai" },
@@ -14342,7 +14342,7 @@ function ms_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ne.js
+// node_modules/zod/v4/locales/ne.js
 var error36 = () => {
   const Sizable = {
     string: { unit: "\u0905\u0915\u094D\u0937\u0930", verb: "\u0939\u0941\u0928\u0941\u092A\u0930\u094D\u091B" },
@@ -14454,7 +14454,7 @@ function ne_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/nl.js
+// node_modules/zod/v4/locales/nl.js
 var error37 = () => {
   const Sizable = {
     string: { unit: "tekens", verb: "heeft" },
@@ -14570,7 +14570,7 @@ function nl_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/nn.js
+// node_modules/zod/v4/locales/nn.js
 var error38 = () => {
   const Sizable = {
     string: { unit: "teikn", verb: "\xE5 ha" },
@@ -14684,7 +14684,7 @@ function nn_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/no.js
+// node_modules/zod/v4/locales/no.js
 var error39 = () => {
   const Sizable = {
     string: { unit: "tegn", verb: "\xE5 ha" },
@@ -14798,7 +14798,7 @@ function no_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ota.js
+// node_modules/zod/v4/locales/ota.js
 var error40 = () => {
   const Sizable = {
     string: { unit: "harf", verb: "olmal\u0131d\u0131r" },
@@ -14913,7 +14913,7 @@ function ota_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ps.js
+// node_modules/zod/v4/locales/ps.js
 var error41 = () => {
   const Sizable = {
     string: { unit: "\u062A\u0648\u06A9\u064A", verb: "\u0648\u0644\u0631\u064A" },
@@ -15033,7 +15033,7 @@ function ps_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/pl.js
+// node_modules/zod/v4/locales/pl.js
 var error42 = () => {
   const Sizable = {
     string: { unit: "znak\xF3w", verb: "mie\u0107" },
@@ -15148,7 +15148,7 @@ function pl_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/pt.js
+// node_modules/zod/v4/locales/pt.js
 var error43 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -15292,7 +15292,7 @@ function pt_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/pt-BR.js
+// node_modules/zod/v4/locales/pt-BR.js
 var error44 = () => {
   const Sizable = {
     string: { unit: "caracteres" },
@@ -15437,7 +15437,7 @@ function pt_BR_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ro.js
+// node_modules/zod/v4/locales/ro.js
 var error45 = () => {
   const Sizable = {
     string: { unit: "caractere", verb: "s\u0103 aib\u0103" },
@@ -15560,7 +15560,7 @@ function ro_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ru.js
+// node_modules/zod/v4/locales/ru.js
 function getRussianPlural(count, one, few, many) {
   const absCount = Math.abs(count);
   const lastDigit = absCount % 10;
@@ -15729,7 +15729,7 @@ function ru_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/sk.js
+// node_modules/zod/v4/locales/sk.js
 var error47 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "ma\u0165" },
@@ -15846,7 +15846,7 @@ function sk_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/sl.js
+// node_modules/zod/v4/locales/sl.js
 var error48 = () => {
   const Sizable = {
     string: { unit: "znakov", verb: "imeti" },
@@ -15961,7 +15961,7 @@ function sl_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/sv.js
+// node_modules/zod/v4/locales/sv.js
 var error49 = () => {
   const Sizable = {
     string: { unit: "tecken", verb: "att ha" },
@@ -16077,7 +16077,7 @@ function sv_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ta.js
+// node_modules/zod/v4/locales/ta.js
 var error50 = () => {
   const Sizable = {
     string: { unit: "\u0B8E\u0BB4\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0B95\u0BCD\u0B95\u0BB3\u0BCD", verb: "\u0B95\u0BCA\u0BA3\u0BCD\u0B9F\u0BBF\u0BB0\u0BC1\u0B95\u0BCD\u0B95 \u0BB5\u0BC7\u0BA3\u0BCD\u0B9F\u0BC1\u0BAE\u0BCD" },
@@ -16193,7 +16193,7 @@ function ta_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/tg.js
+// node_modules/zod/v4/locales/tg.js
 var error51 = () => {
   const Sizable = {
     string: { unit: "\u0430\u043B\u043E\u043C\u0430\u0442", verb: "\u0434\u043E\u0448\u0442\u0430 \u0431\u043E\u0448\u0430\u0434" },
@@ -16310,7 +16310,7 @@ function tg_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/th.js
+// node_modules/zod/v4/locales/th.js
 var error52 = () => {
   const Sizable = {
     string: { unit: "\u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23", verb: "\u0E04\u0E27\u0E23\u0E21\u0E35" },
@@ -16426,7 +16426,7 @@ function th_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/tk.js
+// node_modules/zod/v4/locales/tk.js
 var error53 = () => {
   const Sizable = {
     string: { unit: "simwol", verb: "bolmaly" },
@@ -16534,7 +16534,7 @@ function tk_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/tr.js
+// node_modules/zod/v4/locales/tr.js
 var error54 = () => {
   const Sizable = {
     string: { unit: "karakter", verb: "olmal\u0131" },
@@ -16645,7 +16645,7 @@ function tr_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/uk.js
+// node_modules/zod/v4/locales/uk.js
 var error55 = () => {
   const Sizable = {
     string: { unit: "\u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432", verb: "\u043C\u0430\u0442\u0438\u043C\u0435" },
@@ -16759,12 +16759,12 @@ function uk_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ua.js
+// node_modules/zod/v4/locales/ua.js
 function ua_default() {
   return uk_default();
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/ur.js
+// node_modules/zod/v4/locales/ur.js
 var error56 = () => {
   const Sizable = {
     string: { unit: "\u062D\u0631\u0648\u0641", verb: "\u06C1\u0648\u0646\u0627" },
@@ -16880,7 +16880,7 @@ function ur_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/uz.js
+// node_modules/zod/v4/locales/uz.js
 var error57 = () => {
   const Sizable = {
     string: { unit: "belgi", verb: "bo\u2018lishi kerak" },
@@ -16994,7 +16994,7 @@ function uz_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/vi.js
+// node_modules/zod/v4/locales/vi.js
 var error58 = () => {
   const Sizable = {
     string: { unit: "k\xFD t\u1EF1", verb: "c\xF3" },
@@ -17108,7 +17108,7 @@ function vi_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/zh-CN.js
+// node_modules/zod/v4/locales/zh-CN.js
 var error59 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u7B26", verb: "\u5305\u542B" },
@@ -17223,7 +17223,7 @@ function zh_CN_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/zh-TW.js
+// node_modules/zod/v4/locales/zh-TW.js
 var error60 = () => {
   const Sizable = {
     string: { unit: "\u5B57\u5143", verb: "\u64C1\u6709" },
@@ -17336,7 +17336,7 @@ function zh_TW_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/locales/yo.js
+// node_modules/zod/v4/locales/yo.js
 var error61 = () => {
   const Sizable = {
     string: { unit: "\xE0mi", verb: "n\xED" },
@@ -17449,7 +17449,7 @@ function yo_default() {
   };
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/registries.js
+// node_modules/zod/v4/core/registries.js
 var _a2;
 var $output = /* @__PURE__ */ Symbol("ZodOutput");
 var $input = /* @__PURE__ */ Symbol("ZodInput");
@@ -17499,7 +17499,7 @@ function registry() {
 (_a2 = globalThis).__zod_globalRegistry ?? (_a2.__zod_globalRegistry = registry());
 var globalRegistry = globalThis.__zod_globalRegistry;
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/compile.js
+// node_modules/zod/v4/core/compile.js
 var INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
 var FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
 var ZodCompileAsyncError = class extends Error {
@@ -19109,7 +19109,7 @@ function generateTransformCheck(doc, ctx, schema, accessor) {
   return accessor;
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/api.js
+// node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
   if (def.checks)
     def.checks = [...def.checks];
@@ -20168,7 +20168,7 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
   return inst;
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/to-json-schema.js
+// node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target, ...sources) {
   for (const source of sources) {
     for (const key of Reflect.ownKeys(source)) {
@@ -20698,7 +20698,7 @@ var createStandardJSONSchemaMethod = (schema, io, processors = {}) => (params) =
   return finalize(ctx, schema);
 };
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/json-schema-processors.js
+// node_modules/zod/v4/core/json-schema-processors.js
 var narrowMin = (agg, key, value) => {
   if (agg[key] === void 0 || value > agg[key])
     agg[key] = value;
@@ -21446,7 +21446,7 @@ function toJSONSchema(input2, params) {
   return finalize(ctx, input2);
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/json-schema-generator.js
+// node_modules/zod/v4/core/json-schema-generator.js
 var JSONSchemaGenerator = class {
   /** @deprecated Access via ctx instead */
   get metadataRegistry() {
@@ -21524,10 +21524,10 @@ var JSONSchemaGenerator = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/json-schema.js
+// node_modules/zod/v4/core/json-schema.js
 var json_schema_exports = {};
 
-// ../../../../../tmp/sd/node_modules/zod/v4/mini/schemas.js
+// node_modules/zod/v4/mini/schemas.js
 var ZodMiniType = /* @__PURE__ */ $constructor("ZodMiniType", (inst, def) => {
   if (!inst._zod)
     throw new Error("Uninitialized schema in ZodMiniType.");
@@ -22467,7 +22467,7 @@ function _function(params) {
   });
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/core/visit.js
+// node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema, fnOrHandlers) {
   const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node2, rewritten) => {
@@ -22622,7 +22622,7 @@ function visit(schema, fnOrHandlers) {
   return run(schema);
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/mini/deep-partial.js
+// node_modules/zod/v4/mini/deep-partial.js
 function deepPartial(schema) {
   return visit(schema, {
     object: (s) => partial2(s),
@@ -22634,7 +22634,7 @@ function deepPartial(schema) {
   });
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/mini/in-out.js
+// node_modules/zod/v4/mini/in-out.js
 function withChecks(side, checks) {
   if (!checks?.length)
     return side;
@@ -22664,7 +22664,7 @@ function output(schema) {
   });
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/mini/iso.js
+// node_modules/zod/v4/mini/iso.js
 var iso_exports = {};
 __export(iso_exports, {
   ZodMiniISODate: () => ZodMiniISODate,
@@ -22709,7 +22709,7 @@ function duration2(params) {
   return _isoDuration(ZodMiniISODuration, params);
 }
 
-// ../../../../../tmp/sd/node_modules/zod/v4/mini/coerce.js
+// node_modules/zod/v4/mini/coerce.js
 var coerce_exports = {};
 __export(coerce_exports, {
   bigint: () => bigint3,
@@ -22739,7 +22739,7 @@ function date4(params) {
   return _coercedDate(ZodMiniDate, params);
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/lists/option.js
+// node_modules/@elgato/utils/dist/lists/option.js
 var Option = external_exports.object({
   type: external_exports.literal("option"),
   disabled: external_exports.optional(external_exports.boolean()),
@@ -22747,7 +22747,7 @@ var Option = external_exports.object({
   value: external_exports.union([external_exports.boolean(), external_exports.number(), external_exports.string()])
 });
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/lists/option-group.js
+// node_modules/@elgato/utils/dist/lists/option-group.js
 var OptionGroup = external_exports.object({
   type: external_exports.literal("option-group"),
   disabled: external_exports.optional(external_exports.boolean()),
@@ -22755,7 +22755,7 @@ var OptionGroup = external_exports.object({
   label: external_exports.string()
 });
 
-// ../../../../../tmp/sd/node_modules/@elgato/schemas/dist/streamdeck/plugins/device-type.js
+// node_modules/@elgato/schemas/dist/streamdeck/plugins/device-type.js
 var DeviceType;
 (function(DeviceType2) {
   DeviceType2[DeviceType2["StreamDeck"] = 0] = "StreamDeck";
@@ -22774,7 +22774,7 @@ var DeviceType;
   DeviceType2[DeviceType2["StreamDeckPlusXL"] = 13] = "StreamDeckPlusXL";
 })(DeviceType || (DeviceType = {}));
 
-// ../../../../../tmp/sd/node_modules/@elgato/schemas/dist/streamdeck/plugins/layout/layout.js
+// node_modules/@elgato/schemas/dist/streamdeck/plugins/layout/layout.js
 var BarSubType;
 (function(BarSubType2) {
   BarSubType2[BarSubType2["Rectangle"] = 0] = "Rectangle";
@@ -22784,7 +22784,7 @@ var BarSubType;
   BarSubType2[BarSubType2["Groove"] = 4] = "Groove";
 })(BarSubType || (BarSubType = {}));
 
-// ../../../../../tmp/sd/node_modules/@streamdeck/core/dist/target.js
+// node_modules/@streamdeck/core/dist/target.js
 var Target;
 (function(Target2) {
   Target2[Target2["HardwareAndSoftware"] = 0] = "HardwareAndSoftware";
@@ -22792,7 +22792,7 @@ var Target;
   Target2[Target2["Software"] = 2] = "Software";
 })(Target || (Target = {}));
 
-// ../../../../../tmp/sd/node_modules/@streamdeck/core/dist/registration/parameters.js
+// node_modules/@streamdeck/core/dist/registration/parameters.js
 var RegistrationParameter;
 (function(RegistrationParameter2) {
   RegistrationParameter2["Port"] = "-port";
@@ -22801,7 +22801,7 @@ var RegistrationParameter;
   RegistrationParameter2["RegisterEvent"] = "-registerEvent";
 })(RegistrationParameter || (RegistrationParameter = {}));
 
-// ../../../../../tmp/sd/node_modules/ws/wrapper.mjs
+// node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
 var import_extension = __toESM(require_extension(), 1);
 var import_permessage_deflate = __toESM(require_permessage_deflate(), 1);
@@ -22812,7 +22812,7 @@ var import_websocket = __toESM(require_websocket(), 1);
 var import_websocket_server = __toESM(require_websocket_server(), 1);
 var wrapper_default = import_websocket.default;
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/common/version.js
+// node_modules/@elgato/streamdeck/dist/common/version.js
 var Version = class {
   /**
    * Build version number.
@@ -22862,11 +22862,11 @@ var Version = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/logging/index.js
+// node_modules/@elgato/streamdeck/dist/logging/index.js
 import path3 from "node:path";
 import { cwd } from "node:process";
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/logging/console-target.js
+// node_modules/@elgato/utils/dist/logging/console-target.js
 var ConsoleTarget = class {
   /**
    * @inheritdoc
@@ -22885,7 +22885,7 @@ var ConsoleTarget = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/logging/format.js
+// node_modules/@elgato/utils/dist/logging/format.js
 var EOL = "\n";
 function stringFormatter(opts) {
   if (opts?.dataOnly) {
@@ -22920,7 +22920,7 @@ function reduce(data) {
   return result.trimEnd();
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/logging/level.js
+// node_modules/@elgato/utils/dist/logging/level.js
 function defcon(level) {
   switch (level) {
     case "error":
@@ -22937,7 +22937,7 @@ function defcon(level) {
   }
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/logging/logger.js
+// node_modules/@elgato/utils/dist/logging/logger.js
 var Logger = class _Logger {
   /**
    * Backing field for the {@link Logger.level}.
@@ -23054,7 +23054,7 @@ var Logger = class _Logger {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/utils/dist/logging/node/file-target.js
+// node_modules/@elgato/utils/dist/logging/node/file-target.js
 import fs from "node:fs";
 import path from "node:path";
 var FileTarget = class {
@@ -23200,7 +23200,7 @@ ${msg}`;
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/common/utils.js
+// node_modules/@elgato/streamdeck/dist/common/utils.js
 import path2 from "node:path";
 var __isDebugMode = void 0;
 function isDebugMode() {
@@ -23218,7 +23218,7 @@ function getPluginUUID() {
   return suffixIndex < 0 ? name : name.substring(0, suffixIndex);
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/logging/index.js
+// node_modules/@elgato/streamdeck/dist/logging/index.js
 var fileTarget = new FileTarget({
   dest: path3.join(cwd(), "logs"),
   fileName: getPluginUUID(),
@@ -23242,7 +23242,7 @@ process.once("uncaughtException", (err) => {
   }
 });
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/connection.js
+// node_modules/@elgato/streamdeck/dist/connection.js
 var Connection = class extends EventEmitter {
   /**
    * Private backing field for {@link Connection.registrationParameters}.
@@ -23384,7 +23384,7 @@ var Connection = class extends EventEmitter {
 };
 var connection = new Connection();
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/events/event.js
+// node_modules/@elgato/streamdeck/dist/events/event.js
 var Event = class {
   /**
    * Event that occurred.
@@ -23399,7 +23399,7 @@ var Event = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/events/action-event.js
+// node_modules/@elgato/streamdeck/dist/events/action-event.js
 var ActionWithoutPayloadEvent = class extends Event {
   action;
   /**
@@ -23428,7 +23428,7 @@ var ActionEvent = class extends ActionWithoutPayloadEvent {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/manifest.js
+// node_modules/@elgato/streamdeck/dist/manifest.js
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 var manifest = new Lazy(() => {
@@ -23462,10 +23462,10 @@ function getManifest() {
   return manifest.value;
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/settings.js
+// node_modules/@elgato/streamdeck/dist/settings.js
 import { randomUUID } from "node:crypto";
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/cache.js
+// node_modules/@elgato/streamdeck/dist/actions/cache.js
 var SettingsCache = class {
   /**
    * Underlying map of action ID to cached settings.
@@ -23504,7 +23504,7 @@ var SettingsCache = class {
 };
 var settingsCache = new SettingsCache();
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/config.js
+// node_modules/@elgato/streamdeck/dist/actions/config.js
 var actionConfig = {
   /**
    * Determines the behavior of when `onDidReceiveSettings` and `onDidReceiveGlobalSettings` are fired.
@@ -23520,7 +23520,7 @@ var actionConfig = {
   useLegacySettingsBehavior: false
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/store.js
+// node_modules/@elgato/streamdeck/dist/actions/store.js
 var __items = /* @__PURE__ */ new Map();
 var ReadOnlyActionStore = class extends Enumerable {
   /**
@@ -23556,7 +23556,7 @@ var ActionStore = class extends ReadOnlyActionStore {
 };
 var actionStore = new ActionStore();
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/events/application-event.js
+// node_modules/@elgato/streamdeck/dist/events/application-event.js
 var ApplicationEvent = class extends Event {
   /**
    * Monitored application that was launched/terminated.
@@ -23572,7 +23572,7 @@ var ApplicationEvent = class extends Event {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/events/device-event.js
+// node_modules/@elgato/streamdeck/dist/events/device-event.js
 var DeviceEvent = class extends Event {
   device;
   /**
@@ -23586,7 +23586,7 @@ var DeviceEvent = class extends Event {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/events/deep-link-event.js
+// node_modules/@elgato/streamdeck/dist/events/deep-link-event.js
 var DidReceiveDeepLinkEvent = class extends Event {
   /**
    * Deep-link URL routed from Stream Deck.
@@ -23650,7 +23650,7 @@ var DeepLinkURL = class _DeepLinkURL {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/events/global-settings-event.js
+// node_modules/@elgato/streamdeck/dist/events/global-settings-event.js
 var DidReceiveGlobalSettingsEvent = class extends Event {
   /**
    * Settings associated with the event.
@@ -23666,7 +23666,7 @@ var DidReceiveGlobalSettingsEvent = class extends Event {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/events/ui-message-event.js
+// node_modules/@elgato/streamdeck/dist/events/ui-message-event.js
 var SendToPluginEvent = class extends Event {
   action;
   /**
@@ -23685,7 +23685,7 @@ var SendToPluginEvent = class extends Event {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/validation.js
+// node_modules/@elgato/streamdeck/dist/validation.js
 function requiresVersion(minimumVersion, streamDeckVersion, feature) {
   const required3 = {
     major: Math.floor(minimumVersion),
@@ -23703,7 +23703,7 @@ function requiresVersion(minimumVersion, streamDeckVersion, feature) {
   }
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/settings.js
+// node_modules/@elgato/streamdeck/dist/settings.js
 var settings = {
   /**
    * Determines the behavior of when `onDidReceiveSettings` and `onDidReceiveGlobalSettings` are fired.
@@ -23820,7 +23820,7 @@ function validateSettingsBehavior() {
   }
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/ui.js
+// node_modules/@elgato/streamdeck/dist/ui.js
 var UIController = class {
   /**
    * Action associated with the current property inspector.
@@ -23929,7 +23929,7 @@ var UIController = class {
 };
 var ui = new UIController();
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/devices/store.js
+// node_modules/@elgato/streamdeck/dist/devices/store.js
 var __items2 = /* @__PURE__ */ new Map();
 var ReadOnlyDeviceStore = class extends Enumerable {
   /**
@@ -23958,7 +23958,7 @@ var DeviceStore = class extends ReadOnlyDeviceStore {
 };
 var deviceStore = new DeviceStore();
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/context.js
+// node_modules/@elgato/streamdeck/dist/actions/context.js
 var ActionContext = class {
   /**
    * Device the action is associated with.
@@ -24024,7 +24024,7 @@ var ActionContext = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/action-base.js
+// node_modules/@elgato/streamdeck/dist/actions/action-base.js
 import { randomUUID as randomUUID2 } from "node:crypto";
 var REQUEST_TIMEOUT = 15 * 1e3;
 var ActionBase = class extends ActionContext {
@@ -24143,7 +24143,7 @@ var ActionBase = class extends ActionContext {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/dial.js
+// node_modules/@elgato/streamdeck/dist/actions/dial.js
 var DialAction = class extends ActionBase {
   /**
    * Private backing field for the coordinates.
@@ -24262,7 +24262,7 @@ var DialAction = class extends ActionBase {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/key.js
+// node_modules/@elgato/streamdeck/dist/actions/key.js
 var KeyAction = class extends ActionBase {
   /**
    * Private backing field for the coordinates.
@@ -24383,7 +24383,7 @@ var KeyAction = class extends ActionBase {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/neo-infobar.js
+// node_modules/@elgato/streamdeck/dist/actions/neo-infobar.js
 var NeoInfobarAction = class extends ActionBase {
   /**
    * Private backing field for the coordinates.
@@ -24451,7 +24451,7 @@ var NeoInfobarAction = class extends ActionBase {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/service.js
+// node_modules/@elgato/streamdeck/dist/actions/service.js
 var manifest2 = new Lazy(() => getManifest());
 var ActionService = class extends ReadOnlyActionStore {
   /**
@@ -24680,7 +24680,7 @@ var ActionService = class extends ReadOnlyActionStore {
 };
 var actionService = new ActionService();
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/devices/device.js
+// node_modules/@elgato/streamdeck/dist/devices/device.js
 var Device = class {
   /**
    * Private backing field for {@link Device.isConnected}.
@@ -24758,7 +24758,7 @@ var Device = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/devices/service.js
+// node_modules/@elgato/streamdeck/dist/devices/service.js
 var DeviceService = class extends ReadOnlyDeviceStore {
   /**
    * Initializes a new instance of the {@link DeviceService}.
@@ -24809,7 +24809,7 @@ var DeviceService = class extends ReadOnlyDeviceStore {
 };
 var deviceService = new DeviceService();
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/i18n.js
+// node_modules/@elgato/streamdeck/dist/i18n.js
 import fs2 from "node:fs";
 import path4 from "node:path";
 function fileSystemLocaleProvider(language) {
@@ -24833,7 +24833,7 @@ function parseLocalizations(contents) {
   throw new TypeError(`Translations must be a JSON object nested under a property named "Localization"`);
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/profiles.js
+// node_modules/@elgato/streamdeck/dist/profiles.js
 var profiles_exports = {};
 __export(profiles_exports, {
   switchToProfile: () => switchToProfile
@@ -24853,7 +24853,7 @@ function switchToProfile(deviceId, profile, page) {
   });
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/system.js
+// node_modules/@elgato/streamdeck/dist/system.js
 var system_exports = {};
 __export(system_exports, {
   onApplicationDidLaunch: () => onApplicationDidLaunch,
@@ -24884,7 +24884,7 @@ function openUrl(url2) {
   });
 }
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/actions/singleton-action.js
+// node_modules/@elgato/streamdeck/dist/actions/singleton-action.js
 var SingletonAction = class {
   /**
    * The universally-unique value that identifies the action within the manifest.
@@ -24899,7 +24899,7 @@ var SingletonAction = class {
   }
 };
 
-// ../../../../../tmp/sd/node_modules/@elgato/streamdeck/dist/index.js
+// node_modules/@elgato/streamdeck/dist/index.js
 var i18n;
 var streamDeck = {
   /**
@@ -24975,6 +24975,211 @@ var streamDeck = {
 };
 var dist_default = streamDeck;
 
+// src/fm1direct.js
+import { createRequire } from "module";
+var HDR = [240, 125, 70, 76, 84];
+var CAT = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER"];
+function createDirect({ log, onFace, onState }) {
+  let midi = null, inp = null, out = null, timer = null, port = "", want = false, match = "", lastFace = 0, tries = 0;
+  const held2 = { b: 0, k: 0 };
+  const st = () => ({ want, open: !!out, alive: !!out && Date.now() - lastFace < 4e3, port });
+  const tell = () => onState(st());
+  function lib() {
+    if (midi) return midi;
+    try {
+      midi = createRequire(import.meta.url)("@julusian/midi");
+    } catch (e) {
+      log(`MIDI library: ${e.message}`);
+      midi = null;
+    }
+    return midi;
+  }
+  const base = (n) => n.replace(/\s+\d+$/, "").trim().toLowerCase();
+  function find(io) {
+    const want2 = (match || "").trim().toLowerCase(), n = io.getPortCount(), names = [];
+    for (let i = 0; i < n; i++) names.push(io.getPortName(i));
+    if (want2) {
+      let i = names.findIndex((x) => x.toLowerCase() === want2);
+      if (i < 0) i = names.findIndex((x) => base(x) === base(want2));
+      if (i < 0) i = names.findIndex((x) => x.toLowerCase().includes(want2));
+      return i < 0 ? null : { i, name: names[i] };
+    }
+    for (let i = 0; i < n; i++) {
+      const l = names[i].toLowerCase();
+      if (!l.includes("virtual") && (l.includes("arbi mpe") || l.includes("felucca"))) return { i, name: names[i] };
+    }
+    return null;
+  }
+  function frame(body) {
+    return [...HDR, ...body, 247];
+  }
+  function tx(body) {
+    try {
+      out && out.sendMessage(frame(body));
+    } catch (e) {
+      log(`send: ${e.message}`);
+      close();
+    }
+  }
+  function panel(enc) {
+    const e = [0, 0, 0, 0, 0, 0, 0].map((_, i) => 64 + Math.max(-63, Math.min(63, enc && enc[i] || 0)));
+    const b = held2.b, k = held2.k;
+    tx([3, b & 127, b >> 7 & 127, k & 127, k >> 7 & 127, k >> 14 & 127, k >> 21 & 127, ...e]);
+  }
+  function open2() {
+    const m = lib();
+    if (!m) return false;
+    try {
+      const i = new m.Input(), o = new m.Output(), pi = find(i), po = find(o);
+      if (!pi || !po) {
+        i.closePort?.();
+        o.closePort?.();
+        return false;
+      }
+      i.ignoreTypes(false, true, true);
+      i.on("message", (_dt, msg) => take(msg));
+      i.openPort(pi.i);
+      o.openPort(po.i);
+      inp = i;
+      out = o;
+      port = po.name;
+      lastFace = 0;
+      log(`FM-1 direct: ${po.name}`);
+      tx([1, 2]);
+      tell();
+      return true;
+    } catch (e) {
+      log(`FM-1 direct: ${e.message} (another program may have the port: close the page / FM Buddy / the DAW)`);
+      close();
+      return false;
+    }
+  }
+  function close() {
+    try {
+      if (out) out.sendMessage(frame([0]));
+    } catch {
+    }
+    try {
+      inp && inp.closePort();
+    } catch {
+    }
+    try {
+      out && out.closePort();
+    } catch {
+    }
+    inp = out = null;
+    port = "";
+    held2.b = held2.k = 0;
+    tell();
+  }
+  function tick() {
+    if (!want) return;
+    if (!out) {
+      if (tries++ % 3 === 0) open2();
+      return;
+    }
+    tx([1, 2]);
+    if (lastFace && Date.now() - lastFace > 6e3) {
+      log("FM-1 direct: no answer, reopening");
+      close();
+    }
+    tell();
+  }
+  const txt = (a, o, n) => {
+    let s = "";
+    for (let i = 0; i < n && a[o + i]; i++) s += String.fromCharCode(a[o + i]);
+    return s;
+  };
+  const r7 = (a, o, n) => {
+    let v = 0;
+    for (let i = 0; i < n; i++) v |= (a[o + i] & 127) << 7 * i;
+    return v >>> 0;
+  };
+  function take(msg) {
+    if (msg.length < 8 || msg[0] !== 240 || msg[1] !== 125 || msg[2] !== 70 || msg[3] !== 76 || msg[4] !== 84) return;
+    if (msg[5] !== 7) return;
+    const a = msg.slice(6, msg.length - 1);
+    if (a.length < 13 + 5 + 16 + 8 + 4 * 29) return;
+    const face = {
+      leds: [r7(a, 0, 3), r7(a, 3, 4), r7(a, 7, 2), r7(a, 9, 4)],
+      sel: a[13],
+      eng: a[14],
+      cat: CAT[a[15] % CAT.length] || "-",
+      user: a[16],
+      playing: !!a[17],
+      name: txt(a, 18, 16),
+      engine: txt(a, 34, 8),
+      cards: []
+    };
+    for (let c = 0, o = 42; c < 4; c++, o += 29) {
+      const r = r7(a, o + 26, 2);
+      face.cards.push({ label: txt(a, o, 10), val: txt(a, o + 10, 10), unit: txt(a, o + 20, 6), ratio: r ? r - 1 : -1, dim: a[o + 28] });
+    }
+    const was = !lastFace || Date.now() - lastFace >= 4e3;
+    lastFace = Date.now();
+    if (was) tell();
+    onFace(face);
+  }
+  timer = setInterval(tick, 1e3);
+  return {
+    set(on, m) {
+      const moved = (m || "") !== match;
+      match = m || "";
+      if (on === want) {
+        if (on && (moved || !out)) {
+          if (out) close();
+          open2();
+        }
+        return;
+      }
+      want = on;
+      if (on) {
+        tries = 0;
+        open2();
+      } else close();
+      tell();
+    },
+    get on() {
+      return want;
+    },
+    state: st,
+    input(m) {
+      if (!want || !out) return;
+      if (m.t === "btn" && m.b >= 0 && m.b < 14) {
+        held2.b = m.down ? held2.b | 1 << m.b : held2.b & ~(1 << m.b);
+        panel();
+      } else if (m.t === "key" && m.k >= 0 && m.k < 27) {
+        held2.k = m.down ? (held2.k | 1 << m.k) >>> 0 : (held2.k & ~(1 << m.k)) >>> 0;
+        panel();
+      } else if (m.t === "enc" && m.role >= 0 && m.role < 7) {
+        const e = [];
+        e[m.role] = m.n | 0;
+        panel(e);
+      }
+    },
+    ports() {
+      const m = lib();
+      if (!m) return { out: [], in: [], error: "the MIDI library did not load" };
+      try {
+        const o = new m.Output(), i = new m.Input(), list = (io) => Array.from({ length: io.getPortCount() }, (_, k) => io.getPortName(k));
+        const r = { out: list(o), in: list(i) };
+        try {
+          o.closePort();
+          i.closePort();
+        } catch {
+        }
+        return r;
+      } catch (e) {
+        return { out: [], in: [], error: e.message };
+      }
+    },
+    stop() {
+      clearInterval(timer);
+      close();
+    }
+  };
+}
+
 // src/plugin.js
 var PORT = 8792;
 var UUID = "com.arbi.virtualmpe";
@@ -24985,14 +25190,58 @@ var NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 var keyName = (k) => NOTE[(53 + k) % 12] + (Math.floor((53 + k) / 12) - 1);
 var state = { pages: 0, leds: [0, 0, 0, 0], img: {}, knob: {} };
 var wss = new import_websocket_server.default({ host: "127.0.0.1", port: PORT });
-var send = (m) => {
+var toPage = (m) => {
   const s = JSON.stringify(m);
   for (const c of wss.clients) if (c.readyState === 1) c.send(s);
+};
+var angle = [0, 0, 0, 0, 0, 0, 0];
+var direct = createDirect({
+  log: (t) => dist_default.logger.info(t),
+  onState: () => {
+    refreshAll();
+    refreshLink();
+  },
+  onFace: (f) => {
+    const leds = f.leds.join(","), was = state.leds.join(",");
+    state.leds = f.leds;
+    if (leds !== was) refreshLeds();
+    f.cards.forEach((c, i) => {
+      const id = "K" + (i + 1), k = c.label || c.val ? { id, ...c, angle: angle[3 + i] } : { id, label: "", val: "", unit: "", ratio: -1, dim: 0, angle: angle[3 + i] };
+      if (JSON.stringify(state.knob[id]) !== JSON.stringify(k)) {
+        state.knob[id] = k;
+        refreshImg(id);
+      }
+    });
+    const pk = { id: "PRESETS", label: "PRESETS", val: "", unit: "", ratio: -1, dim: 0, angle: angle[2], name: f.name };
+    if (JSON.stringify(state.knob.PRESETS) !== JSON.stringify(pk)) {
+      state.knob.PRESETS = pk;
+      refreshImg("PRESETS");
+    }
+    const u = presetFace(f);
+    if (u !== state.img.PRESET) {
+      state.img.PRESET = u;
+      refreshImg("PRESET");
+    }
+  }
+});
+var live = () => direct.on ? direct.state().alive : state.pages > 0;
+var send = (m) => {
+  if (!direct.on) return toPage(m);
+  if (m.t === "enc" && m.role >= 0 && m.role < 7) {
+    angle[m.role] = (angle[m.role] + (m.n | 0) * 18) % 360;
+    const id = ["SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4"][m.role];
+    if (state.knob[id]) {
+      state.knob[id] = { ...state.knob[id], angle: angle[m.role] };
+      refreshImg(id);
+    }
+  }
+  direct.input(m);
 };
 wss.on("error", (e) => dist_default.logger.error(`port ${PORT}: ${e.message}`));
 wss.on("connection", (ws) => {
   state.pages++;
-  refreshAll();
+  if (!direct.on) refreshAll();
+  visTell(true);
   ws.on("message", (raw) => {
     let m;
     try {
@@ -25000,6 +25249,7 @@ wss.on("connection", (ws) => {
     } catch {
       return;
     }
+    if (direct.on) return;
     if (m.t === "leds" && Array.isArray(m.leds)) {
       state.leds = m.leds;
       refreshLeds();
@@ -25013,7 +25263,7 @@ wss.on("connection", (ws) => {
   });
   ws.on("close", () => {
     state.pages--;
-    refreshAll();
+    if (!direct.on) refreshAll();
   });
 });
 var esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -25062,14 +25312,17 @@ function knobSvg(id, k) {
   const label = fit(k ? k.label || ROLE_NAME[id] : ROLE_NAME[id], 10), val = k ? fit(k.val || "", 9) : "", unit = k ? fit(k.unit || "", 5) : "";
   const vs = val.length > 6 ? 22 : 30, F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
   g += `<text x="100" y="34" ${F} font-size="18" fill="#fff">${esc2(label)}</text>`;
-  if (k) g += `<text x="100" y="72" ${F} font-size="${vs}" fill="#fff">${esc2(val)}<tspan font-size="15" font-weight="700" dx="3">${esc2(unit)}</tspan></text>`;
+  if (k && k.name !== void 0) {
+    const nm = fit(k.name || "-", 12), ns = nm.length > 9 ? 13 : nm.length > 6 ? 16 : 20;
+    g += `<text x="100" y="64" ${F} font-size="${ns}" fill="#ff2a1e">${esc2(nm)}</text>`;
+  } else if (k) g += `<text x="100" y="72" ${F} font-size="${vs}" fill="#fff">${esc2(val)}<tspan font-size="15" font-weight="700" dx="3">${esc2(unit)}</tspan></text>`;
   else g += `<text x="100" y="66" ${F} font-size="12" fill="#8a8a8e">open the Virtual</text><text x="100" y="82" ${F} font-size="12" fill="#8a8a8e">Arbi MPE page</text>`;
   const defs = `<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c6c72"/><stop offset=".5" stop-color="#3a3a3f"/><stop offset="1" stop-color="#1c1c1f"/></linearGradient><radialGradient id="cap" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#e6e6ea"/><stop offset=".55" stop-color="#b9b9bf"/><stop offset="1" stop-color="#7c7c82"/></radialGradient><filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter></defs>`;
   return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100">${defs}${g}</svg>`);
 }
 var bitOn = (m, i) => (m >>> i & 1) === 1;
 function btnLook(b) {
-  if (!state.pages) return "none";
+  if (!live()) return "none";
   const [litB, , dimB] = state.leds, i = BTN.indexOf(b);
   if (i < 0) return "off";
   if (b === "PLAY" && bitOn(litB, 14)) return "green";
@@ -25117,7 +25370,7 @@ var StepAction = class extends SingletonAction {
   timers = /* @__PURE__ */ new Map();
   draw(a, s) {
     const r = s.role || "ALGORITHM", d = +(s.dir || 1);
-    a.setImage(keySvg(d > 0 ? "\u25B6" : "\u25C0", ROLE_NAME[r], state.pages ? "off" : "none"));
+    a.setImage(keySvg(d > 0 ? "\u25B6" : "\u25C0", ROLE_NAME[r], live() ? "off" : "none"));
   }
   onWillAppear(ev) {
     this.draw(ev.action, ev.payload.settings);
@@ -25151,7 +25404,7 @@ var KeybedAction = class extends SingletonAction {
   }
   draw(a, s) {
     const k = this.key(s), [, litK, , dimK] = state.leds;
-    a.setImage(slitSvg(keyName(k), !state.pages ? "none" : bitOn(litK, k) ? "lit" : bitOn(dimK, k) ? "dim" : "off"));
+    a.setImage(slitSvg(keyName(k), !live() ? "none" : bitOn(litK, k) ? "lit" : bitOn(dimK, k) ? "dim" : "off"));
   }
   onWillAppear(ev) {
     this.draw(ev.action, ev.payload.settings);
@@ -25170,8 +25423,8 @@ var ScreenAction = class extends SingletonAction {
   // the screen, small (a key)
   manifestId = `${UUID}.screen`;
   onWillAppear(ev) {
-    const u = state.img.SCREEN;
-    if (u) ev.action.setImage(u);
+    const u = !direct.on && state.img.SCREEN;
+    ev.action.setImage(u || keySvg("SCREEN", direct.on ? "page only" : "", "none"));
   }
   onKeyDown() {
   }
@@ -25184,7 +25437,7 @@ var DialAction2 = class extends SingletonAction {
   }
   draw(a, s) {
     const r = this.role(s);
-    a.setFeedback({ knob: knobSvg(r, state.pages ? state.knob[r] : null) });
+    a.setFeedback({ knob: knobSvg(r, live() ? state.knob[r] || (direct.on ? { label: ROLE_NAME[r], val: r === "MASTER" ? "FM-1" : "", unit: "", ratio: -1, angle: 0, dim: 0 } : null) : null) });
   }
   onWillAppear(ev) {
     this.draw(ev.action, ev.payload.settings);
@@ -25213,7 +25466,172 @@ var DialAction2 = class extends SingletonAction {
     }
   }
 };
-var A = { button: new ButtonAction(), step: new StepAction(), keybed: new KeybedAction(), screen: new ScreenAction(), dial: new DialAction2() };
+function presetIdle() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#780000"/><rect x="0.5" y="0.5" width="199" height="99" fill="none" stroke="#ff1e1e"/><text x="8" y="21" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" fill="#f2f2f2">PRESET</text><rect x="8" y="28" width="184" height="1" fill="#ff1e1e"/><text x="100" y="62" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="20" fill="#ffdc00">VIRTUAL ARBI MPE</text><text x="8" y="90" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="11" fill="#c8c8c8">switch it on in the browser</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+var PresetAction = class extends SingletonAction {
+  // the sound's name and category on the strip; turning: PRESETS
+  manifestId = `${UUID}.preset`;
+  turn(s) {
+    return ROLE[s.turn] !== void 0 || s.turn === "NONE" ? s.turn : "PRESETS";
+  }
+  draw(a) {
+    a.setFeedback({ knob: live() && state.img.PRESET ? state.img.PRESET : presetIdle() });
+  }
+  onWillAppear(ev) {
+    this.draw(ev.action);
+  }
+  onDidReceiveSettings(ev) {
+    this.draw(ev.action);
+  }
+  onDialRotate(ev) {
+    const s = ev.payload.settings, r = this.turn(s), n = ev.payload.ticks * Math.max(1, +(s.speed || 1));
+    if (r === "NONE") return;
+    if (r === "MASTER") send({ t: "master", n });
+    else send({ t: "enc", role: ROLE[r], n });
+  }
+  onDialDown(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") pressBtn(b, true);
+  }
+  onDialUp(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") pressBtn(b, false);
+  }
+  onTouchTap(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") {
+      pressBtn(b, true);
+      setTimeout(() => pressBtn(b, false), 80);
+    }
+  }
+};
+var VIS = ["SCOPE", "OSC", "SPECTRUM", "LFO", "ORBIT", "MPE"];
+function visIdle(mode) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#000"/><rect x="3" y="0" width="194" height="100" rx="5" fill="#161616"/><text x="10" y="18" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="12" fill="#9a9a9e">${esc2(VIS[mode])}</text><path d="M12 60 Q 36 30 60 60 T 108 60 T 156 60 T 188 60" fill="none" stroke="#ff2a1e" stroke-width="2"/><text x="100" y="90" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="11" fill="#9a9a9e">switch on the Virtual Arbi MPE</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+var visMode = /* @__PURE__ */ new Map();
+function visModes() {
+  return [...new Set(visMode.values())].sort();
+}
+var visSent = "";
+function visTell(force) {
+  const m = visModes(), k = m.join(",");
+  if (force || k !== visSent) {
+    visSent = k;
+    send({ t: "vis", modes: m });
+  }
+}
+var VisAction = class extends SingletonAction {
+  manifestId = `${UUID}.vis`;
+  mode(s) {
+    const m = VIS.indexOf(s.mode);
+    return m >= 0 ? m : 0;
+  }
+  draw(a, s) {
+    const m = this.mode(s), u = !direct.on && state.pages ? state.img["VIS" + m] : null;
+    a.setFeedback({ knob: u || visIdle(m) });
+  }
+  onWillAppear(ev) {
+    visMode.set(ev.action.id, this.mode(ev.payload.settings));
+    visTell();
+    this.draw(ev.action, ev.payload.settings);
+  }
+  onWillDisappear(ev) {
+    visMode.delete(ev.action.id);
+    visTell();
+  }
+  onDidReceiveSettings(ev) {
+    visMode.set(ev.action.id, this.mode(ev.payload.settings));
+    visTell();
+    this.draw(ev.action, ev.payload.settings);
+  }
+  async onDialRotate(ev) {
+    const s = ev.payload.settings;
+    if (s.turn && s.turn !== "MODE") {
+      const n = ev.payload.ticks;
+      if (s.turn === "MASTER") send({ t: "master", n });
+      else if (ROLE[s.turn] !== void 0) send({ t: "enc", role: ROLE[s.turn], n });
+      return;
+    }
+    const m = ((this.mode(s) + (ev.payload.ticks > 0 ? 1 : -1)) % VIS.length + VIS.length) % VIS.length;
+    const ns = { ...s, mode: VIS[m] };
+    await ev.action.setSettings(ns);
+    visMode.set(ev.action.id, m);
+    visTell();
+    this.draw(ev.action, ns);
+  }
+  onDialDown(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") pressBtn(b, true);
+  }
+  onDialUp(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") pressBtn(b, false);
+  }
+  onTouchTap(ev) {
+    const b = ev.payload.settings.press;
+    if (b && b !== "NONE") {
+      pressBtn(b, true);
+      setTimeout(() => pressBtn(b, false), 80);
+    }
+  }
+};
+function presetFace(f) {
+  const nm = f.name || f.engine || "-", ns = nm.length > 12 ? 18 : nm.length > 9 ? 22 : nm.length > 6 ? 26 : 30;
+  const F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><rect width="200" height="100" fill="#780000"/><rect x="0.5" y="0.5" width="199" height="99" fill="none" stroke="#ff1e1e"/><text x="8" y="22" ${F} font-size="15" fill="#f2f2f2">${esc2(f.cat === "-" ? "SOUND" : f.cat)}</text><text x="192" y="22" text-anchor="end" ${F} font-size="15" fill="#f2f2f2">${esc2(f.engine)}</text><rect x="8" y="28" width="184" height="1" fill="#ff1e1e"/><text x="100" y="${58 + ns / 3}" text-anchor="middle" ${F} font-size="${ns}" fill="#ffdc00">${esc2(nm)}</text><text x="8" y="91" ${F} font-size="11" fill="#c8c8c8">TR${f.sel + 1}${f.user ? "  USER " + f.user : ""}${f.playing ? "  \u25B6" : ""}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+var link = { on: false, port: "" };
+function linkSvg() {
+  const d = direct.state(), F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
+  const [face, ink, sub] = !link.on ? ["#3a3934", "#f2f2f2", "OFF"] : d.alive ? ["#7dff8a", "#111", "LINKED"] : d.open ? ["#f5b70a", "#111", "NO ANSWER"] : ["#ff3b30", "#fff", "NOT FOUND"];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#1d1d1f"/><rect x="10" y="10" width="124" height="124" rx="18" fill="${face}"/><text x="72" y="58" text-anchor="middle" ${F} font-size="26" fill="${ink}">FM-1</text><text x="72" y="88" text-anchor="middle" ${F} font-size="22" fill="${ink}">USB</text><text x="72" y="116" text-anchor="middle" ${F} font-size="${sub.length > 7 ? 15 : 18}" fill="${ink}">${sub}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+function refreshLink() {
+  for (const x of A.link.actions) x.setImage(linkSvg());
+  dist_default.ui.sendToPropertyInspector({ status: linkStatus() }).catch(() => {
+  });
+}
+function linkSet(on, port) {
+  const was = link.on;
+  link.on = !!on;
+  link.port = port || "";
+  direct.set(link.on, link.port);
+  if (was && !link.on) toPage({ t: "resend" });
+  refreshAll();
+  refreshLink();
+}
+function linkStatus() {
+  const d = direct.state();
+  return !link.on ? "OFF" : d.alive ? `LINKED: ${d.port}` : d.open ? `NO ANSWER: ${d.port} (rebuild the FM-1 firmware for LEDs / names)` : "NOT FOUND: plugged in? another program has the port?";
+}
+var LinkAction = class extends SingletonAction {
+  manifestId = `${UUID}.link`;
+  async onSendToPlugin(ev) {
+    const p = ev.payload || {};
+    if (p.get === "ports") await dist_default.ui.sendToPropertyInspector({ ports: direct.ports(), status: linkStatus(), port: link.port });
+  }
+  onWillAppear(ev) {
+    ev.action.setImage(linkSvg());
+  }
+  async onDidReceiveSettings(ev) {
+    const p = ev.payload.settings.port || "";
+    if (p !== link.port) {
+      linkSet(link.on, p);
+      await dist_default.settings.setGlobalSettings({ ...link });
+    }
+  }
+  async onKeyDown(ev) {
+    linkSet(!link.on, ev.payload.settings.port || link.port);
+    await dist_default.settings.setGlobalSettings({ ...link });
+  }
+};
+var A = { link: new LinkAction(), vis: new VisAction(), preset: new PresetAction(), button: new ButtonAction(), step: new StepAction(), keybed: new KeybedAction(), screen: new ScreenAction(), dial: new DialAction2() };
 for (const a of Object.values(A)) dist_default.actions.registerAction(a);
 async function each(a, fn) {
   for (const x of a.actions) {
@@ -25232,17 +25650,35 @@ function refreshImg(id) {
     for (const x of A.screen.actions) x.setImage(state.img.SCREEN);
     return;
   }
+  if (id === "PRESET") {
+    for (const x of A.preset.actions) A.preset.draw(x);
+    return;
+  }
+  if (id.startsWith("VIS")) {
+    each(A.vis, (x, s) => {
+      if ("VIS" + A.vis.mode(s) === id) A.vis.draw(x, s);
+    });
+    return;
+  }
   each(A.dial, (x, s) => {
     if (A.dial.role(s) === id) A.dial.draw(x, s);
   });
 }
 function refreshAll() {
-  if (!state.pages) {
+  if (!live()) {
     state.img = {};
     state.knob = {};
   }
   refreshLeds();
   each(A.step, (x, s) => A.step.draw(x, s));
   each(A.dial, (x, s) => A.dial.draw(x, s));
+  for (const x of A.preset.actions) A.preset.draw(x);
+  each(A.vis, (x, s) => A.vis.draw(x, s));
 }
-dist_default.connect();
+dist_default.connect().then(async () => {
+  try {
+    const g = await dist_default.settings.getGlobalSettings();
+    if (g && g.on) linkSet(true, g.port || "");
+  } catch {
+  }
+});
