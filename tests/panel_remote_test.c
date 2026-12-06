@@ -13,6 +13,37 @@ static uint32_t p_keys(void)
     return host_wire[8] | (uint32_t)host_wire[9] << 7 | (uint32_t)host_wire[10] << 14 | (uint32_t)host_wire[11] << 21;
 }
 static void service(void) { host_wire_n = 0; ed_service(); host_drain(); }
+
+/* the state sections (op 5) in what came out: kept per section */
+static uint8_t sec_buf[EDP_NSEC][700];
+static uint32_t sec_len[EDP_NSEC], sec_seen;
+static void take_frames(void)
+{
+    uint32_t i = 0;
+    while (i + 7u < host_wire_n) {
+        uint32_t j = i;
+        while (j < host_wire_n && host_wire[j] != 0xF7) j++;
+        if (j >= host_wire_n) break;
+        if (host_wire[i] == 0xF0 && host_wire[i + 4] == ED_PANEL && host_wire[i + 5] == 5u && host_wire[i + 6] < EDP_NSEC) {
+            uint32_t sec = host_wire[i + 6];
+            sec_len[sec] = j - i - 7u;
+            memcpy(sec_buf[sec], host_wire + i + 7, sec_len[sec]);
+            sec_seen |= 1u << sec;
+        }
+        i = j + 1u;
+    }
+}
+static void state_run(uint32_t ticks)
+{
+    while (ticks--) { fm1_ms += EDP_EVERY_MS; host_wire_n = 0; ed_service(); host_drain(); take_frames(); }
+}
+static void feed(uint32_t sec)
+{
+    uint8_t a[720];
+    a[0] = 5; a[1] = (uint8_t)sec;
+    memcpy(a + 2, sec_buf[sec], sec_len[sec]);
+    pnl(a, sec_len[sec] + 2u);
+}
 int main(void)
 {
     int bad = 0, ok;
@@ -68,6 +99,53 @@ int main(void)
     ok &= !fm1_inject_btn;                               /* (off: the page's panel ignored) */
     bad += check("PANEL off: the reply op 0; op 3 ignored while off", ok);
 
+
+    /* the state: the FM-1 the master, the Virtual FM-1 (the same firmware) follows */
+    a[0] = 1; a[1] = 1; pnl(a, 2);
+    take_frames();
+    state_run(10);
+    ok = sec_seen == (1u << EDP_NSEC) - 1u && edp.st;
+    sec_seen = 0;
+    state_run(10);
+    ok &= sec_seen == 0u;
+    bad += check("PANEL state: all 10 sections sent when the link starts, then nothing while nothing changes", ok);
+
+    trk[1].p[P_E0] = (int16_t)(trk[1].p[P_E0] + 1);
+    state_run(5);
+    ok = sec_seen == 1u << 2;
+    sec_seen = 0;
+    ui.home = 0; ui.page = 3;
+    state_run(5);
+    ok &= sec_seen == 1u;
+    sec_seen = 0;
+    a[0] = 6; pnl(a, 1);
+    state_run(10);
+    ok &= sec_seen == (1u << EDP_NSEC) - 1u;
+    bad += check("PANEL state: a knob of track 2 -> its section only; a page -> the screen's; 84 06 -> all again", ok);
+
+    {   /* the FM-1 as it is now (sections kept), then the follower somewhere else; the sections put it back */
+        int16_t p1[P_COUNT], g0[G_COUNT];
+        uint8_t gst[GEST_BYTES], pre0, eng2, page = ui.page, fam[FAM_COUNT];
+        apply_preset_to(&trk[0], 2);
+        mpe_gest[0][3] = 77; mpe_gest_glob[5] = 33; song.g[0] = (int16_t)(song.g[0] + 1);
+        ui.home = 0; ui.page = 4; ui.fam_last[1] = 4;
+        sec_seen = 0;
+        state_run(12);
+        pre0 = trk[0].preset; eng2 = trk[2].eng_req;
+        memcpy(p1, trk[0].p, sizeof p1); memcpy(gst, mpe_gest[0], GEST_BYTES); memcpy(g0, song.g, sizeof g0);
+        memcpy(fam, ui.fam_last, sizeof fam); page = ui.page;
+        ok = sec_seen != 0u;
+        /* the follower: other sound, other page, other curves */
+        set_engine_of(&trk[2], (eng2 + 1u) % NENGINES);
+        apply_preset_to(&trk[0], 0);
+        memset(mpe_gest[0], 0, GEST_BYTES); mpe_gest_glob[5] = 0; song.g[0] = (int16_t)(song.g[0] - 1);
+        ui.home = 1; ui.page = 0; memset(ui.fam_last, 0, sizeof ui.fam_last);
+        for (n = 0; n < EDP_NSEC; n++) feed(n);
+        ok &= trk[0].preset == pre0 && !memcmp(trk[0].p, p1, sizeof p1) && !memcmp(mpe_gest[0], gst, GEST_BYTES) &&
+              trk[2].eng_req == eng2 && mpe_gest_glob[5] == 33 && !memcmp(song.g, g0, sizeof g0) &&
+              !ui.home && ui.page == page && !memcmp(ui.fam_last, fam, sizeof fam);
+        bad += check("PANEL state taken: preset, the sound's values, curves (track + GLOBAL), globals, engine, page, page memory", ok);
+    }
     printf("%s\n", bad ? "PANEL TEST FAILED" : "panel remote tests passed");
     return bad != 0;
 }

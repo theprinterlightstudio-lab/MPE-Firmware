@@ -150,10 +150,13 @@ int main(void)
                  st_obj_ok(OBJ_SNDOV) && SOV_LEN <= ST_PAYLOAD_MAX);
 
     n = request(ED_INFO, 0, 0);
-    bad += check("INFO ends with 58 01 01 (SOUND 82), then 59 01 01 (TAKE 83)", FELUCCA_ROLL ?
+    n -= 3u;                                                   /* (ARBI: PANEL 84's 5A 01 01 last) */
+    bad += check("INFO ends with 58 01 01 (SOUND 82), then 59 01 01 (TAKE 83), then 5A 01 01 (PANEL 84)",
+                 host_wire[n - 1] == 0x5A && host_wire[n] == 1 && host_wire[n + 1] == 1 && (FELUCCA_ROLL ?
                  host_wire[n - 7] == 0x58 && host_wire[n - 6] == 1 && host_wire[n - 5] == 1 && host_wire[n - 4] == 0x59 &&
                  host_wire[n - 3] == 1 && host_wire[n - 2] == 1 :                        /* (ARBI: then TAKE 83's) */
-                 host_wire[n - 4] == 0x58 && host_wire[n - 3] == 1 && host_wire[n - 2] == 1);
+                 host_wire[n - 4] == 0x58 && host_wire[n - 3] == 1 && host_wire[n - 2] == 1));
+    n += 3u;
 
     load_factory(ENGI_M1, 9);
     t = TSEL;

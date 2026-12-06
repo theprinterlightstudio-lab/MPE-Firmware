@@ -16,6 +16,8 @@
 #else
 #define MP_BT 0
 #endif
+static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
+                        uint32_t icon);                 /* (ui_draw.c; a FELUCCA_ROLL=0 build has no ui_roll.c to declare it) */
 static const char *const MP_PORT[3] = {"ALL", "USB", "TRS"};
 static int mp_page(void) { return !ui.home && cur_page()->graph == GR_MIDIP; }
 static int mp_on(void) { return song.g[G_ROUTE] == ROUTE_MPE; }

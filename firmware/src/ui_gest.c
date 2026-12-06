@@ -23,6 +23,7 @@ static const uint8_t GS_VAL[GS_N][GK_N] = {   /* START P1 P2 END, 2 % steps */
 static uint8_t gest_dirty;                           /* GLOBAL changed, not saved yet */
 static uint8_t gest_all;                             /* SELECT on ALL SOUNDS: KNOB 1..4 edit GLOBAL (not kept) */
 static uint32_t gest_dirty_ms;
+#define HAVE_GEST_ROW 1                              /* (editor_panel.c) */
 static uint8_t gest_row;                             /* ARBI: 0 the curve, 1 the DEPTH row (OCT+ / OCT-) */
 static void settings_save(void);
 static void settings_later(void);

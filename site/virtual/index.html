@@ -353,7 +353,12 @@ function finish(L) {
 // ------------------------------------------------------------------ input
 // ARBI MPE 1: a connected FM-1 (PANEL, cmd 84: firmware/src/editor_panel.c) plays this emulator with its knobs, buttons
 // and keys, and what is done here is pressed on the FM-1 too, so both stay in step (MASTER stays each one's own)
-const FM1 = { inp: null, out: null, on: false, seen: false, last: 0, btn: 0, keys: 0, sBtn: -1, sKeys: -1 };
+const FM1 = { inp: null, out: null, on: false, seen: false, last: 0, btn: 0, keys: 0, sBtn: -1, sKeys: -1,
+              st: false, playing: -1, btnT: 0, locT: 0, locB: 0, ui: null, uiT: 0, imp: "" };
+// st: the FM-1 sends its state (op 5, firmware with it): the FM-1 is the master, this emulator shows what it holds.
+// Its knobs and buttons (and this page's) then act on the FM-1 only; the state comes back as sections that the
+// Virtual FM-1 takes (editor_panel.c edp_take). Without it (older firmware) both are played by the same hands.
+const linked = () => FM1.on && FM1.st;
 const localBtn = () => { let m = latched; for (const b of btnBy.values()) m |= 1 << b; return m; };
 const localKeys = () => { let m = 0; for (const k of keyBy.values()) m |= 1 << k; return m; };
 const panelMsg = (op, bytes = []) => [0xF0, 0x7D, 0x46, 0x4C, 84, op, ...bytes, 0xF7];
@@ -365,11 +370,14 @@ function fm1Send(role = -1, n = 0) {                             // this page's 
   FM1.sBtn = b; FM1.sKeys = k;
   try { FM1.out.send(panelMsg(3, [b & 127, b >> 7 & 127, k & 127, k >> 7 & 127, k >> 14 & 127, k >> 21 & 127, ...e])); } catch {}
 }
+let shownBtn = 0;
 function syncButtons(redraw) {
-  let m = localBtn() | FM1.btn;
+  const l = localBtn(), m = l | FM1.btn, e = linked() ? 0 : m;    // linked: the buttons press the FM-1, not this one
+  if (l !== FM1.locB) { FM1.locB = l; FM1.locT = performance.now(); }
   fm1Send();
-  if (m !== btnMask) { btnMask = m; send({ type: "buttons", mask: m }); }
-  else if (!redraw) return;
+  if (e !== btnMask) { btnMask = e; send({ type: "buttons", mask: e }); }
+  if (m === shownBtn && !redraw) return;
+  shownBtn = m;
   for (const b of buttons) {
     const on = !!(m & (1 << b.bit));
     b.g.classList.toggle("held", on);
@@ -453,7 +461,7 @@ function turn(k, n, fromFm1 = false) {
   if (k.role === "master") setMaster(masterValue + n * 16);
   else {
     angle[k.name] = (angle[k.name] + n * 18) % 360;            // 20 detents a turn
-    send({ type: "enc", role: k.role, n });
+    if (!linked()) send({ type: "enc", role: k.role, n });       // linked: the FM-1 turns, its state comes back
     if (!fromFm1) fm1Send(k.role, n);
   }
   drawKnob(k);
@@ -657,27 +665,113 @@ const fled = document.getElementById("fled"), ftext = document.getElementById("f
 function fm1Status() {
   const t = !FM1.inp ? "FM-1: not connected (plug it in by USB, ARBI MPE 1 firmware)"
     : !node ? "FM-1: found, press Switch on to link it"
-    : FM1.on ? "FM-1: connected, in step both ways (MASTER volume stays separate)"
+    : FM1.on && FM1.imp ? "FM-1: connected, " + FM1.imp
+    : FM1.on ? (FM1.st ? "FM-1: connected, the emulator follows it (sounds, presets, pages, settings; MASTER stays separate)"
+                       : "FM-1: connected, in step both ways (MASTER volume stays separate)")
     : FM1.seen ? "FM-1: found, no answer (another app may have its port, or update its firmware)" : "FM-1: found, asking…";
   ftext.textContent = t;
   fled.className = "vled" + (FM1.on ? " ok" : FM1.inp ? " act" : "");
 }
 function fm1Frame(d) {                                         // the FM-1's panel (op 1 the reply, 2 a push, 0 off)
-  if (d.length < 7 || d[1] !== 0x7D || d[2] !== 0x46 || d[3] !== 0x4C || d[4] !== 84) return;
+  if (d.length < 7 || d[1] !== 0x7D || d[2] !== 0x46 || d[3] !== 0x4C) return;
+  if (d[4] >= 65 && d[4] <= 67) { impReply("fm1", d); return; }
+  if (d[4] !== 84) return;
   const op = d[5];
-  if (op === 0 || d.length < 20) { FM1.on = false; FM1.btn = FM1.keys = 0; syncButtons(true); syncKeys(true); fm1Status(); return; }
-  const was = FM1.on;
+  if (op === 5) { fm1State(d); return; }
+  if (op === 0 || d.length < 20) { fm1Lost(); syncButtons(true); syncKeys(true); fm1Status(); return; }
+  const was = FM1.on, b = d[6] | d[7] << 7;
   FM1.on = true; FM1.last = performance.now();
-  FM1.btn = d[6] | d[7] << 7;
+  if (b !== FM1.btn) FM1.btnT = performance.now();
+  FM1.btn = b;
   FM1.keys = d[8] | d[9] << 7 | d[10] << 14 | d[11] << 21;
   if (!was) { FM1.sBtn = FM1.sKeys = -1; fm1Status(); }
   syncButtons(true);
   syncKeys(true);
   for (let i = 0; i < 7; i++) if (d[12 + i] !== 64) turn(knobs.find((k) => k.role === i), d[12 + i] - 64, true);
 }
+
+// ---- the FM-1's state (op 5 sections) -> the Virtual FM-1; on a new link, everything the FM-1 keeps first
+function fm1Lost() {
+  FM1.on = FM1.st = false; FM1.btn = FM1.keys = 0; FM1.playing = -1; FM1.ui = null;
+  IMP.done = false; IMP.busy = false; FM1.imp = "";
+}
+function fm1State(d) {
+  FM1.on = true; FM1.last = performance.now();
+  if (!FM1.st) { FM1.st = true; syncButtons(true); fm1Status(); }
+  const sec = d[6];
+  if (sec === 5 && d.length > 7 + 2 * 27 + 1) FM1.playing = d[7 + 2 * 27 + 1];   // (after song.g: BEND, playing)
+  if (sec === 0) { FM1.ui = d; uiFlush(); return; }              // the screen: once the hands are off the buttons
+  send({ type: "sysex", data: d });
+}
+function uiFlush() {                                           // (a tap, a hold: the FM-1 decides, then the page follows)
+  if (!FM1.ui) return;
+  const t = performance.now() - Math.max(FM1.btnT, FM1.locT);
+  if (FM1.btn || localBtn() || t < 120) { clearTimeout(FM1.uiT); FM1.uiT = setTimeout(uiFlush, 130 - Math.min(t, 120)); return; }
+  send({ type: "sysex", data: FM1.ui });
+  FM1.ui = null;
+}
+// copy: the FM-1's settings, user presets (and their FM6 patches), the four saved projects, then the music as it is
+// now, with the editor's backup commands (65 LIST, 66 GET, 67 PUT; editor_backup.c): read from the FM-1, written into
+// the Virtual FM-1 (its own saves: they stay when the page closes). Only while the FM-1 is stopped (LIST stops it)
+const IMP = { busy: false, done: false, wait: { fm1: null, emu: null } };
+const edMsg = (cmd, a) => [0xF0, 0x7D, 0x46, 0x4C, cmd, ...a, 0xF7];
+const u35 = (n) => [0, 1, 2, 3, 4].map((i) => Math.floor(n / 2 ** (7 * i)) & 127);
+const r35 = (d, i) => d[i] + d[i + 1] * 128 + d[i + 2] * 16384 + d[i + 3] * 2097152 + d[i + 4] * 268435456;
+function impReply(who, d) { const w = IMP.wait[who]; if (w && w.cmd === d[4]) { IMP.wait[who] = null; w.res(d); } }
+function ask(who, cmd, a) {
+  return new Promise((res, rej) => {
+    const w = { cmd, res };
+    IMP.wait[who] = w;
+    if (who === "fm1") FM1.out.send(edMsg(cmd, a)); else send({ type: "sysex", data: edMsg(cmd, a) });
+    setTimeout(() => { if (IMP.wait[who] === w) { IMP.wait[who] = null; rej(new Error(who + " no answer")); } }, 3000);
+  });
+}
+function impMaybe() {
+  if (!linked() || !node || IMP.busy || IMP.done) return;
+  if (FM1.playing !== 0) { FM1.imp = FM1.playing === 1 ? "stop it once to copy its songs and presets here" : ""; fm1Status(); return; }
+  impRun();
+}
+async function impRun() {
+  IMP.busy = true;
+  const ORDER = [1, 6, 7, 9, 2, 3, 4, 5, 0];
+  try {
+    FM1.imp = "copying its settings…"; fm1Status();
+    const l = await ask("fm1", 65, []);
+    if (l[6] !== 0) throw new Error("FM-1 busy (" + l[6] + ")");
+    const list = new Map();
+    for (let i = 0, p = 8; i < l[7]; i++, p += 11) list.set(l[p], { len: r35(l, p + 1), crc: r35(l, p + 6) });
+    let k = 0;
+    for (const id of ORDER) {
+      const o = list.get(id);
+      if (!o || !IMP.busy) continue;
+      FM1.imp = `copying ${id === 1 ? "its settings" : id === 0 ? "the music now" : id >= 6 ? "user presets" : "saved projects"} (${++k}/${ORDER.length})…`;
+      fm1Status();
+      let r = await ask("emu", 67, [0, id, ...u35(o.len), ...u35(o.crc)]);
+      if (r[7] !== 0) throw new Error(`emulator refused ${id} (${r[7]})`);
+      for (let off = 0; off < o.len; off += 256) {
+        const n = Math.min(256, o.len - off);
+        const g = await ask("fm1", 66, [id, ...u35(off), n & 127, n >> 7]);
+        if (g[6] !== 0) throw new Error(`FM-1 read ${id} (${g[6]})`);
+        r = await ask("emu", 67, [1, id, ...u35(off), ...g.slice(14, g.length - 1)]);
+        if (r[7] !== 0) throw new Error(`emulator write ${id} (${r[7]})`);
+      }
+      r = await ask("emu", 67, [2, id]);
+      if (r[7] !== 0) throw new Error(`emulator kept ${id} (${r[7]})`);
+    }
+    IMP.done = true;
+    FM1.imp = "";
+    try { FM1.out.send(panelMsg(6)); } catch {}                   // then every section again, over what was copied
+  } catch (e) {
+    FM1.imp = "copy failed (" + e.message + "), trying again…";
+    console.warn("ARBI: FM-1 copy", e);
+  }
+  IMP.busy = false;
+  fm1Status();
+}
 setInterval(() => {                                            // keep the FM-1's stream on (it stops 3 s after the last)
-  if (FM1.out && node) { FM1.seen = true; try { FM1.out.send(panelMsg(1)); } catch {} }
-  if (FM1.on && performance.now() - FM1.last > 3500) { FM1.on = false; FM1.btn = FM1.keys = 0; syncButtons(true); syncKeys(true); }
+  if (FM1.out && node) { FM1.seen = true; try { FM1.out.send(panelMsg(1, [1])); } catch {} }   // (01: and its state)
+  if (FM1.on && performance.now() - FM1.last > 3500) { fm1Lost(); syncButtons(true); syncKeys(true); }
+  impMaybe();
   fm1Status();
 }, 1000);
 async function midiOn() {
@@ -703,7 +797,7 @@ async function midiOn() {
         else turn(knobs.find((x) => x.role === k.role), k.n);
       };
     }
-    if (!FM1.inp || !FM1.out) { FM1.on = false; FM1.btn = FM1.keys = 0; }
+    if (!FM1.inp || !FM1.out) fm1Lost();
     fm1Status();
   };
   access.onstatechange = bind;
@@ -745,7 +839,10 @@ async function switchOn() {
             console.warn("Felucca: this browser does not keep the saves; they last until the page closes.");
           }
         }
-        else if (m.type === "sysex") { vchan && vchan.postMessage({ to: "pages", data: m.data }); vOut += m.data.length; vAct(); }
+        else if (m.type === "sysex") {
+          if (IMP.wait.emu) emuFrames(m.data);
+          vchan && vchan.postMessage({ to: "pages", data: m.data }); vOut += m.data.length; vAct();
+        }
         else if (m.type === "fm6bank") {
           bankrc.textContent = m.rc === 0 ? "bank loaded — FM6 SLOT B1..B32" : `bank load failed (rc ${m.rc})`;
           bankrc.hidden = false;
@@ -772,6 +869,16 @@ async function switchOn() {
 document.getElementById("go").addEventListener("click", switchOn);
 // ARBI MPE 1, the virtual FM-1: the web suite's pages (suite.js, VIRTUAL FM-1 ON) send their SysEx here over a
 // BroadcastChannel; the firmware's editor handler (felucca_web.c web_sysex) answers, and its answers go back the same way.
+function emuFrames(b) {                                        // (the Virtual FM-1's answers: frames, run together)
+  for (let i = 0; i < b.length; i++) {
+    if (b[i] !== 0xF0) continue;
+    let j = i;
+    while (j < b.length && b[j] !== 0xF7) j++;
+    const f = Array.from(b.slice(i, j + 1));
+    if (f.length > 6 && f[4] >= 65 && f[4] <= 67) impReply("emu", f);
+    i = j;
+  }
+}
 const vchan = "BroadcastChannel" in window ? new BroadcastChannel("arbi-vfm1") : null;
 let vIn = 0, vOut = 0, vTimer = 0;
 function vAct() {
