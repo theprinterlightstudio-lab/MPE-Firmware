@@ -70,6 +70,8 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
 .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px;background:#141418;border-bottom:2px solid var(--line)}
 .tools .t{background:var(--card);color:#fff;border:2px solid transparent;border-radius:8px;padding:7px 12px;font-weight:900;font-size:15px;cursor:pointer;white-space:nowrap}
 .tools .t:hover{background:var(--card2)}
+.gpanel{background:#221d08;border-bottom:2px solid #ffd23f}
+.gpanel .t.on{border-color:#ffd23f}
 .tools .t.on{background:var(--red);border-color:#fff}
 .tools .t kbd{font:700 11px "Segoe UI",Arial;opacity:.7;margin-left:6px;border:1px solid rgba(255,255,255,.4);border-radius:3px;padding:0 4px}
 .tools .g{width:2px;height:28px;background:var(--line);margin:0 4px}
@@ -125,7 +127,7 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
     <div class="meter"><i id="mem" style="width:0"></i></div>
     <div class="legend" id="memText" style="margin-top:6px">-</div>
     <h3 style="margin-top:16px">KEYS</h3>
-    <div class="legend"><b>V D E G</b> pick the tool, <b>B P S</b> the GLIDE / PRESS / SLIDE pens (draw right on a note). <b>Shift-click</b> picks more notes; the shape buttons and the lane under the roll change every picked note. <b>Ctrl+A</b> picks all, <b>Ctrl+Z</b> undoes. <b>Double-click</b> adds a note. <b>Drag</b> a note to move it, its <b>right edge</b> to resize. <b>Delete</b> removes the note picked, <b>Q</b> (QUANTISE) puts the picked notes, or the whole take, on the QUANT grid.</div>
+    <div class="legend"><b>V D E G</b> pick the tool, <b>B P S</b> the GLIDE / PRESS / SLIDE pens (draw right on a note). <b>Shift-click</b> picks more notes; the shape buttons and the lane under the roll change every picked note. <b>Ctrl+A</b> picks all, <b>Ctrl+Z</b> undoes, <b>Space</b> plays / stops. <b>Shift + wheel</b> moves the view (the wheel scrolls the page). <b>Double-click</b> adds a note. <b>Drag</b> a note to move it, its <b>right edge</b> to resize. <b>Delete</b> removes the note picked, <b>M</b> (MERGE) makes the picked notes one gliding finger, <b>Q</b> (QUANTISE) puts the picked notes, or the whole take, on the QUANT grid.</div>
   </aside>
   <main>
     <div class="p"><div class="h">PIANO ROLL <em>the overview moves the view · pick a tool · Ctrl+Z undoes</em></div>
@@ -141,12 +143,25 @@ svg text{font-family:"Segoe UI",Inter,Arial,sans-serif;font-weight:800}
         <button class="t pen" data-tool="pslide" title="Draw a note's SLIDE: higher = farther up the key, in the band around the note">↕ SLIDE PEN<kbd>S</kbd></button>
         <span class="g"></span>
         <label>BRUSH <select id="brush"></select></label>
-        <label>GLIDE <select id="gmode"><option value="0">CONNECT (keep both notes)</option><option value="1">MERGE (one finger)</option></select></label>
         <label>GLIDE TIME <select id="gtime"></select></label>
         <span class="g"></span>
+        <button class="t" id="btnMerge" title="Pick 2 or more notes (Shift-click, box), then MERGE: they become ONE finger gliding from note to note (the first note's STRIKE, each note's gestures in turn). M">⤳ MERGE<kbd>M</kbd></button>
         <button class="t" id="btnQuant" title="Put the picked notes' starts on the QUANT grid (none picked: the whole take). Glide connectors stay joined. Q">⊞ QUANTISE<kbd>Q</kbd></button>
+        <label>TO <select id="qGrid" title="The QUANT grid (the take's QUANT, used when recording too)"></select></label>
         <button class="t" id="btnUndo" title="Undo (Ctrl+Z)">↶ UNDO</button>
         <span class="hint" id="toolHint"></span>
+      </div>
+      <div class="tools gpanel" id="gpanel" hidden>
+        <span class="pens" style="color:#ffd23f">GLIDE PICKED</span><span id="gInfo" class="hint" style="margin:0"></span>
+        <span class="g"></span><span class="pens">SHAPE</span>
+        <button class="t" data-gshape="0" title="An even slide">╱ LINEAR</button>
+        <button class="t" data-gshape="1" title="Starts and lands gently (an S curve)">∫ SMOOTH</button>
+        <button class="t" data-gshape="2" title="Slow start, fast landing">◜ EASE IN</button>
+        <button class="t" data-gshape="3" title="Fast start, slow landing">◞ EASE OUT</button>
+        <span class="g"></span>
+        <label>VIBRATO <select id="gVib"><option value="0">OFF</option><option value="0.1">0.1 st</option><option value="0.25">0.25 st</option><option value="0.5">0.5 st</option><option value="1">1 st</option></select></label>
+        <label>CYCLES <select id="gCyc"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+        <button class="t" id="gDone" title="Leave the glide (Esc)">✓ DONE</button>
       </div>
       <svg id="ov" viewBox="0 0 1100 60" style="cursor:pointer"></svg>
       <svg id="roll" viewBox="0 0 1100 470"></svg>
@@ -217,7 +232,7 @@ async function connectMidi() {
 }
 /* the simulated FM-1: INFO and TAKE as the firmware answers them (editor_take.c) */
 function mockDevice() {
-  const T = { bars: 8, quant: 0, mode: 0, semis: 48, notes: [], saved: null, dirty: 0, gen: 1 };
+  const T = { bars: 8, quant: 0, mode: 0, semis: 48, notes: [], saved: null, dirty: 0, gen: 1, run: 0 };
   const lead = [[0, 3, 72, 0], [4, 2, 70, 1], [6, 5, 75, 2], [12, 6, 77, 3], [20, 2, 75, 0], [24, 8, 72, 2], [34, 4, 70, 1],
     [40, 10, 79, 2], [52, 3, 75, 0], [56, 4, 77, 1], [62, 6, 74, 3], [70, 2, 72, 0], [74, 6, 70, 2], [84, 8, 67, 1],
     [96, 4, 72, 0], [102, 8, 74, 3], [112, 12, 79, 2]];
@@ -236,7 +251,7 @@ function mockDevice() {
     return r;
   }
   const head = () => [T.bars, T.notes.length & 127, T.notes.length >> 7, T.quant, T.mode, 0, T.semis,
-    (T.saved ? 1 : 0) | (T.dirty ? 2 : 0) | 32, 0, 0, T.gen & 127, 192 & 127, 192 >> 7];
+    (T.saved ? 1 : 0) | (T.dirty ? 2 : 0) | (T.run ? 8 : 0) | 32, 0, 0, T.gen & 127, 192 & 127, 192 >> 7];
   const enc = (r) => { const b = [r.start & 127, r.start >> 7, r.len & 127, r.len >> 7, r.note, r.strike, r.lift, r.plain];
     r.bend.forEach((v) => { const u = clamp(v, -8192, 8191) + 8192; b.push(u & 127, u >> 7); });
     return b.concat(r.press, r.slide); };
@@ -251,6 +266,7 @@ function mockDevice() {
       else if (idx === T.notes.length && idx >= 192) rc = 5; else { T.notes[idx] = r; touch(); } }
     else if (op === 4) { if (idx >= T.notes.length) rc = 1; else { T.notes[idx] = T.notes[T.notes.length - 1]; T.notes.pop(); touch(); } }
     else if (op === 5) { T.notes = []; touch(); }
+    else if (op === 8) T.run = a[1] ? 1 : 0;
     else if (op === 6) { T.dirty = 0; T.saved = JSON.stringify({ ...T, saved: null }); T.gen++; }
     else if (op === 7) { if (!T.saved) rc = 1; else { Object.assign(T, JSON.parse(T.saved), { saved: T.saved, dirty: 0 }); T.gen++; } }
     return [op, rc, ...head()];
@@ -267,7 +283,7 @@ function mockDevice() {
 
 /* ------------------------------------------------------------------ the take --- */
 const S = { bars: 8, n: 0, quant: 0, mode: 0, trk: 0, semis: 48, flags: 0, tick: 0, gen: -1, max: 192, notes: [], sel: -1,
-  view: 0, zoom: 3, t0: 0, ok: false, busy: false, gmode: 0, tool: "sel", picks: new Set(), vlane: 0, brush: 0, gtime: 2, lastLen: 4 * TPS };
+  view: 0, zoom: 3, t0: 0, ok: false, busy: false, tool: "sel", gsel: null, gshape: 0, hold: null, picks: new Set(), vlane: 0, brush: 0, gtime: 2, lastLen: 4 * TPS };
 function parseHead(a, i) {
   S.bars = a[i]; S.n = a[i + 1] | a[i + 2] << 7; S.quant = a[i + 3]; S.mode = a[i + 4]; S.trk = a[i + 5];
   S.semis = a[i + 6] || 48; S.flags = a[i + 7]; S.tick = a[i + 8] | a[i + 9] << 7; S.gen = a[i + 10];
@@ -366,25 +382,36 @@ let gradN = 0;
 const ticks = () => S.bars * 16 * TPS;
 const vis = () => ZOOMS[S.zoom] * 16 * TPS;
 function range() {
+  if (S.hold) return S.hold;
   let lo = 127, hi = 0;
-  for (const r of S.notes) { lo = Math.min(lo, r.note); hi = Math.max(hi, r.note); }
+  for (const r of S.notes) { const g = glides(r) ? r.bend.map((b) => r.note + b * S.semis / 8192) : [r.note];
+    lo = Math.min(lo, Math.floor(Math.min(...g))); hi = Math.max(hi, Math.ceil(Math.max(...g))); }
   if (lo > hi) { lo = 54; hi = 72; }
   lo = Math.max(0, lo - 3); hi = Math.min(127, hi + 3);
   while (hi - lo < 23) { if (hi < 127) hi++; if (hi - lo < 23 && lo > 0) lo--; }
   if (hi - lo > 47) { const m = S.sel >= 0 ? S.notes[S.sel].note : (lo + hi) >> 1; lo = clamp(m - 24, 0, 80); hi = lo + 47; }
   return [lo, hi];
 }
+/* a note that really glides (half a semitone or more): its bar follows its pitch */
+const glides = (r) => !r.plain && r.bend.some((b) => Math.abs(b * S.semis / 8192) >= 0.5);
 /* a note as a bar (o: x, y, w, h of the bar; sel) into svg s */
 function drawNote(s, r, o) {
   const { x, y, w, h } = o, id = "gr" + gradN++;
   const defs = el(s, "defs", {}), lg = el(defs, "linearGradient", { id });
   for (let k = 0; k < PTS; k++) el(lg, "stop", { offset: (k / 15 * 100) + "%", "stop-color": r.plain ? "#f2f2f2" : S.view === 2 ? sky(r.slide[k]) : S.view === 3 ? "#5a5a66" : heat(r.press[k]) });
-  const taper = Math.min(w * 0.4, (128 - r.lift) / 128 * Math.min(w * 0.35, h * 1.5) + 1), mid = y + h / 2;
-  const d = `M${x},${y} L${x + w - taper},${y} L${x + w},${mid - h * 0.15} L${x + w},${mid + h * 0.15} L${x + w - taper},${y + h} L${x},${y + h} Z`;
+  const taper = Math.min(w * 0.4, (128 - r.lift) / 128 * Math.min(w * 0.35, h * 1.5) + 1), mid = y + h / 2, rh0 = o.rh || h;
+  const off = (f) => glides(r) ? -interp(r.bend, f) * S.semis / 8192 * rh0 : 0;   /* a glide: the bar rides its pitch, row by row */
+  let d;
+  if (glides(r)) {                                         /* (a ribbon: along the top, the pointed end, back along the bottom) */
+    const N = 48, top = [], bot = [];
+    for (let j = 0; j <= N; j++) { const f = j / N, xx = x + w * f, t = xx > x + w - taper ? (x + w - xx) / taper : 1, hh = h / 2 * (0.3 + 0.7 * t);
+      top.push(`${xx.toFixed(1)},${(mid + off(f) - (t < 1 ? hh : h / 2)).toFixed(1)}`); bot.unshift(`${xx.toFixed(1)},${(mid + off(f) + (t < 1 ? hh : h / 2)).toFixed(1)}`); }
+    d = "M" + top.join(" L") + " L" + bot.join(" L") + " Z";
+  } else d = `M${x},${y} L${x + w - taper},${y} L${x + w},${mid - h * 0.15} L${x + w},${mid + h * 0.15} L${x + w - taper},${y + h} L${x},${y + h} Z`;
   el(s, "path", { d, fill: `url(#${id})` });
   if (!r.plain && (S.view === 0 || S.view === 2) && h >= 6)
-    for (let k = 0; k < PTS; k += 2) el(s, "rect", { x: x + w * k / 15, y, width: Math.max(0.8, w / 40), height: Math.max(0.6, r.slide[k] / 127 * h * 0.45), fill: S.view === 2 ? "#fff" : "#5ac8ff", opacity: 0.9 });
-  el(s, "rect", { x, y, width: Math.max(1.5, Math.min(w * 0.3, 2 + r.strike / 127 * 4)), height: h, fill: "#fff", opacity: 0.3 + r.strike / 127 * 0.7 });
+    for (let k = 0; k < PTS; k += 2) el(s, "rect", { x: x + w * k / 15, y: y + off(k / 15), width: Math.max(0.8, w / 40), height: Math.max(0.6, r.slide[k] / 127 * h * 0.45), fill: S.view === 2 ? "#fff" : "#5ac8ff", opacity: 0.9 });
+  el(s, "rect", { x, y: y + off(0), width: Math.max(1.5, Math.min(w * 0.3, 2 + r.strike / 127 * 4)), height: h, fill: "#fff", opacity: 0.3 + r.strike / 127 * 0.7 });
   if (!r.plain && (S.view === 0 || S.view === 3) && r.bend.some((b) => Math.abs(b) > 16)) {
     const rh = o.rh || h;
     el(s, "path", { d: r.bend.map((b, k) => (k ? "L" : "M") + (x + w * k / 15).toFixed(1) + "," + (mid - b * S.semis / 8192 * rh).toFixed(1)).join(" "),
@@ -432,6 +459,14 @@ function drawRoll() {
     el(s, "path", { d, fill: "none", stroke: "#ffd23f", "stroke-width": 3, "stroke-linecap": "round", "stroke-linejoin": "round" });
     el(s, "circle", { cx: x1, cy: y1, r: 4, fill: "#ffd23f", stroke: "#000", "stroke-width": 1 });
   });
+  if (S.gsel && S.notes.includes(S.gsel.r)) {           /* the picked transition: bright, its points as dots */
+    const r = S.gsel.r, px = (k) => X(r.start + r.len * k / 15), py = (k) => Y(r.note) + rh / 2 - r.bend[k] * S.semis / 8192 * rh;
+    let d = `M${px(S.gsel.k0)},${py(S.gsel.k0)}`;
+    for (let k = S.gsel.k0 + 1; k <= S.gsel.k1; k++) d += ` L${px(k)},${py(k)}`;
+    el(s, "path", { d, fill: "none", stroke: "#000", "stroke-width": 8, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: 0.6 });
+    el(s, "path", { d, fill: "none", stroke: "#ffd23f", "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round" });
+    for (let k = S.gsel.k0; k <= S.gsel.k1; k++) el(s, "circle", { cx: px(k), cy: py(k), r: 3.5, fill: "#fff", stroke: "#000", "stroke-width": 1 });
+  }
   drawPen(s);
   if ((S.flags & 8) && S.tick >= t0 && S.tick <= t1) el(s, "line", { x1: X(S.tick), x2: X(S.tick), y1: top, y2: H, stroke: S.flags & 16 ? "#ff4a4f" : "#fff", "stroke-width": 2 });
   if (!S.notes.length) {
@@ -492,7 +527,7 @@ function drawCards() {
   if (!box.children.length) CARDS.forEach((c, i) => {
     const k = document.createElement("div"); k.className = "k"; k.innerHTML = `<div class="l">${c.l}</div><div class="v"></div>`; box.appendChild(k);
     if (!c.d) return;
-    k.addEventListener("wheel", (e) => { e.preventDefault(); cardStep(i, e.deltaY < 0 ? 1 : -1); });
+    k.addEventListener("wheel", (e) => { if (!e.shiftKey) return; e.preventDefault(); cardStep(i, (e.deltaY || e.deltaX) < 0 ? 1 : -1); });   /* (Shift + wheel: the page scrolls otherwise) */
     k.addEventListener("pointerdown", (e) => { if (S.sel >= 0) snapshot(); let y = e.clientY; k.setPointerCapture(e.pointerId);
       k.onpointermove = (m) => { const s = Math.trunc((y - m.clientY) / 6); if (s) { y -= s * 6; cardStep(i, s); } };
       k.onpointerup = () => { k.onpointermove = null; }; });
@@ -511,7 +546,7 @@ function cardStep(i, s) {
   drawAll();
 }
 function drawSide() {
-  $("selLen").value = S.bars; $("selQuant").value = S.quant; $("selMode").value = S.mode;
+  $("selLen").value = S.bars; $("selQuant").value = S.quant; $("selMode").value = S.mode; $("qGrid").value = S.quant || 2;
   $("notes").textContent = `${S.notes.length} / ${S.max}`;
   $("saved").textContent = !(S.flags & 1) ? "NOTHING SAVED" : S.flags & 2 ? "CHANGED" : "SAVED";
   $("saved").style.color = (S.flags & 2) || !(S.flags & 1) ? "var(--acc)" : "#fff";
@@ -607,10 +642,11 @@ function findLinks() {
   });
   return out;
 }
+const bKey = (b) => `${b.start}/${b.note}/${b.bend[0]}`;   /* (what a's glide depends on) */
 /* before an edit: remember each connection (a's curves as they are), so a follows when b (or a) moves or b's glide changes */
 function markLinks() {
   const gt = GTIMES[S.gtime][1];
-  S.links = findLinks().map(({ a, b }) => ({ a, b, a0: JSON.parse(JSON.stringify(a)), b0: JSON.stringify(b), own: Math.floor((gt ? Math.max(0, a.len - gt) : 0) * 15 / a.len) * a.len / 15 }));   /* (own: up to the last point before its ramp) */
+  S.links = findLinks().map(({ a, b }) => ({ a, b, a0: JSON.parse(JSON.stringify(a)), b0: bKey(b), own: Math.floor((gt ? Math.max(0, a.len - gt) : 0) * 15 / a.len) * a.len / 15 }));   /* (own: up to the last point before its ramp) */
 }
 /* after note i changed: re-connect the notes linked to it; returns the indices of the notes that changed */
 function relink(i) {
@@ -618,16 +654,92 @@ function relink(i) {
   (S.links || []).forEach((L) => {
     if (L.b !== r && L.a !== r) return;
     if (L.a === r && L.a.start === L.a0.start && L.a.note === L.a0.note) return;      /* a's own gesture edits stay a's */
-    if (L.b === r && JSON.stringify(r) === L.b0) return;
+    if (L.b === r && bKey(r) === L.b0) return;                                     /* (b's STRIKE etc.: a stays) */
     const ai = S.notes.indexOf(L.a), b = L.b;
     if (ai < 0 || S.notes.indexOf(b) < 0) return;
     const base = { ...L.a0, start: L.a.start, note: L.a.note };
     if (b.start <= base.start || Math.abs(b.note - base.note) > S.semis) return;
-    Object.assign(L.a, glideConnect(base, b, L.own));
-    L.b0 = JSON.stringify(b);
+    const o = glideConnect(base, b, L.own);
+    L.a.len = o.len; L.a.bend = o.bend;                                             /* (only its length and glide: its STRIKE, PRESS... as edited) */
+    L.b0 = bKey(b);
     out.push(ai);
   });
   return out;
+}
+/* PLAY / STOP (Space, or a click on the state pill): the FM-1's transport (TAKE op 8) */
+async function playStop() {
+  if (!S.ok) return;
+  const play = !(S.flags & 8);
+  await putNow();
+  if (await takeOp([8, play ? 1 : 0])) { toast("The FM-1 did not take PLAY / STOP (an older firmware? build the new one).", true); return; }
+  setTimeout(poll, 80);
+}
+/* the glide transitions of a note: runs of points where its glide moves one way by half a semitone or more -> [[k0, k1]] */
+function ramps(r) {
+  if (r.plain) return [];
+  const th = 0.1 * 8192 / S.semis, out = [];
+  let k0 = -1, dir = 0;
+  for (let k = 1; k <= 16; k++) {
+    const dk = k < 16 ? r.bend[k] - r.bend[k - 1] : 0, sg = Math.abs(dk) >= th ? Math.sign(dk) : 0;
+    if (sg && sg === dir) continue;
+    if (dir && k0 >= 0 && Math.abs(r.bend[k - 1] - r.bend[k0]) * S.semis / 8192 >= 0.5) out.push([k0, k - 1]);
+    dir = sg; k0 = sg ? k - 1 : -1;
+  }
+  return out;
+}
+/* the transition under the pointer (within 7 px of its line), else null */
+function rampAt(x, y) {
+  for (let i = S.notes.length - 1; i >= 0; i--) {
+    const r = S.notes[i];
+    if (r.plain || r.start > L.t1 || r.start + r.len < L.t0) continue;
+    for (const [k0, k1] of ramps(r))
+      for (let k = k0; k < k1; k++) {
+        const xa = L.X(r.start + r.len * k / 15), xb = L.X(r.start + r.len * (k + 1) / 15);
+        if (x < Math.min(xa, xb) - 4 || x > Math.max(xa, xb) + 4) continue;
+        const f = xb > xa ? clamp((x - xa) / (xb - xa), 0, 1) : 0, b = r.bend[k] + (r.bend[k + 1] - r.bend[k]) * f;
+        if (Math.abs(L.Y(r.note) + L.rh / 2 - b * S.semis / 8192 * L.rh - y) <= 7) return { i, k0, k1 };
+      }
+  }
+  return null;
+}
+const GSHAPES = [(u) => u, (u) => 0.5 - 0.5 * Math.cos(Math.PI * u), (u) => u * u, (u) => 1 - (1 - u) * (1 - u)];
+/* the picked transition reshaped: from its first point's glide to its last's, along the SHAPE, plus VIBRATO (depth in
+ * semitones, CYCLES over the transition, fading in and out so it still starts and lands where it did) */
+function shapeGlide() {
+  const g = S.gsel; if (!g) return;
+  const gi = S.notes.indexOf(g.r); if (gi < 0) { pickGlide(null); return; }
+  const r = g.r, n = g.k1 - g.k0, v0 = r.bend[g.k0], v1 = r.bend[g.k1];
+  const dep = +$("gVib").value * 8192 / S.semis, cyc = Math.min(+$("gCyc").value, Math.max(1, Math.floor(n / 2)));
+  if (+$("gVib").value && cyc < +$("gCyc").value) toast(`Only ${n + 1} points in this glide: ${cyc} vibrato cycle${cyc > 1 ? "s" : ""} fit (a longer glide holds more).`);
+  snapshot();
+  for (let k = g.k0 + 1; k < g.k1; k++) {
+    const u = (k - g.k0) / n;
+    r.bend[k] = clamp(Math.round(v0 + (v1 - v0) * GSHAPES[S.gshape](u) + dep * Math.sin(2 * Math.PI * cyc * u) * Math.sin(Math.PI * u)), -8192, 8191);
+  }
+  putLater(gi); putNow(); drawAll();
+}
+function pickGlide(g) {
+  S.gsel = g ? { r: S.notes[g.i], k0: g.k0, k1: g.k1 } : null;   /* (the note itself: indices move when notes go) */
+  if (g) { S.sel = g.i; S.picks.clear(); }
+  drawAll();
+}
+/* MERGE: the picked notes (2 or more, one after another in time) become ONE finger: the first grows over them all, its glide
+ * ramping into each next note's pitch (GLIDE TIME before it starts) and carrying that note's gestures; the others go */
+function mergePicked() {
+  const list = [...S.picks].map((i) => S.notes[i]).filter((r) => r && !r.plain).sort((x, y) => x.start - y.start || x.note - y.note);
+  if (list.length < 2) { toast("Pick 2 or more notes (Shift-click or a box), then MERGE.", true); return; }
+  for (let k = 1; k < list.length; k++) {
+    if (list[k].start <= list[k - 1].start) { toast("MERGE joins notes one after another: two picked notes start together (a chord).", true); return; }
+    if (Math.abs(list[k].note - list[0].note) > S.semis) { toast(`${noteName(list[k].note)} is farther than BEND RNG (±${S.semis}) from ${noteName(list[0].note)}.`, true); return; }
+  }
+  snapshot();
+  const a = list[0];
+  for (const b of list.slice(1)) { Object.assign(a, glideMerge(a, b)); deleteAt(S.notes.indexOf(b)); }
+  const ai = S.notes.indexOf(a);
+  sendPut(ai);
+  S.picks.clear(); S.sel = ai;
+  drawAll();
+  toast(`${list.length} notes merged into one finger: ${list.map((r, k) => noteName(k ? r.note : a.note)).join(" → ")} (Ctrl+Z undoes).`);
 }
 /* QUANTISE: the picked notes' starts (none picked: every note) on the QUANT grid (OFF: 1/16), as the FM-1's OCT+ on ROLL;
  * a note gliding into another keeps ending where that one starts (relink) */
@@ -662,7 +774,7 @@ function glideInto(ai, bi, b) {                          /* b: a note index, or 
   if (Math.abs(b.note - a.note) > S.semis) { toast(`That is farther than BEND RNG (±${S.semis} semitones).`, true); return false; }
   if (bi >= 0 && b.plain) { toast("A KEY note cannot be part of a glide.", true); return false; }
   snapshot();
-  const connect = bi >= 0 && S.gmode === 0;
+  const connect = bi >= 0;                                   /* (GLIDE connects; MERGE is its own button) */
   S.notes[ai] = connect ? glideConnect(a, b) : glideMerge(a, b);
   sendPut(ai);
   let sel = ai;
@@ -727,10 +839,14 @@ function buildTools() {
   $("brush").value = S.brush; $("gtime").value = S.gtime;
   $("brush").onchange = () => { S.brush = +$("brush").value; if (S.tool !== "draw") setTool("draw"); };
   $("gtime").onchange = () => { S.gtime = +$("gtime").value; };
-  $("gmode").onchange = () => { S.gmode = +$("gmode").value; };
   $("tools").querySelectorAll("[data-tool]").forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
   $("btnUndo").onclick = undo;
   $("btnQuant").onclick = quantise;
+  $("btnMerge").onclick = mergePicked;
+  document.querySelectorAll("[data-gshape]").forEach((b) => b.onclick = () => { S.gshape = +b.dataset.gshape; shapeGlide(); });
+  $("gVib").onchange = shapeGlide; $("gCyc").onchange = shapeGlide;
+  $("gDone").onclick = () => pickGlide(null);
+  $("state").onclick = playStop; $("state").style.cursor = "pointer"; $("state").title = "Play / stop (Space)";
   $("btnNext").onclick = () => { if (S.sel < 0) { toast("Pick a note first.", true); return; } glideInto(S.sel, nextNote(S.sel)); };
   VLANES.forEach((v, i) => { const e = document.createElement("span"); e.textContent = v; e.onclick = () => { S.vlane = i; drawVel(); drawTools(); }; $("vtabs").appendChild(e); });
   const em = document.createElement("em"); em.id = "vHint"; $("vtabs").appendChild(em);
@@ -743,17 +859,22 @@ const PENS = { pbend: 0, ppress: 1, pslide: 2 };
 const HINTS = { pbend: "Drag over a note: draw its pitch line (rows = semitones, ±BEND RNG)",
   ppress: "Drag over a note: draw its PRESS (yellow band: top = full press)", pslide: "Drag over a note: draw its SLIDE (blue band: top = far up the key)", sel: "Drag notes, their right edge to resize · Shift-click or box-drag picks many",
   draw: "Click an empty spot to paint a note · drag right for its length", erase: "Click or sweep over notes to delete them",
-  glide: "Click a note: a glide connector into the next note · or drag to any later note / empty spot" };
+  glide: "Click a note: a glide connector into the next note · click a glide line (yellow) to SHAPE it or add VIBRATO · or drag to any later note / empty spot · to make notes ONE finger: pick them, then ⤳ MERGE" };
 function setTool(t) { S.tool = t; drawTools(); }
 function drawTools() {
   if (!$("tools")) return;
   $("tools").querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === S.tool));
   $("toolHint").textContent = HINTS[S.tool];
   $("btnUndo").disabled = !undoStack.length;
-  $("btnQuant").firstChild.textContent = `⊞ QUANTISE ${QUANT[S.quant || 2]} `;   /* (the same width whatever is picked: no reflow) */
+  if (S.gsel && !S.notes.includes(S.gsel.r)) S.gsel = null;
+  $("gpanel").hidden = !S.gsel;
+  if (S.gsel) { const r = S.gsel.r, st = (r.bend[S.gsel.k1] - r.bend[S.gsel.k0]) * S.semis / 8192;
+    $("gInfo").textContent = `${noteName(r.note)} · ${st > 0 ? "+" : ""}${st.toFixed(1)} st over ${S.gsel.k1 - S.gsel.k0 + 1} points`;
+    document.querySelectorAll("[data-gshape]").forEach((b) => b.classList.toggle("on", +b.dataset.gshape === S.gshape)); }
   $("btnQuant").title = `Put ${S.picks.size ? "the " + S.picks.size + " picked notes'" : S.sel >= 0 ? "the picked note's" : "every note's"} start on the ${QUANT[S.quant || 2]} grid (QUANT; OFF: 1/16). Glide connectors stay joined. Q`;
   [...$("vtabs").querySelectorAll("span")].forEach((e, i) => e.classList.toggle("on", i === S.vlane));
-  if ($("vHint")) $("vHint").textContent = `drag across the bars to set ${VLANES[S.vlane]}` + (S.picks.size > 1 ? ` · only the ${S.picks.size} picked notes` : " · every note you sweep");
+  if ($("vHint")) $("vHint").textContent = (S.picks.size || S.sel >= 0 ? `drag a picked (yellow) handle up / down: ${S.picks.size > 1 ? "all " + S.picks.size + " picked notes move" : "it moves"} together, each from its own ${VLANES[S.vlane]} · ` : "") +
+    `drag across the bars to set ${VLANES[S.vlane]}` + (S.picks.size > 1 ? ` (only the picked notes)` : "") + " · Shift-click a bar to pick it";
 }
 /* the lane under the roll: one bar per note, as a DAW's velocity lane (PRESS / SLIDE: the level of the whole curve) */
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -775,9 +896,11 @@ function drawVel() {
   for (let q = 1; q < 4; q++) el(s, "line", { x1: L.kw, x2: W, y1: y0 + (y1 - y0) * q / 4, y2: y0 + (y1 - y0) * q / 4, stroke: "#1d1d22" });
   S.notes.forEach((r, i) => {
     if (r.start < L.t0 || r.start > L.t1) return;
-    const x = L.X(r.start), v = vget(r), y = y1 - v / 127 * (y1 - y0), on = i === S.sel || S.picks.has(i);
-    el(s, "line", { x1: x, x2: x, y1: y1, y2: y, stroke: on ? "#fff" : col, "stroke-width": on ? 3 : 2, opacity: r.plain && S.vlane > 1 ? 0.2 : 0.9 });
-    el(s, "circle", { cx: x, cy: y, r: on ? 4.5 : 3.5, fill: on ? "#fff" : col });
+    const x = L.X(r.start), v = vget(r), y = y1 - v / 127 * (y1 - y0), on = i === S.sel || S.picks.has(i), any = S.sel >= 0 || S.picks.size;
+    /* picked: YELLOW handles (the ones a drag moves), the rest dimmed while something is picked */
+    el(s, "line", { x1: x, x2: x, y1: y1, y2: y, stroke: on ? "#ffd23f" : col, "stroke-width": on ? 3.5 : 2, opacity: r.plain && S.vlane > 1 ? 0.2 : on ? 1 : any ? 0.35 : 0.9 });
+    if (on) el(s, "rect", { x: x - 5, y: y - 5, width: 10, height: 10, rx: 2, fill: "#ffd23f", stroke: "#000", "stroke-width": 1.5 });
+    else el(s, "circle", { cx: x, cy: y, r: 3.5, fill: col, opacity: any ? 0.45 : 1 });
   });
 }
 function velMouse() {
@@ -790,8 +913,37 @@ function velMouse() {
     S.notes.forEach((r, i) => { const nx = L.X(r.start); if (r.start >= L.t0 && r.start <= L.t1 && nx >= a && nx <= b && (!only || only.has(i))) { vset(r, v); list.push(i); } });
     if (list.length) { list.forEach((i) => putLater(i)); drawRoll(); drawVel(); drawLanes(); drawCards(); }
   };
-  s.addEventListener("pointerdown", (e) => { if (!S.notes.length) return; snapshot(); lastX = null; s.setPointerCapture(e.pointerId); sweep(e); s.onpointermove = sweep; });
-  s.addEventListener("pointerup", () => { s.onpointermove = null; lastX = null; putNow(); });
+  /* the bar under x (its stem, 6 px), else -1 */
+  const barAt = (x) => { let best = -1, bd = 7;
+    S.notes.forEach((r, i) => { if (r.start < L.t0 || r.start > L.t1) return; const d = Math.abs(L.X(r.start) - x); if (d < bd) { bd = d; best = i; } });
+    return best; };
+  /* a picked note's bar dragged up / down: every picked note moves by the same amount from where it was (relative) */
+  let rel = null;
+  const relMove = (e) => {
+    const [, y] = svgPoint(s, e), dv = (rel.y - y) / (VL.y1 - VL.y0) * 127;
+    rel.base.forEach((v, i) => vset(S.notes[i], v + dv));
+    drawRoll(); drawVel(); drawLanes(); drawCards();
+    toast(`${VLANES[S.vlane]} ${dv >= 0 ? "+" : ""}${Math.round(dv)} on ${rel.base.size} note${rel.base.size > 1 ? "s" : ""}`);
+  };
+  s.addEventListener("pointerdown", (e) => {
+    if (!S.notes.length) return;
+    const [x, y] = svgPoint(s, e), bi = barAt(x);
+    if (bi >= 0 && e.shiftKey) {                               /* Shift-click a bar: it joins (or leaves) the pick */
+      if (S.picks.size === 0 && S.sel >= 0) S.picks.add(S.sel);
+      if (S.picks.has(bi)) S.picks.delete(bi); else S.picks.add(bi);
+      S.sel = S.picks.has(bi) ? bi : S.picks.size ? [...S.picks][0] : -1;
+      drawAll(); return;
+    }
+    const picked = S.picks.size ? S.picks : S.sel >= 0 ? new Set([S.sel]) : null;
+    snapshot(); s.setPointerCapture(e.pointerId);
+    if (bi >= 0 && picked && picked.has(bi)) {
+      rel = { y, base: new Map([...picked].map((i) => [i, vget(S.notes[i])])) };
+      s.onpointermove = relMove; return;
+    }
+    lastX = null; sweep(e); s.onpointermove = sweep;
+  });
+  s.addEventListener("pointerup", () => { s.onpointermove = null; lastX = null;
+    if (rel) { putMany([...rel.base.keys()]); rel = null; } else putNow(); });   /* (a relative drag: the FM-1 gets each note once, at the end) */
 }
 
 /* ------------------------------------------------------------------ the mouse and keys --- */
@@ -800,7 +952,8 @@ function hit(x, y) {
   for (let i = S.notes.length - 1; i >= -1; i--) {
     const j = i < 0 ? S.sel : (i === S.sel ? -2 : i);
     if (j < 0) continue;
-    const r = S.notes[j], x0 = L.X(r.start), x1 = Math.max(x0 + 2, L.X(r.start + r.len)), y0 = L.Y(r.note);
+    const r = S.notes[j], x0 = L.X(r.start), x1 = Math.max(x0 + 2, L.X(r.start + r.len)),
+      y0 = L.Y(r.note) - (glides(r) ? interp(r.bend, (x - x0) / Math.max(1, x1 - x0)) * S.semis / 8192 * L.rh : 0);   /* (on its glide) */
     if (x >= x0 && x <= x1 + 3 && y >= y0 && y <= y0 + L.rh) return { i: j, edge: x >= x1 - 6 };
   }
   return null;
@@ -845,6 +998,12 @@ function rollMouse() {
   const eraseAt = (x, y) => { const h = hit(x, y); if (!h) return; if (!erased) { snapshot(); erased = true; } deleteAt(h.i); drawAll(); };
   s.addEventListener("pointerdown", (e) => {
     const [x, y] = svgPoint(s, e), h = hit(x, y);
+    if (L) S.hold = [L.lo, L.hi];                              /* (the rows stay put while dragging: a glide drawn can't move them) */
+    if ((S.tool === "sel" || S.tool === "glide") && !e.shiftKey) {   /* a glide transition clicked: it alone is picked */
+      const g = rampAt(x, y);
+      if (g) { pickGlide(g); return; }
+    }
+    if (S.gsel) { S.gsel = null; $("gpanel").hidden = true; }
     if (S.tool === "erase") { erased = false; s.setPointerCapture(e.pointerId); drag = { erase: true }; eraseAt(x, y); return; }
     if (S.tool in PENS) {                                /* a gesture pen: the note under it, or the one picked */
       const i = h ? h.i : S.sel;
@@ -949,6 +1108,7 @@ function rollMouse() {
   });
   s.addEventListener("pointerup", (e) => {
     const d = drag; drag = null;
+    S.hold = null;
     if (!d) return;
     if (d.pen !== undefined) { putNow(); drawAll(); return; }
     if (d.group) putNow();
@@ -969,7 +1129,9 @@ function rollMouse() {
       if (!glideInto(ai, h ? h.i : -1, h ? null : { start: Math.round(tAt(x) / gridT()) * gridT(), note: nAt(y) })) drawAll();
     }
   });
-  s.addEventListener("wheel", (e) => { e.preventDefault(); scrollTo(S.t0 + Math.sign(e.deltaY || e.deltaX) * 4 * TPS); }, { passive: false });
+  s.addEventListener("wheel", (e) => {                   /* (the page scrolls; Shift + wheel or a sideways swipe moves the view) */
+    if (!e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault(); scrollTo(S.t0 + Math.sign(e.deltaX || e.deltaY) * 4 * TPS); }, { passive: false });
   const ov = $("ov");
   const ovAt = (e) => { const [x] = svgPoint(ov, e); scrollTo(Math.round(((x - 4) / 1092 * 4096 - vis() / 2) / (16 * TPS)) * 16 * TPS); };
   ov.addEventListener("pointerdown", (e) => { ov.setPointerCapture(e.pointerId); ovAt(e); ov.onpointermove = ovAt; });
@@ -999,6 +1161,7 @@ function rollMouse() {
     sv.addEventListener("pointerup", () => { k = -1; });
   });
   document.addEventListener("keydown", (e) => {
+    if (e.key === " " && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.tagName !== "INPUT") { e.preventDefault(); playStop(); return; }
     if (e.target.tagName === "SELECT") return;
     if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); undo(); return; }
     if ((e.ctrlKey || e.metaKey) && (e.key === "a" || e.key === "A")) { e.preventDefault(); S.picks = new Set(S.notes.keys()); S.sel = S.notes.length ? 0 : -1; drawAll(); return; }
@@ -1012,7 +1175,9 @@ function rollMouse() {
       S.sel = -1; S.picks.clear(); drawAll();
     }
     else if ((e.key === "Delete" || e.key === "Backspace") && S.sel >= 0) { e.preventDefault(); delNote(S.sel); }
+    else if (e.key === "Escape" && S.gsel) pickGlide(null);
     else if (e.key === "q" || e.key === "Q") quantise();
+    else if ((e.key === "m" || e.key === "M") && !e.ctrlKey && !e.metaKey && !e.altKey) mergePicked();
   });
 }
 function scrollTo(t) { S.t0 = clamp(t, 0, Math.max(0, ticks() - vis())); drawOverview(); drawRoll(); }
@@ -1023,7 +1188,9 @@ function toast(t, bad) { const e = $("toast"); e.textContent = t; e.className = 
 function lost() { port = null; S.ok = false; $("cdot").classList.remove("on"); $("ctext").textContent = "disconnected"; $("cover").hidden = false; $("coverText").textContent = "The FM-1 went away. Plug it in again and press CONNECT."; }
 function opt(sel, value, text) { const o = document.createElement("option"); o.value = value; o.textContent = text; sel.appendChild(o); }
 function buildSide() {
-  for (let b = 1; b <= 32; b++) opt($("selLen"), b, b + (b === 1 ? " bar" : " bars"));
+  for (let b = 1; b <= 32; b++) opt($("selLen"), b, `${b * 16} steps · ${b} bar${b > 1 ? "s" : ""}`);   /* (32 64 128 256 512 steps: 2 4 8 16 32 bars) */
+  QUANT.forEach((q, i) => { if (i) opt($("qGrid"), i, q); });
+  $("qGrid").onchange = () => setHead(S.bars, +$("qGrid").value, S.mode);
   QUANT.forEach((q, i) => opt($("selQuant"), i, q));
   MODES.forEach((m, i) => opt($("selMode"), i, m));
   $("selLen").onchange = () => setHead(+$("selLen").value, S.quant, S.mode).then(() => scrollTo(S.t0));
