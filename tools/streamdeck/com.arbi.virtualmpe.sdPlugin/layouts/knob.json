@@ -1,0 +1,6 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "arbi-knob",
+  "controller": "Encoder",
+  "items": [{ "key": "knob", "type": "pixmap", "rect": [0, 0, 200, 100] }]
+}

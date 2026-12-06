@@ -179,7 +179,7 @@ $("go").addEventListener("click", async () => {
   try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
   catch (e) { sayK("denied"); lockInstaller(false); return; }
   try {
-    if (window.VFM1 && window.VFM1.updater) window.VFM1.updater.onlog = (t) => log("[virtual FM-1] " + t);
+    if (window.VFM1 && window.VFM1.updater) window.VFM1.updater.onlog = (t) => log("[virtual Arbi MPE] " + t);
     const up = new Updater(midi, log);
     const total = 74 + 1167;
     const step = (k, a) => {

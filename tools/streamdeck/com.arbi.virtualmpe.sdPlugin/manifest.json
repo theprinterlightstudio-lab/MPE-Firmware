@@ -1,0 +1,115 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.arbi.virtualmpe",
+  "Name": "Virtual Arbi MPE",
+  "Version": "1.0.0.0",
+  "Author": "Arbi",
+  "Description": "Plays the Virtual Arbi MPE (the FM-1 emulator page) and, through it, a linked FM-1: its 14 buttons, 7 knobs, MASTER and 27 keys, with their lights and the BANNER knobs on the touch strip.",
+  "Category": "Virtual Arbi MPE",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "12"
+    }
+  ],
+  "Nodejs": {
+    "Version": "24",
+    "Debug": "disabled"
+  },
+  "PropertyInspectorPath": "ui/pi.html",
+  "Actions": [
+    {
+      "Name": "Button",
+      "UUID": "com.arbi.virtualmpe.button",
+      "Icon": "imgs/act-button",
+      "Tooltip": "One of the 14 buttons (FX .. REC, OCT- OCT+), lit as its LED",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Knob",
+      "UUID": "com.arbi.virtualmpe.dial",
+      "Icon": "imgs/act-dial",
+      "Tooltip": "KNOB 1..4, PRESETS, SELECT, ALGORITHM or MASTER on a dial",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/knob.json",
+        "TriggerDescription": {
+          "Rotate": "Turn the knob",
+          "Push": "The button you chose",
+          "Touch": "The button you chose"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/key"
+        }
+      ]
+    },
+    {
+      "Name": "Knob step",
+      "UUID": "com.arbi.virtualmpe.step",
+      "Icon": "imgs/act-step",
+      "Tooltip": "Turns a knob a detent (hold to keep turning)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Keybed key",
+      "UUID": "com.arbi.virtualmpe.keybed",
+      "Icon": "imgs/act-key",
+      "Tooltip": "One of the 27 rubber keys (F3 .. G5)",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Screen",
+      "UUID": "com.arbi.virtualmpe.screen",
+      "Icon": "imgs/act-screen",
+      "Tooltip": "The Virtual Arbi MPE's screen, small",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/key",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

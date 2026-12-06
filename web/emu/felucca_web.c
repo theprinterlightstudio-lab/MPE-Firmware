@@ -166,6 +166,22 @@ static void lcd_init(void) {}
 #include "../../firmware/src/menu_items.c"
 #include "../../firmware/src/icons.c"
 #include "../../firmware/src/ui_graph.c"
+/* ARBI MPE 1: what the four knob cards show (ui_draw.c draw_column), for the Stream Deck dials (web/emu/index.html
+ * sdBridge): label, value, unit, ratio 0..1000 (-1 none), dim; gen counts the changes */
+static struct web_card_s { char label[16], val[16], unit[12]; int32_t ratio, dim, gen; } web_card[4];
+static int32_t web_card_gen;
+static void web_card_put(uint32_t c, const char *l, const char *v, const char *u, int32_t r, int dim)
+{
+    struct web_card_s *k = &web_card[c & 3u], o = *k;
+    str_cpy(k->label, l, sizeof k->label);
+    str_cpy(k->val, v, sizeof k->val);
+    str_cpy(k->unit, u, sizeof k->unit);
+    k->ratio = r;
+    k->dim = dim;
+    if (memcmp(&o, k, sizeof o))
+        k->gen = ++web_card_gen;
+}
+#define WEB_CARD(c, l, v, u, r, d) web_card_put(c, l, v, u, r, d)
 #include "../../firmware/src/ui_draw.c"
 #include "../../firmware/src/ui_menu.c"
 #include "../../firmware/src/ui_input.c"
@@ -575,6 +591,8 @@ EXPORT void web_test_heavy(void)
 EXPORT uint32_t web_test_user_preset(uint32_t i) { return (uint32_t)up_used(i); }
 
 EXPORT uint16_t *web_screen(void) { return web_fb; }
+EXPORT struct web_card_s *web_cards(void) { return web_card; }   /* 4 x 56 bytes: label 16, val 16, unit 12, ratio, dim, gen */
+EXPORT int32_t web_cards_gen(void) { return web_card_gen; }
 EXPORT uint32_t web_screen_draws(void) { return web_draws; }
 EXPORT uint32_t web_now_ms(void) { return fm1_ms; }
 EXPORT uint32_t web_playing(void) { return song.playing; }

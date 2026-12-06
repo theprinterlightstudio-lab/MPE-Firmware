@@ -835,6 +835,9 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
     card_mot = (uint8_t)((card_mot & ~(1u << c)) | (uint32_t)mot << c);
     if (str_eq(unit, label))
         unit = "";                                      /* "BPM 124 BPM", "USB OFF USB": the label says it */
+#ifdef WEB_CARD
+    WEB_CARD(c, label, val, unit, ratio, vc == T_DIM);   /* (ARBI: the Virtual Arbi MPE's Stream Deck dials, felucca_web.c) */
+#endif
     if (xl_cap.on) {                                    /* MPE fork, XL (ui_xl.c): what the card shows, not drawn */
         struct xl_col_s *k = &xl_cap.col[c & 3u];
         str_cpy(k->label, label, sizeof k->label);

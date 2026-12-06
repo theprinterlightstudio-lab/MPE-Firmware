@@ -6,7 +6,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ARBI MPE 1 · Virtual FM-1</title>
+<title>Virtual Arbi MPE</title>
 <script src="../suite.js" data-base="../" data-page="virtual"></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%23fff%22/%3E%3C/svg%3E">
 <meta name="description" content="Felucca, the multi-engine synth firmware for the FM-1, running in your browser: the same code the instrument runs.">
@@ -24,7 +24,7 @@ a { color: inherit; }
 .device { position: relative; width: 100%; aspect-ratio: 1000 / 624; user-select: none; -webkit-user-select: none;
           -webkit-touch-callout: none; touch-action: manipulation; }
 .device svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.device canvas { position: absolute; image-rendering: crisp-edges; image-rendering: pixelated; background: #000; }
+.device canvas { position: absolute; background: #000; }
 .hit { position: absolute; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 10px; }
 .hit.knob { cursor: ns-resize; border-radius: 50%; }
 .hit.arrow { border-radius: 8px; }
@@ -94,8 +94,8 @@ footer small { font-size: 11px; opacity: .8; }
 </head>
 <body>
 <main>
-<div class="vhead"><h1>VIRTUAL FM-1</h1><p>The ARBI MPE 1 firmware itself, running in this tab. Play it with the
-  Seaboard (MIDI in), the mouse or the computer keys. With <b>VIRTUAL FM-1 ON</b> in their top bar, the Editor, the Sound
+<div class="vhead"><h1>VIRTUAL ARBI MPE</h1><p>The ARBI MPE 1 firmware itself, running in this tab. Play it with the
+  Seaboard (MIDI in), the mouse or the computer keys. With <b>VIRTUAL ARBI MPE ON</b> in their top bar, the Editor, the Sound
   Designer and the Sequencer talk to this tab as they would to the FM-1 over USB. Keep this tab open.</p>
   <p class="vlink"><span class="vled" id="vled"></span><span id="vtext">Web tools: press Switch on first</span></p>
   <p class="vlink"><span class="vled" id="fled"></span><span id="ftext">FM-1: not connected (plug it in by USB, ARBI MPE 1 firmware)</span>
@@ -156,7 +156,7 @@ const KNOBS = ["MASTER", "SELECT", "PRESETS", "ALGORITHM", "KNOB 1", "KNOB 2", "
 // firmware's BANNER knobs, PRESETS / ALGORITHM / SELECT with step arrows either side (arrows: [index, dx])
 const LAYOUTS = {
   wide: {
-    w: 1280, h: 704, screen: [350, 24, 440], logo: [1034, 420, 40],
+    w: 1280, h: 704, screen: [372, 46, 396], logo: [1034, 420, 40],
     knobs: [[100, 116, 26], [262, 116, 26], [100, 262, 26], [262, 262, 26], [870, 112, 26], [980, 112, 26], [1090, 112, 26], [1200, 112, 26]],
     arrows: 58,
     trays: [[36, 352, 292, 74], [824, 192, 420, 150]],
@@ -164,7 +164,7 @@ const LAYOUTS = {
     grid: [840, 206, 56, 52, 66, 68], keybed: [36, 488, 1208, 194],
   },
   tall: {
-    w: 600, h: 1180, screen: [80, 104, 440], logo: [300, 1158, 24],
+    w: 600, h: 1180, screen: [102, 126, 396], logo: [300, 1158, 24],
     knobs: [[66, 64, 22], [186, 64, 22], [414, 64, 22], [534, 64, 22], [90, 612, 26], [230, 612, 26], [370, 612, 26], [510, 612, 26]],
     arrows: 46,
     trays: [[14, 672, 572, 146], [150, 828, 300, 62]],
@@ -357,7 +357,7 @@ const FM1 = { inp: null, out: null, on: false, seen: false, last: 0, btn: 0, key
               st: false, playing: -1, btnT: 0, locT: 0, locB: 0, ui: null, uiT: 0, imp: "" };
 // st: the FM-1 sends its state (op 5, firmware with it): the FM-1 is the master, this emulator shows what it holds.
 // Its knobs and buttons (and this page's) then act on the FM-1 only; the state comes back as sections that the
-// Virtual FM-1 takes (editor_panel.c edp_take). Without it (older firmware) both are played by the same hands.
+// Virtual Arbi MPE takes (editor_panel.c edp_take). Without it (older firmware) both are played by the same hands.
 const linked = () => FM1.on && FM1.st;
 const localBtn = () => { let m = latched; for (const b of btnBy.values()) m |= 1 << b; return m; };
 const localKeys = () => { let m = 0; for (const k of keyBy.values()) m |= 1 << k; return m; };
@@ -458,6 +458,7 @@ function setMaster(v) {
 }
 function turn(k, n, fromFm1 = false) {
   if (!n || !k) return;
+  setTimeout(sdKnobs, 0);
   if (k.role === "master") setMaster(masterValue + n * 16);
   else {
     angle[k.name] = (angle[k.name] + n * 18) % 360;            // 20 detents a turn
@@ -540,8 +541,32 @@ addEventListener("blur", () => {
 });
 
 // ------------------------------------------------------------------ screen and lights
+// the 240 x 240 panel drawn at the screen's own resolution: each pixel a block of k x k (nearest, k the whole
+// multiple just above the size shown), then that scaled down smoothly: sharp edges, no stair-steps, no blur
 const ctx = document.getElementById("screen").getContext("2d");
-const img = ctx.createImageData(240, 240);
+const src = document.createElement("canvas"), sctx = src.getContext("2d");
+const big = document.createElement("canvas"), bctx = big.getContext("2d");
+src.width = src.height = 240;
+const img = sctx.createImageData(240, 240);
+let lastFb = null;
+function fitScreen() {
+  const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const n = Math.max(240, Math.round(Math.min(r.width, r.height) * dpr));
+  if (canvas.width !== n) { canvas.width = canvas.height = n; }
+  const k = Math.max(1, Math.ceil(n / 240));
+  if (big.width !== 240 * k) { big.width = big.height = 240 * k; }
+  if (lastFb) paintScreen();
+}
+function paintScreen() {
+  sctx.putImageData(img, 0, 0);
+  bctx.imageSmoothingEnabled = false;
+  bctx.drawImage(src, 0, 0, big.width, big.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(big, 0, 0, canvas.width, canvas.height);
+}
+if ("ResizeObserver" in window) new ResizeObserver(fitScreen).observe(canvas);
+addEventListener("resize", fitScreen);
 function drawScreen(fb) {
   const d = img.data;
   for (let i = 0; i < 240 * 240; i++) {
@@ -551,7 +576,8 @@ function drawScreen(fb) {
     d[i * 4 + 2] = (p & 31) * 255 / 31;
     d[i * 4 + 3] = 255;
   }
-  ctx.putImageData(img, 0, 0);
+  lastFb = fb;
+  paintScreen();
 }
 // the power-on sweep (hal/fm1_led_anim.h): a level per LED, lit frames /64 (| 128: the glow under them), drawn as the
 // LED's share of lit between its dark (or glowing) colour and the lit one, mixed in linear light
@@ -690,7 +716,7 @@ function fm1Frame(d) {                                         // the FM-1's pan
   for (let i = 0; i < 7; i++) if (d[12 + i] !== 64) turn(knobs.find((k) => k.role === i), d[12 + i] - 64, true);
 }
 
-// ---- the FM-1's state (op 5 sections) -> the Virtual FM-1; on a new link, everything the FM-1 keeps first
+// ---- the FM-1's state (op 5 sections) -> the Virtual Arbi MPE; on a new link, everything the FM-1 keeps first
 function fm1Lost() {
   FM1.on = FM1.st = false; FM1.btn = FM1.keys = 0; FM1.playing = -1; FM1.ui = null;
   IMP.done = false; IMP.busy = false; FM1.imp = "";
@@ -712,7 +738,7 @@ function uiFlush() {                                           // (a tap, a hold
 }
 // copy: the FM-1's settings, user presets (and their FM6 patches), the four saved projects, then the music as it is
 // now, with the editor's backup commands (65 LIST, 66 GET, 67 PUT; editor_backup.c): read from the FM-1, written into
-// the Virtual FM-1 (its own saves: they stay when the page closes). Only while the FM-1 is stopped (LIST stops it)
+// the Virtual Arbi MPE (its own saves: they stay when the page closes). Only while the FM-1 is stopped (LIST stops it)
 const IMP = { busy: false, done: false, wait: { fm1: null, emu: null } };
 const edMsg = (cmd, a) => [0xF0, 0x7D, 0x46, 0x4C, cmd, ...a, 0xF7];
 const u35 = (n) => [0, 1, 2, 3, 4].map((i) => Math.floor(n / 2 ** (7 * i)) & 127);
@@ -811,6 +837,63 @@ showBox.addEventListener("change", () => {
   build(layout);
 });
 
+
+// ------------------------------------------------------------------ Stream Deck (tools/streamdeck: the plugin)
+// The plugin serves ws://127.0.0.1:8792; this page connects by itself and is played there at its hardware layer
+// (buttons by label, knobs by detents, keys, MASTER): any firmware running here. Back: the LEDs, the knobs (the four
+// cards as the firmware draws them, when it says; else the knob's own turn) and a small picture of the screen.
+const SD = { ws: null, wait: 2000, cards: null, leds: "", knob: {}, scr: "", scrT: 0 };
+const SD_ROLE = ["SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4"];
+const sdSend = (m) => { if (SD.ws && SD.ws.readyState === 1) SD.ws.send(JSON.stringify(m)); };
+function sdConnect() {
+  if (!node || SD.ws) return;
+  let ws;
+  try { ws = new WebSocket("ws://127.0.0.1:8792"); } catch { return setTimeout(sdConnect, SD.wait); }
+  ws.onopen = () => { SD.ws = ws; SD.wait = 2000; SD.leds = ""; SD.knob = {}; SD.scr = "";
+    sdSend({ t: "hello", name: document.title }); sdLeds(); sdKnobs(); sdScreen(true); };
+  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } sdIn(m); };
+  ws.onclose = () => { if (SD.ws === ws) SD.ws = null; for (const id of [...btnBy.keys(), ...keyBy.keys()]) if (id[0] === "s") { btnBy.delete(id); keyBy.delete(id); }
+    syncButtons(); syncKeys(); SD.wait = Math.min(SD.wait * 1.5, 15000); setTimeout(sdConnect, SD.wait); };
+  ws.onerror = () => {};
+}
+function sdIn(m) {
+  if (m.t === "btn" && m.b >= 0 && m.b < 14) { if (m.down) btnBy.set("s" + m.b, m.b); else btnBy.delete("s" + m.b); syncButtons(); }
+  else if (m.t === "key" && m.k >= 0 && m.k < 27) { if (m.down) keyBy.set("s" + m.k, m.k); else keyBy.delete("s" + m.k); syncKeys(); }
+  else if (m.t === "enc" && m.role >= 0 && m.role < 7) turn(knobs.find((k) => k.role === m.role), Math.max(-20, Math.min(20, m.n | 0)));
+  else if (m.t === "master") { const k = knobs.find((x) => x.role === "master"); setMaster(masterValue + (m.n | 0) * 16); if (k) { drawKnob(k); hot(k); } sdKnobs(); }
+}
+function sdLeds() {
+  if (!SD.ws) return;
+  const l = (lastLeds || []).slice(0, 4).map((v) => v >>> 0), k = l.join(",");
+  if (k !== SD.leds) { SD.leds = k; sdSend({ t: "leds", leds: l }); }
+}
+function sdKnobs() {
+  if (!SD.ws) return;
+  const out = [];
+  for (const k of knobs) {
+    const id = k.role === "master" ? "MASTER" : SD_ROLE[k.role], c = SD.cards && id[0] === "K" ? SD.cards[+id[1] - 1] : null;
+    const m = k.role === "master" ? { label: "MASTER", val: String(Math.round(masterValue * 100 / 1023)), unit: "%", ratio: Math.round(masterValue * 1000 / 1023), dim: 0 }
+      : c && (c.label || c.val) ? { label: c.label, val: c.val, unit: c.unit, ratio: c.ratio, dim: c.dim }
+      : { label: k.name, val: "", unit: "", ratio: -1, dim: 0 };
+    m.id = id; m.angle = Math.round(angle[k.name] || 0);
+    const key = JSON.stringify(m);
+    if (SD.knob[id] !== key) { SD.knob[id] = key; out.push(m); }
+  }
+  for (const m of out) sdSend({ t: "knob", ...m });
+}
+const sdCanvas = document.createElement("canvas");
+sdCanvas.width = sdCanvas.height = 144;
+function sdScreen(now) {                                        // the screen, 144 x 144, five times a second at most
+  if (!SD.ws) return;
+  const t = performance.now();
+  if (!now && t - SD.scrT < 200) { clearTimeout(SD.scrTm); SD.scrTm = setTimeout(() => sdScreen(true), 210 - (t - SD.scrT)); return; }
+  SD.scrT = t;
+  const c = sdCanvas.getContext("2d");
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+  c.drawImage(big.width ? big : src, 0, 0, 144, 144);
+  const u = sdCanvas.toDataURL("image/png");
+  if (u !== SD.scr) { SD.scr = u; sdSend({ t: "img", id: "SCREEN", url: u }); }
+}
 // ------------------------------------------------------------------ switching on
 const status = document.getElementById("status");
 const say = (t) => { status.textContent = t; status.hidden = !t; };
@@ -833,7 +916,9 @@ async function switchOn() {
         else if (m.type === "error") rej(new Error(m.message));
         else if (m.type === "frame") {
           if (m.fb) drawScreen(m.fb);
-          if (m.leds) drawLights(lastLeds = m.leds, m.anim);
+          if (m.leds) { drawLights(lastLeds = m.leds, m.anim); sdLeds(); }
+          if (m.cards) { SD.cards = m.cards; sdKnobs(); }
+          if (m.fb) sdScreen();
           if (m.sectors && !saveFlash(m.sectors) && !warned) {
             warned = true;
             console.warn("Felucca: this browser does not keep the saves; they last until the page closes.");
@@ -859,6 +944,7 @@ async function switchOn() {
     syncKeys();
     send({ type: "visible", on: !document.hidden });
     midiOn();
+    sdConnect();
   } catch (err) {
     node = null;
     go.disabled = false;
@@ -867,9 +953,9 @@ async function switchOn() {
   }
 }
 document.getElementById("go").addEventListener("click", switchOn);
-// ARBI MPE 1, the virtual FM-1: the web suite's pages (suite.js, VIRTUAL FM-1 ON) send their SysEx here over a
+// ARBI MPE 1, the virtual Arbi MPE: the web suite's pages (suite.js, VIRTUAL ARBI MPE ON) send their SysEx here over a
 // BroadcastChannel; the firmware's editor handler (felucca_web.c web_sysex) answers, and its answers go back the same way.
-function emuFrames(b) {                                        // (the Virtual FM-1's answers: frames, run together)
+function emuFrames(b) {                                        // (the Virtual Arbi MPE's answers: frames, run together)
   for (let i = 0; i < b.length; i++) {
     if (b[i] !== 0xF0) continue;
     let j = i;
@@ -897,7 +983,7 @@ if (vchan) {
   window.addEventListener("pagehide", () => vchan.postMessage({ type: "bye" }));
 }
 const vReady = setInterval(() => { if (node) { clearInterval(vReady); document.getElementById("vled").className = "vled ok";
-  document.getElementById("vtext").textContent = "Web tools: ready (turn VIRTUAL FM-1 ON in their top bar)"; } }, 300);
+  document.getElementById("vtext").textContent = "Web tools: ready (turn VIRTUAL ARBI MPE ON in their top bar)"; } }, 300);
 document.addEventListener("visibilitychange", () => send({ type: "visible", on: !document.hidden }));
 </script>
 </body>

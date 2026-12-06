@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only. ARBI MPE 1 Stream Deck plugin: the settings of each action (one page for all) -->
+<html><head><meta charset="utf-8"><style>
+body { font: 13px -apple-system, "Segoe UI", Arial, sans-serif; color: #d8d8d8; background: #2d2d2d; margin: 0; padding: 8px 10px; }
+label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; margin: 8px 0; }
+select, input { background: #3d3d3d; color: #eee; border: 0; border-radius: 3px; padding: 4px 6px; font: inherit; }
+p { color: #9a9a9a; margin: 10px 0 0; line-height: 1.35; }
+</style></head><body><div id="f"></div><p id="hint"></p><script>
+const BTN = ["FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC", "OCT-", "OCT+"];
+const ROLES = [["K1", "KNOB 1"], ["K2", "KNOB 2"], ["K3", "KNOB 3"], ["K4", "KNOB 4"], ["PRESETS", "PRESETS"], ["SELECT", "SELECT"], ["ALGORITHM", "ALGORITHM"], ["MASTER", "MASTER"]];
+const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const KEYS = Array.from({ length: 27 }, (_, k) => [String(k), NOTE[(53 + k) % 12] + (Math.floor((53 + k) / 12) - 1) + `  (key ${k + 1})`]);
+const opts = (a) => a.map((x) => Array.isArray(x) ? x : [x, x]);
+const FORMS = {
+  button: [["button", "Button", opts(BTN), "PLAY"], ["with", "Held with", [["", "nothing"], ...opts(BTN)], ""],
+           ["mode", "Behaviour", [["press", "as the real button (tap, hold)"], ["latch", "latch (press on, press off)"]], "press"],
+           ["label", "Label", "text", ""]],
+  step: [["role", "Knob", ROLES, "ALGORITHM"], ["dir", "Direction", [["1", "▶ right / up"], ["-1", "◀ left / down"]], "1"],
+         ["size", "Detents", [["1", "1"], ["2", "2"], ["5", "5"], ["10", "10"]], "1"]],
+  keybed: [["key", "Key", KEYS, "0"]],
+  dial: [["role", "Knob", ROLES, "K1"], ["press", "Push / tap", [["NONE", "nothing"], ...opts(BTN)], "NONE"],
+         ["speed", "Detents / tick", [["1", "1"], ["2", "2"], ["4", "4"]], "1"]],
+  screen: [],
+};
+const HINTS = {
+  button: "Hold two Button keys together for combos (REC + HOME = PANIC), or set “Held with”.",
+  step: "Hold the key to keep turning.",
+  keybed: "F3 .. G5, the FM-1's 27 rubber keys. Lights as the slit does.",
+  dial: "The touch strip shows this knob's part of the Virtual Arbi MPE's screen.",
+  screen: "Shows the Virtual Arbi MPE's screen.",
+};
+window.connectElgatoStreamDeckSocket = (port, uuid, event, info, actionInfo) => {
+  const ai = JSON.parse(actionInfo), kind = ai.action.split(".").pop(), s = Object.assign({}, ai.payload.settings || {});
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+  ws.onopen = () => ws.send(JSON.stringify({ event, uuid }));
+  const save = () => ws.readyState === 1 && ws.send(JSON.stringify({ event: "setSettings", context: uuid, payload: s }));
+  const f = document.getElementById("f");
+  for (const [key, name, choices, def] of FORMS[kind] || []) {
+    const l = document.createElement("label"); l.textContent = name;
+    let el;
+    if (choices === "text") { el = document.createElement("input"); el.placeholder = "(the button's name)"; }
+    else { el = document.createElement("select"); for (const [v, t] of choices) el.add(new Option(t, v)); }
+    if (s[key] === undefined) s[key] = def;
+    el.value = s[key];
+    el.addEventListener(choices === "text" ? "input" : "change", () => { s[key] = el.value; save(); });
+    l.appendChild(el); f.appendChild(l);
+  }
+  document.getElementById("hint").textContent = HINTS[kind] || "";
+  ws.onopen = () => { ws.send(JSON.stringify({ event, uuid })); save(); };
+};
+</script></body></html>

@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: GPL-3.0-only
-     ARBI MPE 1 web suite: the home page. Installer, editor, sound designer, sequencer and the virtual FM-1.
+     ARBI MPE 1 web suite: the home page. Installer, editor, sound designer, sequencer and the virtual Arbi MPE.
      Built on Felucca by Leo Kuroshita (@kurogedelic), Hügelton Instruments. -->
 <html lang="en">
 <head>
@@ -97,9 +97,9 @@ footer b{color:#fff}
     <span class="go">Open the sequencer →</span>
   </a>
   <a class="card v" href="virtual/">
-    <span class="n">5 · TRY</span><h2>VIRTUAL FM-1</h2>
+    <span class="n">5 · TRY</span><h2>VIRTUAL ARBI MPE</h2>
     <p>The firmware itself, running in the browser: screen, knobs, keys and sound. Play it with the Seaboard.</p>
-    <ul><li>Turn VIRTUAL FM-1 ON in the top bar and every tool here talks to it</li><li>Test installs, sounds and takes without touching the real FM-1</li></ul>
+    <ul><li>Turn VIRTUAL ARBI MPE ON in the top bar and every tool here talks to it</li><li>Test installs, sounds and takes without touching the real FM-1</li></ul>
     <span class="go">Switch it on →</span>
   </a>
 </section>
@@ -119,7 +119,7 @@ footer b{color:#fff}
   <b>ARBI MPE 1</b> is free software under the GPL-3.0, with no warranty. It is built on <b>Felucca</b> by Leo Kuroshita
   (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>
   (<a href="https://github.com/hugelton/Felucca" target="_blank" rel="noopener">source</a>), and on the MPE work of
-  felucca-engines. The virtual FM-1 follows charlesvestal's X0X browser build. Full credits and licences:
+  felucca-engines. The virtual Arbi MPE follows charlesvestal's X0X browser build. Full credits and licences:
   <a href="firmware/LICENSING.md">LICENSING.md</a>, <a href="firmware/LICENSES/">all licence texts</a>.<br>
   M-VAVE and FM-1 are trademarks of their respective owners; ROLI and Seaboard are trademarks of their respective owners.
   ARBI MPE 1 is not affiliated with or endorsed by them.
@@ -131,7 +131,7 @@ footer b{color:#fff}
 const $ = (id) => document.getElementById(id);
 $("find").onclick = async () => {
   const say = (cls, t) => { $("led").className = "led " + cls; $("stext").textContent = t; };
-  if (window.VFM1 && window.VFM1.on) { say("ok", "VIRTUAL FM-1 is ON: the tools here use the Virtual FM-1 tab"); return; }
+  if (window.VFM1 && window.VFM1.on) { say("ok", "VIRTUAL ARBI MPE is ON: the tools here use the Virtual Arbi MPE tab"); return; }
   if (!navigator.requestMIDIAccess) { say("no", "This browser has no Web MIDI: use Chrome or Edge"); return; }
   try {
     const acc = await navigator.requestMIDIAccess();

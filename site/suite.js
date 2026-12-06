@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// ARBI MPE 1 web suite: the bar on top of every page (HOME, INSTALL, EDITOR, SOUND, SEQUENCER, VIRTUAL FM-1) and the
-// VIRTUAL FM-1 switch. Load it in <head> as a plain script, before the page's own: <script src="suite.js"></script>
+// ARBI MPE 1 web suite: the bar on top of every page (HOME, INSTALL, EDITOR, SOUND, SEQUENCER, VIRTUAL ARBI MPE) and the
+// VIRTUAL ARBI MPE switch. Load it in <head> as a plain script, before the page's own: <script src="suite.js"></script>
 // (a page one folder down: data-base="../").
 //
-// VIRTUAL FM-1 ON: the page's Web MIDI is replaced by one port, "ARBI MPE 1 (virtual)". Its SysEx goes over
-// a BroadcastChannel to the Virtual FM-1 page (virtual/index.html: the firmware itself, compiled to WebAssembly,
-// with its editor handler), which must be open in another tab of the same site. The installer gets a virtual FM-1
+// VIRTUAL ARBI MPE ON: the page's Web MIDI is replaced by one port, "ARBI MPE 1 (virtual)". Its SysEx goes over
+// a BroadcastChannel to the Virtual Arbi MPE page (virtual/index.html: the firmware itself, compiled to WebAssembly,
+// with its editor handler), which must be open in another tab of the same site. The installer gets a virtual Arbi MPE
 // of its own (the update protocol: the running firmware, its loader, the reboot), which checks every byte it reads.
 // Switched with the bar's button, ?virtual=1 / ?virtual=0, kept in localStorage.
 (() => {
@@ -18,7 +18,7 @@
   if (qs.has("virtual")) { try { localStorage.setItem(KEY, qs.get("virtual") === "1" ? "1" : "0"); } catch (e) {} }
   let on = false;
   try { on = localStorage.getItem(KEY) === "1"; } catch (e) {}
-  if (page === "virtual") on = false;               // the Virtual FM-1 page itself uses real MIDI (the Seaboard)
+  if (page === "virtual") on = false;               // the Virtual Arbi MPE page itself uses real MIDI (the Seaboard)
 
   const NAME = "ARBI MPE 1 (virtual)";
   const chan = "BroadcastChannel" in window ? new BroadcastChannel("arbi-vfm1") : null;
@@ -26,7 +26,7 @@
   let alive = false, lastPong = 0;
 
   /* ---------------------------------------------------------- the virtual port pair --- */
-  function frames(bytes) {                         // F0 .. F7 frames (the Virtual FM-1 sends them back to back)
+  function frames(bytes) {                         // F0 .. F7 frames (the Virtual Arbi MPE sends them back to back)
     const out = [];
     let s = -1;
     for (let i = 0; i < bytes.length; i++) {
@@ -44,7 +44,7 @@
     if (input.onmidimessage) input.onmidimessage(ev);
     input._l.forEach((f) => f(ev));
   };
-  let updater = null;                              // the installer's virtual FM-1 (below)
+  let updater = null;                              // the installer's virtual Arbi MPE (below)
   const output = { id: "arbi-vfm1-out", name: NAME, manufacturer: "ARBI", type: "output", state: "connected",
     connection: "open", open: async () => output, close: async () => output, clear() {},
     send(d) {
@@ -68,7 +68,7 @@
     navigator.__arbiRealMIDI = real;
   }
 
-  /* ------------------------------------------------- the installer's virtual FM-1 --- */
+  /* ------------------------------------------------- the installer's virtual Arbi MPE --- */
   // The update protocol as web/test_web.mjs's FakeFM1 and the FM-1 speak it: a handshake that gives the identity,
   // the upgrade command, then the device asks for the image block by block and the page answers. The running
   // firmware reads and checks the start, says "success", reboots into its loader ("ota-FM-1_900"); the loader reads
@@ -86,7 +86,7 @@
   class VirtualUpdater {
     constructor() { this.image = null; this.identity = "FM-1_900"; this.waiting = null; this.queue = []; this.read = 0; this.bad = 0;
       this.log = []; this.onlog = null; }
-    say(t) { this.log.push(t); if (this.onlog) this.onlog(t); console.info("Virtual FM-1:", t); }
+    say(t) { this.log.push(t); if (this.onlog) this.onlog(t); console.info("Virtual Arbi MPE:", t); }
     reboot(identity) {
       this.identity = identity;
       this.waiting = null;
@@ -166,22 +166,22 @@
   .as-note a{color:#000;text-decoration:underline;cursor:pointer}
   `;
   const LINKS = [["index", "HOME", "index.html"], ["install", "INSTALL", "install.html"], ["editor", "EDITOR", "editor.html"],
-    ["sound", "SOUND DESIGNER", "sound.html"], ["seq", "SEQUENCER", "seq.html"], ["virtual", "VIRTUAL FM-1", "virtual/"]];
+    ["sound", "SOUND DESIGNER", "sound.html"], ["seq", "SEQUENCER", "seq.html"], ["virtual", "VIRTUAL ARBI MPE", "virtual/"]];
   let bar, note, led, vbtn;
   function paint() {
     if (!bar || !vbtn) return;
     vbtn.classList.toggle("on", on);
     vbtn.querySelector("b").textContent = on ? "ON" : "OFF";
     led.className = "as-led" + (on ? (page === "install" ? " ok" : alive ? " ok" : " wait") : "");
-    vbtn.title = on ? (page === "install" ? "This page installs to a virtual FM-1 that checks every byte; nothing is sent to hardware."
-      : alive ? "Talking to the Virtual FM-1 tab. Press to use the real FM-1 again."
-      : "The Virtual FM-1 tab is not open: open it and switch it on.") : "Press to test this page with the Virtual FM-1 instead of the real one.";
+    vbtn.title = on ? (page === "install" ? "This page installs to a virtual Arbi MPE that checks every byte; nothing is sent to hardware."
+      : alive ? "Talking to the Virtual Arbi MPE tab. Press to use the real FM-1 again."
+      : "The Virtual Arbi MPE tab is not open: open it and switch it on.") : "Press to test this page with the Virtual Arbi MPE instead of the real one.";
     if (note) {
       note.hidden = !on || page === "virtual";
       note.innerHTML = page === "install"
-        ? "VIRTUAL FM-1 is ON: INSTALL runs against a virtual FM-1 that checks every byte. Nothing goes to your real FM-1."
-        : alive ? "VIRTUAL FM-1 is ON: this page talks to the Virtual FM-1 tab (the real firmware in the browser). CONNECT as usual."
-        : "VIRTUAL FM-1 is ON but its tab is not running: <a id=\"as-open\">open the Virtual FM-1</a>, press Switch on, then come back and CONNECT.";
+        ? "VIRTUAL ARBI MPE is ON: INSTALL runs against a virtual Arbi MPE that checks every byte. Nothing goes to your real FM-1."
+        : alive ? "VIRTUAL ARBI MPE is ON: this page talks to the Virtual Arbi MPE tab (the real firmware in the browser). CONNECT as usual."
+        : "VIRTUAL ARBI MPE is ON but its tab is not running: <a id=\"as-open\">open the Virtual Arbi MPE</a>, press Switch on, then come back and CONNECT.";
       const a = note.querySelector("#as-open");
       if (a) a.onclick = () => window.VFM1.open();
     }
@@ -196,7 +196,7 @@
       <nav>${LINKS.map(([k, t, h]) => `<a href="${base}${h}" class="${k === page ? "on" : ""}">${t}</a>`).join("")}</nav>
       <span class="as-sp"></span>
       <a class="as-gh" href="https://github.com/theprinterlightstudio-lab/MPE-Firmware" target="_blank" rel="noopener" title="Source code and downloads">GITHUB ↗</a>
-      ${page === "virtual" ? "" : `<button class="as-v" type="button"><span class="as-led"></span>VIRTUAL FM-1 <b>OFF</b></button>`}`;
+      ${page === "virtual" ? "" : `<button class="as-v" type="button"><span class="as-led"></span>VIRTUAL ARBI MPE <b>OFF</b></button>`}`;
     document.body.prepend(bar);
     vbtn = bar.querySelector(".as-v");
     if (vbtn) {
