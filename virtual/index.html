@@ -849,10 +849,10 @@ function sdConnect() {
   if (!node || SD.ws) return;
   let ws;
   try { ws = new WebSocket("ws://127.0.0.1:8792"); } catch { return setTimeout(sdConnect, SD.wait); }
-  ws.onopen = () => { SD.ws = ws; SD.wait = 2000; SD.leds = ""; SD.knob = {}; SD.scr = "";
-    sdSend({ t: "hello", name: document.title }); sdLeds(); sdKnobs(); sdScreen(true); };
+  ws.onopen = () => { SD.ws = ws; SD.wait = 2000; SD.leds = ""; SD.knob = {}; SD.scr = ""; for (let i = 0; i < 6; i++) SD["vis" + i] = "";
+    sdSend({ t: "hello", name: document.title }); sdLeds(); sdKnobs(); sdScreen(true); send({ type: "strip", on: 1 }); };
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } sdIn(m); };
-  ws.onclose = () => { if (SD.ws === ws) SD.ws = null; for (const id of [...btnBy.keys(), ...keyBy.keys()]) if (id[0] === "s") { btnBy.delete(id); keyBy.delete(id); }
+  ws.onclose = () => { if (SD.ws === ws) SD.ws = null; send({ type: "strip", on: 0 }); send({ type: "vis", modes: [] }); for (const id of [...btnBy.keys(), ...keyBy.keys()]) if (id[0] === "s") { btnBy.delete(id); keyBy.delete(id); }
     syncButtons(); syncKeys(); SD.wait = Math.min(SD.wait * 1.5, 15000); setTimeout(sdConnect, SD.wait); };
   ws.onerror = () => {};
 }
@@ -860,6 +860,8 @@ function sdIn(m) {
   if (m.t === "btn" && m.b >= 0 && m.b < 14) { if (m.down) btnBy.set("s" + m.b, m.b); else btnBy.delete("s" + m.b); syncButtons(); }
   else if (m.t === "key" && m.k >= 0 && m.k < 27) { if (m.down) keyBy.set("s" + m.k, m.k); else keyBy.delete("s" + m.k); syncKeys(); }
   else if (m.t === "enc" && m.role >= 0 && m.role < 7) turn(knobs.find((k) => k.role === m.role), Math.max(-20, Math.min(20, m.n | 0)));
+  else if (m.t === "resend") { SD.leds = ""; SD.knob = {}; SD.scr = ""; for (let i = 0; i < 6; i++) SD["vis" + i] = ""; sdLeds(); sdKnobs(); sdScreen(true); send({ type: "strip", on: 1 }); }
+  else if (m.t === "vis" && Array.isArray(m.modes)) send({ type: "vis", modes: m.modes.map((x) => x | 0) });
   else if (m.t === "master") { const k = knobs.find((x) => x.role === "master"); setMaster(masterValue + (m.n | 0) * 16); if (k) { drawKnob(k); hot(k); } sdKnobs(); }
 }
 function sdLeds() {
@@ -873,6 +875,7 @@ function sdKnobs() {
   for (const k of knobs) {
     const id = k.role === "master" ? "MASTER" : SD_ROLE[k.role], c = SD.cards && id[0] === "K" ? SD.cards[+id[1] - 1] : null;
     const m = k.role === "master" ? { label: "MASTER", val: String(Math.round(masterValue * 100 / 1023)), unit: "%", ratio: Math.round(masterValue * 1000 / 1023), dim: 0 }
+      : id === "PRESETS" ? { label: "PRESETS", val: "", unit: "", ratio: -1, dim: 0, name: SD.pname || "" }
       : c && (c.label || c.val) ? { label: c.label, val: c.val, unit: c.unit, ratio: c.ratio, dim: c.dim }
       : { label: k.name, val: "", unit: "", ratio: -1, dim: 0 };
     m.id = id; m.angle = Math.round(angle[k.name] || 0);
@@ -894,6 +897,35 @@ function sdScreen(now) {                                        // the screen, 1
   const u = sdCanvas.toDataURL("image/png");
   if (u !== SD.scr) { SD.scr = u; sdSend({ t: "img", id: "SCREEN", url: u }); }
 }
+const stripCanvas = document.createElement("canvas");
+stripCanvas.width = 200; stripCanvas.height = 100;
+function sdStrip(px) {                                          // the PRESET dial strip, drawn by the firmware (felucca_web.c)
+  if (!SD.ws) return;
+  const c = stripCanvas.getContext("2d"), im = c.createImageData(200, 100), d = im.data;
+  for (let i = 0; i < 200 * 100; i++) {
+    const v = px[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;
+    d[i * 4] = ((p >> 11) & 31) * 255 / 31; d[i * 4 + 1] = ((p >> 5) & 63) * 255 / 63; d[i * 4 + 2] = (p & 31) * 255 / 31; d[i * 4 + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+  sdSend({ t: "img", id: "PRESET", url: stripCanvas.toDataURL("image/png") });
+}
+const visSrc = document.createElement("canvas"), visOut = document.createElement("canvas");
+visSrc.width = 240; visSrc.height = 120; visOut.width = 200; visOut.height = 100;
+function sdVis(list) {                                          // the VISUALIZER strips: 240 x 120 from the firmware, smoothed to 200 x 100
+  if (!SD.ws) return;
+  const s = visSrc.getContext("2d"), o = visOut.getContext("2d"), im = s.createImageData(240, 120), d = im.data;
+  for (const { mode, px } of list) {
+    for (let i = 0; i < 240 * 120; i++) {
+      const v = px[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;
+      d[i * 4] = ((p >> 11) & 31) * 255 / 31; d[i * 4 + 1] = ((p >> 5) & 63) * 255 / 63; d[i * 4 + 2] = (p & 31) * 255 / 31; d[i * 4 + 3] = 255;
+    }
+    s.putImageData(im, 0, 0);
+    o.imageSmoothingEnabled = true; o.imageSmoothingQuality = "high";
+    o.drawImage(visSrc, 0, 0, 200, 100);
+    const u = visOut.toDataURL("image/png");
+    if (SD["vis" + mode] !== u) { SD["vis" + mode] = u; sdSend({ t: "img", id: "VIS" + mode, url: u }); }
+  }
+}
 // ------------------------------------------------------------------ switching on
 const status = document.getElementById("status");
 const say = (t) => { status.textContent = t; status.hidden = !t; };
@@ -904,8 +936,8 @@ async function switchOn() {
   try {
     const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
     const [wasm] = await Promise.all([
-      fetch("felucca.wasm").then((r) => { if (!r.ok) throw new Error(`felucca.wasm: ${r.status}`); return r.arrayBuffer(); }),
-      ac.audioWorklet.addModule("worklet.js")]);
+      fetch("felucca.wasm", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`felucca.wasm: ${r.status}`); return r.arrayBuffer(); }),
+      ac.audioWorklet.addModule("worklet.js?v=" + Date.now())]);
     node = new AudioWorkletNode(ac, "felucca", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
     node.connect(ac.destination);
     let warned = false;
@@ -919,6 +951,9 @@ async function switchOn() {
           if (m.leds) { drawLights(lastLeds = m.leds, m.anim); sdLeds(); }
           if (m.cards) { SD.cards = m.cards; sdKnobs(); }
           if (m.fb) sdScreen();
+          if (m.strip) sdStrip(m.strip);
+          if (m.pname !== undefined) { SD.pname = m.pname; sdKnobs(); }
+          if (m.vis) sdVis(m.vis);
           if (m.sectors && !saveFlash(m.sectors) && !warned) {
             warned = true;
             console.warn("Felucca: this browser does not keep the saves; they last until the page closes.");
