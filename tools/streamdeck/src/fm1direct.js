@@ -11,10 +11,15 @@ import { createRequire } from "module";
 const HDR = [0xf0, 0x7d, 0x46, 0x4c, 0x54];
 const CAT = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER"];
 
-export function createDirect({ log, onFace, onState }) {
-  let midi = null, inp = null, out = null, timer = null, port = "", want = false, match = "", lastFace = 0, tries = 0;
+export function createDirect({ log, onFace, onState, onRaw }) {
+  let midi = null, inp = null, out = null, timer = null, port = "", want = false, match = "", lastSeen = 0, hasFace = false, openedAt = 0, miss = 0, lastPort = "", flags = 2;   // flags: keep-alive 84 01 xx: 2 = the face, | 1 = state sections (a page follows)
   const held = { b: 0, k: 0 };
-  const st = () => ({ want, open: !!out, alive: !!out && Date.now() - lastFace < 4000, port });
+  // alive: it answered in the last 5 s (op 1 to each keep-alive). connecting: just opened, no answer yet (3 s).
+  // miss: opens that found no port in a row (NOT FOUND only after 3: Windows re-lists ports for a moment now and then)
+  const st = () => {
+    const now = Date.now(), alive = !!out && lastSeen > 0 && now - lastSeen < 5000;
+    return { want, open: !!out, alive, connecting: !!out && !alive && now - openedAt < 3000, face: hasFace, port: port || lastPort, miss };
+  };
   const tell = () => onState(st());
 
   function lib() {
@@ -51,40 +56,47 @@ export function createDirect({ log, onFace, onState }) {
     if (!m) return false;
     try {
       const i = new m.Input(), o = new m.Output(), pi = find(i), po = find(o);
-      if (!pi || !po) { i.closePort?.(); o.closePort?.(); return false; }
+      if (!pi || !po) { try { i.closePort(); o.closePort(); } catch {} miss++; return false; }
       i.ignoreTypes(false, true, true);                     // SysEx in; no clock, no active sensing
       i.on("message", (_dt, msg) => take(msg));
       i.openPort(pi.i);
       o.openPort(po.i);
-      inp = i; out = o; port = po.name; lastFace = 0;
+      inp = i; out = o; port = lastPort = po.name; lastSeen = 0; hasFace = false; openedAt = Date.now(); miss = 0;
       log(`FM-1 direct: ${po.name}`);
-      tx([1, 2]);
+      tx([1, flags]);
       tell();
       return true;
     } catch (e) {
       log(`FM-1 direct: ${e.message} (another program may have the port: close the page / FM Buddy / the DAW)`);
+      miss++;
       close();
       return false;
     }
   }
   function close() {
     try { if (out) out.sendMessage(frame([0])); } catch {}
-    try { inp && inp.closePort(); } catch {}
+    try { if (inp) { inp.removeAllListeners?.("message"); inp.closePort(); } } catch {}
     try { out && out.closePort(); } catch {}
     inp = out = null; port = ""; held.b = held.k = 0;
     tell();
   }
   function tick() {                                         // each second: keep the link, or look for the FM-1 again
     if (!want) return;
-    if (!out) { if (tries++ % 3 === 0) open(); return; }
-    tx([1, 2]);
-    if (lastFace && Date.now() - lastFace > 6000) { log("FM-1 direct: no answer, reopening"); close(); }
+    if (!out) { open(); tell(); return; }                    // look again every second
+    tx([1, flags]);
+    const quiet = Date.now() - (lastSeen || openedAt);       // no answer for 10 s (or never): open the port again
+    if (quiet > 10000) { log("FM-1 direct: no answer for 10 s, reopening"); lastSeen = 0; close(); open(); }
     tell();
   }
   const txt = (a, o, n) => { let s = ""; for (let i = 0; i < n && a[o + i]; i++) s += String.fromCharCode(a[o + i]); return s; };
   const r7 = (a, o, n) => { let v = 0; for (let i = 0; i < n; i++) v |= (a[o + i] & 127) << (7 * i); return v >>> 0; };
   function take(msg) {
-    if (msg.length < 8 || msg[0] !== 0xf0 || msg[1] !== 0x7d || msg[2] !== 0x46 || msg[3] !== 0x4c || msg[4] !== 0x54) return;
+    if (msg.length < 7 || msg[0] !== 0xf0 || msg[1] !== 0x7d || msg[2] !== 0x46 || msg[3] !== 0x4c) return;
+    if (onRaw) onRaw(Array.from(msg));                      // (all of the FM-1's frames: the page that follows it)
+    if (msg.length < 8 || msg[4] !== 0x54) return;
+    const was = !lastSeen || Date.now() - lastSeen >= 5000;
+    lastSeen = Date.now();                                  // (any answer of the link: op 1 to our keep-alive, 2, 7)
+    if (was) tell();
     if (msg[5] !== 7) return;
     const a = msg.slice(6, msg.length - 1);
     if (a.length < 13 + 5 + 16 + 8 + 4 * 29) return;
@@ -97,9 +109,7 @@ export function createDirect({ log, onFace, onState }) {
       const r = r7(a, o + 26, 2);
       face.cards.push({ label: txt(a, o, 10), val: txt(a, o + 10, 10), unit: txt(a, o + 20, 6), ratio: r ? r - 1 : -1, dim: a[o + 28] });
     }
-    const was = !lastFace || Date.now() - lastFace >= 4000;
-    lastFace = Date.now();
-    if (was) tell();
+    if (!hasFace) { hasFace = true; tell(); }
     onFace(face);
   }
   timer = setInterval(tick, 1000);
@@ -109,10 +119,17 @@ export function createDirect({ log, onFace, onState }) {
       match = m || "";
       if (on === want) { if (on && (moved || !out)) { if (out) close(); open(); } return; }
       want = on;
-      if (on) { tries = 0; open(); } else close();
+      if (on) { miss = 0; open(); } else close();
       tell();
     },
     get on() { return want; },
+    follow(on) { const f = on ? 3 : 2; if (f !== flags) { flags = f; if (out) tx([1, flags]); } },   // a page wants the state too
+    raw(d) {                                                // a page's own frames to the FM-1 (op 3, 6, backup 65-67); not
+      if (!out || !Array.isArray(d) || d.length < 6 || d[0] !== 0xf0 || d[d.length - 1] !== 0xf7) return;   //  its keep-alive
+      if (d.length > 8192 || d.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return;
+      if (d[4] === 0x54 && (d[5] === 0 || d[5] === 1)) return;
+      try { out.sendMessage(d); } catch (e) { log(`send: ${e.message}`); close(); }
+    },
     state: st,
     input(m) {                                              // the Stream Deck's {t:"btn"|"key"|"enc"|"master"}
       if (!want || !out) return;

@@ -24979,10 +24979,13 @@ var dist_default = streamDeck;
 import { createRequire } from "module";
 var HDR = [240, 125, 70, 76, 84];
 var CAT = ["-", "BASS", "LEAD", "PAD", "PLUCK", "KEYS", "DRUM", "FX", "OTHER"];
-function createDirect({ log, onFace, onState }) {
-  let midi = null, inp = null, out = null, timer = null, port = "", want = false, match = "", lastFace = 0, tries = 0;
+function createDirect({ log, onFace, onState, onRaw }) {
+  let midi = null, inp = null, out = null, timer = null, port = "", want = false, match = "", lastSeen = 0, hasFace = false, openedAt = 0, miss = 0, lastPort = "", flags = 2;
   const held2 = { b: 0, k: 0 };
-  const st = () => ({ want, open: !!out, alive: !!out && Date.now() - lastFace < 4e3, port });
+  const st = () => {
+    const now = Date.now(), alive = !!out && lastSeen > 0 && now - lastSeen < 5e3;
+    return { want, open: !!out, alive, connecting: !!out && !alive && now - openedAt < 3e3, face: hasFace, port: port || lastPort, miss };
+  };
   const tell = () => onState(st());
   function lib() {
     if (midi) return midi;
@@ -25032,8 +25035,12 @@ function createDirect({ log, onFace, onState }) {
     try {
       const i = new m.Input(), o = new m.Output(), pi = find(i), po = find(o);
       if (!pi || !po) {
-        i.closePort?.();
-        o.closePort?.();
+        try {
+          i.closePort();
+          o.closePort();
+        } catch {
+        }
+        miss++;
         return false;
       }
       i.ignoreTypes(false, true, true);
@@ -25042,14 +25049,18 @@ function createDirect({ log, onFace, onState }) {
       o.openPort(po.i);
       inp = i;
       out = o;
-      port = po.name;
-      lastFace = 0;
+      port = lastPort = po.name;
+      lastSeen = 0;
+      hasFace = false;
+      openedAt = Date.now();
+      miss = 0;
       log(`FM-1 direct: ${po.name}`);
-      tx([1, 2]);
+      tx([1, flags]);
       tell();
       return true;
     } catch (e) {
       log(`FM-1 direct: ${e.message} (another program may have the port: close the page / FM Buddy / the DAW)`);
+      miss++;
       close();
       return false;
     }
@@ -25060,7 +25071,10 @@ function createDirect({ log, onFace, onState }) {
     } catch {
     }
     try {
-      inp && inp.closePort();
+      if (inp) {
+        inp.removeAllListeners?.("message");
+        inp.closePort();
+      }
     } catch {
     }
     try {
@@ -25075,13 +25089,17 @@ function createDirect({ log, onFace, onState }) {
   function tick() {
     if (!want) return;
     if (!out) {
-      if (tries++ % 3 === 0) open2();
+      open2();
+      tell();
       return;
     }
-    tx([1, 2]);
-    if (lastFace && Date.now() - lastFace > 6e3) {
-      log("FM-1 direct: no answer, reopening");
+    tx([1, flags]);
+    const quiet = Date.now() - (lastSeen || openedAt);
+    if (quiet > 1e4) {
+      log("FM-1 direct: no answer for 10 s, reopening");
+      lastSeen = 0;
       close();
+      open2();
     }
     tell();
   }
@@ -25096,7 +25114,12 @@ function createDirect({ log, onFace, onState }) {
     return v >>> 0;
   };
   function take(msg) {
-    if (msg.length < 8 || msg[0] !== 240 || msg[1] !== 125 || msg[2] !== 70 || msg[3] !== 76 || msg[4] !== 84) return;
+    if (msg.length < 7 || msg[0] !== 240 || msg[1] !== 125 || msg[2] !== 70 || msg[3] !== 76) return;
+    if (onRaw) onRaw(Array.from(msg));
+    if (msg.length < 8 || msg[4] !== 84) return;
+    const was = !lastSeen || Date.now() - lastSeen >= 5e3;
+    lastSeen = Date.now();
+    if (was) tell();
     if (msg[5] !== 7) return;
     const a = msg.slice(6, msg.length - 1);
     if (a.length < 13 + 5 + 16 + 8 + 4 * 29) return;
@@ -25115,9 +25138,10 @@ function createDirect({ log, onFace, onState }) {
       const r = r7(a, o + 26, 2);
       face.cards.push({ label: txt(a, o, 10), val: txt(a, o + 10, 10), unit: txt(a, o + 20, 6), ratio: r ? r - 1 : -1, dim: a[o + 28] });
     }
-    const was = !lastFace || Date.now() - lastFace >= 4e3;
-    lastFace = Date.now();
-    if (was) tell();
+    if (!hasFace) {
+      hasFace = true;
+      tell();
+    }
     onFace(face);
   }
   timer = setInterval(tick, 1e3);
@@ -25134,13 +25158,32 @@ function createDirect({ log, onFace, onState }) {
       }
       want = on;
       if (on) {
-        tries = 0;
+        miss = 0;
         open2();
       } else close();
       tell();
     },
     get on() {
       return want;
+    },
+    follow(on) {
+      const f = on ? 3 : 2;
+      if (f !== flags) {
+        flags = f;
+        if (out) tx([1, flags]);
+      }
+    },
+    // a page wants the state too
+    raw(d) {
+      if (!out || !Array.isArray(d) || d.length < 6 || d[0] !== 240 || d[d.length - 1] !== 247) return;
+      if (d.length > 8192 || d.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return;
+      if (d[4] === 84 && (d[5] === 0 || d[5] === 1)) return;
+      try {
+        out.sendMessage(d);
+      } catch (e) {
+        log(`send: ${e.message}`);
+        close();
+      }
     },
     state: st,
     input(m) {
@@ -25200,6 +25243,10 @@ var direct = createDirect({
   onState: () => {
     refreshAll();
     refreshLink();
+    fm1Tell();
+  },
+  onRaw: (d) => {
+    if (follower && fm1Sent) wsTo(follower, { t: "fm1", data: d });
   },
   onFace: (f) => {
     const leds = f.leds.join(","), was = state.leds.join(",");
@@ -25224,6 +25271,20 @@ var direct = createDirect({
     }
   }
 });
+var follower = null;
+var fm1Sent = false;
+var wsTo = (ws, m) => {
+  try {
+    if (ws.readyState === 1) ws.send(JSON.stringify(m));
+  } catch {
+  }
+};
+function fm1Tell(force) {
+  const on = !!follower && direct.on && direct.state().open;
+  direct.follow(!!follower && direct.on);
+  if (follower && (force || on !== fm1Sent)) wsTo(follower, { t: "fm1", on });
+  fm1Sent = on;
+}
 var live = () => direct.on ? direct.state().alive : state.pages > 0;
 var send = (m) => {
   if (!direct.on) return toPage(m);
@@ -25235,13 +25296,19 @@ var send = (m) => {
       refreshImg(id);
     }
   }
-  direct.input(m);
+  if (fm1Sent && follower) wsTo(follower, m);
+  else direct.input(m);
 };
 wss.on("error", (e) => dist_default.logger.error(`port ${PORT}: ${e.message}`));
 wss.on("connection", (ws) => {
   state.pages++;
   if (!direct.on) refreshAll();
   visTell(true);
+  if (!follower) {
+    follower = ws;
+    fm1Sent = false;
+    fm1Tell(true);
+  }
   ws.on("message", (raw) => {
     let m;
     try {
@@ -25249,7 +25316,17 @@ wss.on("connection", (ws) => {
     } catch {
       return;
     }
-    if (direct.on) return;
+    if (m.t === "fm1out") {
+      if (ws === follower && fm1Sent) direct.raw(m.data);
+      return;
+    }
+    if (direct.on) {
+      if (m.t === "img" && typeof m.url === "string" && (m.id === "SCREEN" || /^VIS\d$/.test(m.id))) {
+        state.img[m.id] = m.url;
+        refreshImg(m.id);
+      }
+      return;
+    }
     if (m.t === "leds" && Array.isArray(m.leds)) {
       state.leds = m.leds;
       refreshLeds();
@@ -25262,6 +25339,11 @@ wss.on("connection", (ws) => {
     }
   });
   ws.on("close", () => {
+    if (ws === follower) {
+      follower = [...wss.clients].find((c) => c !== ws && c.readyState === 1) || null;
+      fm1Sent = false;
+      fm1Tell(true);
+    }
     state.pages--;
     if (!direct.on) refreshAll();
   });
@@ -25423,8 +25505,8 @@ var ScreenAction = class extends SingletonAction {
   // the screen, small (a key)
   manifestId = `${UUID}.screen`;
   onWillAppear(ev) {
-    const u = !direct.on && state.img.SCREEN;
-    ev.action.setImage(u || keySvg("SCREEN", direct.on ? "page only" : "", "none"));
+    const u = state.pages && state.img.SCREEN;
+    ev.action.setImage(u || keySvg("SCREEN", "open the page", "none"));
   }
   onKeyDown() {
   }
@@ -25521,7 +25603,7 @@ function visTell(force) {
   const m = visModes(), k = m.join(",");
   if (force || k !== visSent) {
     visSent = k;
-    send({ t: "vis", modes: m });
+    toPage({ t: "vis", modes: m });
   }
 }
 var VisAction = class extends SingletonAction {
@@ -25531,7 +25613,7 @@ var VisAction = class extends SingletonAction {
     return m >= 0 ? m : 0;
   }
   draw(a, s) {
-    const m = this.mode(s), u = !direct.on && state.pages ? state.img["VIS" + m] : null;
+    const m = this.mode(s), u = state.pages ? state.img["VIS" + m] : null;
     a.setFeedback({ knob: u || visIdle(m) });
   }
   onWillAppear(ev) {
@@ -25588,7 +25670,7 @@ function presetFace(f) {
 var link = { on: false, port: "" };
 function linkSvg() {
   const d = direct.state(), F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
-  const [face, ink, sub] = !link.on ? ["#3a3934", "#f2f2f2", "OFF"] : d.alive ? ["#7dff8a", "#111", "LINKED"] : d.open ? ["#f5b70a", "#111", "NO ANSWER"] : ["#ff3b30", "#fff", "NOT FOUND"];
+  const [face, ink, sub] = !link.on ? ["#3a3934", "#f2f2f2", "OFF"] : d.alive ? ["#7dff8a", "#111", d.face ? "LINKED" : "LINKED*"] : d.connecting ? ["#f5b70a", "#111", "LINKING"] : d.open ? ["#f5b70a", "#111", "NO ANSWER"] : d.miss < 3 ? ["#f5b70a", "#111", "SEARCHING"] : ["#ff3b30", "#fff", "NOT FOUND"];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#1d1d1f"/><rect x="10" y="10" width="124" height="124" rx="18" fill="${face}"/><text x="72" y="58" text-anchor="middle" ${F} font-size="26" fill="${ink}">FM-1</text><text x="72" y="88" text-anchor="middle" ${F} font-size="22" fill="${ink}">USB</text><text x="72" y="116" text-anchor="middle" ${F} font-size="${sub.length > 7 ? 15 : 18}" fill="${ink}">${sub}</text></svg>`;
   return "data:image/svg+xml," + encodeURIComponent(svg);
 }
@@ -25602,13 +25684,14 @@ function linkSet(on, port) {
   link.on = !!on;
   link.port = port || "";
   direct.set(link.on, link.port);
-  if (was && !link.on) toPage({ t: "resend" });
+  if (was !== link.on) toPage({ t: "resend" });
+  visTell(true);
   refreshAll();
   refreshLink();
 }
 function linkStatus() {
   const d = direct.state();
-  return !link.on ? "OFF" : d.alive ? `LINKED: ${d.port}` : d.open ? `NO ANSWER: ${d.port} (rebuild the FM-1 firmware for LEDs / names)` : "NOT FOUND: plugged in? another program has the port?";
+  return !link.on ? "OFF" : d.alive ? `LINKED: ${d.port}` + (d.face ? "" : " (buttons, keys, knobs; rebuild the FM-1 firmware for LEDs / names / values)") : d.connecting ? `LINKING: ${d.port}` : d.open ? `NO ANSWER: ${d.port} (is it the FM-1 with ARBI MPE 1 firmware?)` : d.miss < 3 ? `SEARCHING${d.port ? ": " + d.port : ""}` : "NOT FOUND: plugged in? Another program has the port? (the Virtual Arbi MPE page's FM-1 LINK, the editor, FM Buddy, a DAW)";
 }
 var LinkAction = class extends SingletonAction {
   manifestId = `${UUID}.link`;
@@ -25666,8 +25749,11 @@ function refreshImg(id) {
 }
 function refreshAll() {
   if (!live()) {
-    state.img = {};
     state.knob = {};
+    delete state.img.PRESET;
+  }
+  if (!state.pages) {
+    for (const k of Object.keys(state.img)) if (k !== "PRESET") delete state.img[k];
   }
   refreshLeds();
   each(A.step, (x, s) => A.step.draw(x, s));

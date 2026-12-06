@@ -31,7 +31,8 @@ const toPage = (m) => { const s = JSON.stringify(m); for (const c of wss.clients
 const angle = [0, 0, 0, 0, 0, 0, 0];                      // (direct: the endless knobs' pointers, turned from here)
 const direct = createDirect({
   log: (t) => streamDeck.logger.info(t),
-  onState: () => { refreshAll(); refreshLink(); },
+  onState: () => { refreshAll(); refreshLink(); fm1Tell(); },
+  onRaw: (d) => { if (follower && fm1Sent) wsTo(follower, { t: "fm1", data: d }); },
   onFace: (f) => {
     const leds = f.leds.join(","), was = state.leds.join(",");
     state.leds = f.leds;
@@ -44,6 +45,17 @@ const direct = createDirect({
     if (u !== state.img.PRESET) { state.img.PRESET = u; refreshImg("PRESET"); }
   },
 });
+// The page that follows the FM-1 (the first one connected): with the USB link on, the plugin holds the FM-1's port, so
+// that page's FM-1 link goes through here (all FM-1 frames to it, its op 3 / 6 / backup frames to the FM-1). It then
+// plays along (its own sound, the screen, the visualizers) and our keys/buttons/knobs go to it, it presses the FM-1.
+let follower = null, fm1Sent = false;
+const wsTo = (ws, m) => { try { if (ws.readyState === 1) ws.send(JSON.stringify(m)); } catch {} };
+function fm1Tell(force) {
+  const on = !!follower && direct.on && direct.state().open;
+  direct.follow(!!follower && direct.on);
+  if (follower && (force || on !== fm1Sent)) wsTo(follower, { t: "fm1", on });
+  fm1Sent = on;
+}
 const live = () => (direct.on ? direct.state().alive : state.pages > 0);
 const send = (m) => {
   if (!direct.on) return toPage(m);
@@ -52,19 +64,27 @@ const send = (m) => {
     const id = ["SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4"][m.role];
     if (state.knob[id]) { state.knob[id] = { ...state.knob[id], angle: angle[m.role] }; refreshImg(id); }
   }
-  direct.input(m);
+  if (fm1Sent && follower) wsTo(follower, m);              // (the page presses the FM-1 with its own and ours together)
+  else direct.input(m);
 };
 wss.on("error", (e) => streamDeck.logger.error(`port ${PORT}: ${e.message}`));
 wss.on("connection", (ws) => {
   state.pages++; if (!direct.on) refreshAll(); visTell(true);
+  if (!follower) { follower = ws; fm1Sent = false; fm1Tell(true); }
   ws.on("message", (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
-    if (direct.on) return;                                 // (direct mode: the FM-1 is the source, not a page)
+    if (m.t === "fm1out") { if (ws === follower && fm1Sent) direct.raw(m.data); return; }
+    if (direct.on) {                                       // (direct mode: the FM-1 is the source; the page still gives
+      if (m.t === "img" && typeof m.url === "string" && (m.id === "SCREEN" || /^VIS\d$/.test(m.id))) { state.img[m.id] = m.url; refreshImg(m.id); }
+      return;                                              //  the screen and the visualizers, which the FM-1 cannot send)
+    }
     if (m.t === "leds" && Array.isArray(m.leds)) { state.leds = m.leds; refreshLeds(); }
     else if (m.t === "img" && typeof m.id === "string" && typeof m.url === "string") { state.img[m.id] = m.url; refreshImg(m.id); }
     else if (m.t === "knob" && ROLE[m.id] !== undefined) { state.knob[m.id] = m; refreshImg(m.id); }
   });
-  ws.on("close", () => { state.pages--; if (!direct.on) refreshAll(); });
+  ws.on("close", () => {
+    if (ws === follower) { follower = [...wss.clients].find((c) => c !== ws && c.readyState === 1) || null; fm1Sent = false; fm1Tell(true); }
+    state.pages--; if (!direct.on) refreshAll(); });
 });
 
 // ---- key pictures (144 x 144 SVG)
@@ -202,7 +222,7 @@ class KeybedAction extends SingletonAction {             // one rubber key, F3 .
 
 class ScreenAction extends SingletonAction {             // the screen, small (a key)
   manifestId = `${UUID}.screen`;
-  onWillAppear(ev) { const u = !direct.on && state.img.SCREEN; ev.action.setImage(u || keySvg("SCREEN", direct.on ? "page only" : "", "none")); }
+  onWillAppear(ev) { const u = state.pages && state.img.SCREEN; ev.action.setImage(u || keySvg("SCREEN", "open the page", "none")); }
   onKeyDown() {}
 }
 
@@ -267,11 +287,11 @@ function visIdle(mode) {
 const visMode = new Map();                                // action id -> its mode (for the page's list)
 function visModes() { return [...new Set(visMode.values())].sort(); }
 let visSent = "";
-function visTell(force) { const m = visModes(), k = m.join(","); if (force || k !== visSent) { visSent = k; send({ t: "vis", modes: m }); } }
+function visTell(force) { const m = visModes(), k = m.join(","); if (force || k !== visSent) { visSent = k; toPage({ t: "vis", modes: m }); } }   // (always the page's: direct mode too)
 class VisAction extends SingletonAction {
   manifestId = `${UUID}.vis`;
   mode(s) { const m = VIS.indexOf(s.mode); return m >= 0 ? m : 0; }
-  draw(a, s) { const m = this.mode(s), u = !direct.on && state.pages ? state.img["VIS" + m] : null; a.setFeedback({ knob: u || visIdle(m) }); }
+  draw(a, s) { const m = this.mode(s), u = state.pages ? state.img["VIS" + m] : null; a.setFeedback({ knob: u || visIdle(m) }); }
   onWillAppear(ev) { visMode.set(ev.action.id, this.mode(ev.payload.settings)); visTell(); this.draw(ev.action, ev.payload.settings); }
   onWillDisappear(ev) { visMode.delete(ev.action.id); visTell(); }
   onDidReceiveSettings(ev) { visMode.set(ev.action.id, this.mode(ev.payload.settings)); visTell(); this.draw(ev.action, ev.payload.settings); }
@@ -313,7 +333,7 @@ function presetFace(f) {
 const link = { on: false, port: "" };
 function linkSvg() {
   const d = direct.state(), F = `font-family="Arial, Helvetica, sans-serif" font-weight="800"`;
-  const [face, ink, sub] = !link.on ? ["#3a3934", "#f2f2f2", "OFF"] : d.alive ? ["#7dff8a", "#111", "LINKED"] : d.open ? ["#f5b70a", "#111", "NO ANSWER"] : ["#ff3b30", "#fff", "NOT FOUND"];
+  const [face, ink, sub] = !link.on ? ["#3a3934", "#f2f2f2", "OFF"] : d.alive ? ["#7dff8a", "#111", d.face ? "LINKED" : "LINKED*"] : d.connecting ? ["#f5b70a", "#111", "LINKING"] : d.open ? ["#f5b70a", "#111", "NO ANSWER"] : d.miss < 3 ? ["#f5b70a", "#111", "SEARCHING"] : ["#ff3b30", "#fff", "NOT FOUND"];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#1d1d1f"/>` +
     `<rect x="10" y="10" width="124" height="124" rx="18" fill="${face}"/>` +
     `<text x="72" y="58" text-anchor="middle" ${F} font-size="26" fill="${ink}">FM-1</text>` +
@@ -329,12 +349,15 @@ function linkSet(on, port) {
   const was = link.on;
   link.on = !!on; link.port = port || "";
   direct.set(link.on, link.port);
-  if (was && !link.on) toPage({ t: "resend" });             // (back to the page: it sends everything again)
+  if (was !== link.on) toPage({ t: "resend" });             // (either way: the page sends its pictures again)
+  visTell(true);
   refreshAll(); refreshLink();
 }
 function linkStatus() {
   const d = direct.state();
-  return !link.on ? "OFF" : d.alive ? `LINKED: ${d.port}` : d.open ? `NO ANSWER: ${d.port} (rebuild the FM-1 firmware for LEDs / names)` : "NOT FOUND: plugged in? another program has the port?";
+  return !link.on ? "OFF" : d.alive ? `LINKED: ${d.port}` + (d.face ? "" : " (buttons, keys, knobs; rebuild the FM-1 firmware for LEDs / names / values)")
+    : d.connecting ? `LINKING: ${d.port}` : d.open ? `NO ANSWER: ${d.port} (is it the FM-1 with ARBI MPE 1 firmware?)`
+    : d.miss < 3 ? `SEARCHING${d.port ? ": " + d.port : ""}` : "NOT FOUND: plugged in? Another program has the port? (the Virtual Arbi MPE page's FM-1 LINK, the editor, FM Buddy, a DAW)";
 }
 class LinkAction extends SingletonAction {
   manifestId = `${UUID}.link`;
@@ -365,7 +388,8 @@ function refreshImg(id) {
   each(A.dial, (x, s) => { if (A.dial.role(s) === id) A.dial.draw(x, s); });
 }
 function refreshAll() {
-  if (!live()) { state.img = {}; state.knob = {}; }
+  if (!live()) { state.knob = {}; delete state.img.PRESET; }       // (the FM-1's or the page's, whichever is the source)
+  if (!state.pages) for (const k of Object.keys(state.img)) if (k !== "PRESET") delete state.img[k];   // (page-only pictures)
   refreshLeds();
   each(A.step, (x, s) => A.step.draw(x, s));
   each(A.dial, (x, s) => A.dial.draw(x, s));

@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.arbi.virtualmpe",
   "Name": "Virtual Arbi MPE",
-  "Version": "1.5.0.0",
+  "Version": "1.8.0.0",
   "Author": "Arbi",
   "Description": "Plays the Virtual Arbi MPE (the FM-1 emulator page) or, with the FM-1 USB link key, the FM-1 itself over USB: its 14 buttons, 7 knobs, MASTER and 27 keys, with their lights, the preset name and the BANNER knobs on the touch strip.",
   "Category": "Virtual Arbi MPE",
