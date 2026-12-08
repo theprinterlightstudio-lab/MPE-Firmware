@@ -2544,13 +2544,11 @@ static void orb_full_half(int32_t y0, int32_t h)
 static void orb_full(void)
 {
     const int32_t h1 = ORB_FULL_H / 2;
-    if (ui.force || !orb_half) {
-        orb_update(ORB_FULL_H, ORB_FULL_R);
-        orb_full_half(0, h1);
-    }
-    if (ui.force || orb_half)
-        orb_full_half(h1, ORB_FULL_H - h1);
-    orb_half ^= 1u;
+    /* Draw both halves every pass to avoid visible top/bottom alternation flicker. */
+    orb_update(ORB_FULL_H, ORB_FULL_R);
+    orb_full_half(0, h1);
+    orb_full_half(h1, ORB_FULL_H - h1);
+    orb_half = 0;
 }
 /* HOME FULL now: on HOME, no button or knob for ORB_PEEK_MS */
 static int orb_full_now(void)
@@ -2789,8 +2787,8 @@ static void draw_graph(void)
             break;
         case GR_KEYS:                                /* MPE fork, GLO > KEYS */
             cv_oy = 0;
-            panel_note(kv_on ? "VELOCITY FROM THE KEYS" : "EVERY KEY AT FIXED", kv_on ? "CURVE: - SOFTER, + HARDER" :
-                       "KNOB 1: VELOCITY ON", 0);
+            panel_note(kv_on ? "VELOCITY FROM THE KEYS" : "EVERY KEY AT FIXED",
+                       kv_on ? "K2: CURVE PRESET" : "KNOB 1: VELOCITY ON", 0);
             break;
         case GR_GROUTE:                              /* MPE fork, EDIT > GESTURES */
             cv_oy = 0;

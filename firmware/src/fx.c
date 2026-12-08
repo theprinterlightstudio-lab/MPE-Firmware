@@ -117,14 +117,58 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
     }
 }
 
-/* master: peak limiter in front of the soft clipper. Fast attack (~0.1 ms),
- * ~150 ms release, threshold where tanh is still nearly linear, so chords
- * get quieter instead of crushed. */
+/* master: lookahead limiter + linear-then-knee output (Sloop-style, ported for clean headroom).
+ * Looks one CTL block ahead, holds then releases gain, and applies a ramp over the block.
+ * Linear up to KNEE, then tanh knee to full scale. */
 #define LIM_T 18000
-static int32_t lim_env = LIM_T;
-/* MENU > USB LEVEL FIXED (for #42: record over USB with the speaker turned down): the mix goes to master_out at the
- * full MASTER level, USB audio takes that (audio.c uac_tap), and only then does MASTER scale what the DAC gets
- * (usb_fixed_dac). MASTER (0, the default): MASTER before master_out, as always (USB follows the knob) */
+#define LIM_T_SOFT 36000
+#define LIM_HOLD 16u
+#define LIM_REL 11
+#define LIM_TH 20000            /* lower threshold = more headroom (less crackle) */
+#define KNEE 16384
+#define LIM_D 64u
+typedef struct { int16_t dl[LIM_D], dr[LIM_D]; uint32_t w, hold; int32_t env, g; } lim_t;
+static lim_t lim_dac __attribute__((section(".pool"))) = {.env = LIM_TH, .g = 32768};
+static uint8_t usb_full_now;
+static inline int32_t knee(int32_t x)
+{
+    int32_t a = x < 0 ? -x : x;
+    if (a <= KNEE) return x;
+    a = KNEE + (softclip((a - KNEE) * 2) >> 1);
+    return x < 0 ? -a : a;
+}
+static void lim_block(lim_t *s, int32_t *l, int32_t *r, uint32_t n)
+{
+    uint32_t i, w = s->w;
+    int32_t pk = 0, a, g0 = s->g, g1, dg, e = s->env;
+    for (i = 0; i < LIM_D; i++) {
+        a = s->dl[i] < 0 ? -s->dl[i] : s->dl[i]; if (a > pk) pk = a;
+        a = s->dr[i] < 0 ? -s->dr[i] : s->dr[i]; if (a > pk) pk = a;
+    }
+    for (i = 0; i < n; i++) {
+        a = l[i] < 0 ? -l[i] : l[i]; if (a > pk) pk = a;
+        a = r[i] < 0 ? -r[i] : r[i]; if (a > pk) pk = a;
+    }
+    if ((int64_t)pk * 17 >= (int64_t)e * 16) s->hold = LIM_HOLD;
+    if (s->hold) s->hold--;
+    else if (e > LIM_TH) e -= (int32_t)((((int64_t)(e - LIM_TH) * (int32_t)n) >> LIM_REL) + 1);
+    if (e < LIM_TH) e = LIM_TH;
+    if (pk > e) { e = pk; s->hold = LIM_HOLD; }
+    s->env = e;
+    g1 = e > LIM_TH ? (int32_t)(((uint32_t)LIM_TH << 15) / (uint32_t)e) : 32768;
+    s->g = g1;
+    dg = (g1 - g0) / (int32_t)(n ? n : 1u);
+    for (i = 0; i < n; i++) {
+        int32_t xl = s->dl[w], xr = s->dr[w], g = g0 + dg * (int32_t)(i + 1u);
+        s->dl[w] = (int16_t)clamp(l[i], -32768, 32767); s->dr[w] = (int16_t)clamp(r[i], -32768, 32767);
+        w = (w + 1u) & (LIM_D - 1u);
+        if (i + 1u == n) g = g1;
+        if (g < 32768) { xl = (int32_t)(((int64_t)xl * g) >> 15); xr = (int32_t)(((int64_t)xr * g) >> 15); }
+        l[i] = xl; r[i] = xr;
+    }
+    s->w = w;
+}
+/* MENU > USB LEVEL FIXED (for #42): mix at full level for USB, then scale DAC down after tap. */
 static volatile uint8_t fx_usb_fixed;
 #define MASTER_FULL 4096                /* main.c: the MASTER knob's top, Q12 */
 /* the MASTER pot (ADC 0..1023, smoothed in main.c) to its level, square law: 0 .. 4088 (Q12) */
@@ -134,7 +178,7 @@ static __attribute__((noinline)) void usb_fixed_dac(int32_t *out, uint32_t n)   
     uint32_t i;
     int32_t m = (int32_t)song.master_q12;
     for (i = 0; i < 2u * n; i++)
-        out[i] = (out[i] * m) >> 12;                /* (|out| <= 32767 after the soft clip: fits) */
+        out[i] = (out[i] * m) >> 12;
 }
 static volatile uint8_t fx_lowcut;     /* settings: 1 LOWCUT 12 dB/oct ~110 Hz, 2 BASS+ (the small speaker):
                                         * 12 dB/oct ~220 Hz plus the harmonics of the bass (spk_bass) */
@@ -188,9 +232,8 @@ static inline int32_t spk_bass(int32_t m)
     return sb_hl + (sb_hl >> 1);      /* x1.5 (#180: x3 peaked at 1.5 .. 3.5 x a full-scale kick, the limiter */
 }                                     /* pulled the mix down up to 16 dB on each hit and the buzz took over) */
 
-static inline void master_out(int32_t *l, int32_t *r)
+static inline void master_pre(int32_t *l, int32_t *r)
 {
-    int32_t al, ar, a;
     *l = dc_block(*l, &dc_l, &dce_l);
     *r = dc_block(*r, &dc_r, &dce_r);
     if (fx_lowcut) {                  /* two one-pole high-passes, error feedback as dc_block (the */
@@ -201,20 +244,11 @@ static inline void master_out(int32_t *l, int32_t *r)
         *r = lowcut1(*r, &lc_r1, &lce[2], sh);
         *r = lowcut1(*r, &lc_r2, &lce[3], sh) + b;
     }
-    al = *l < 0 ? -*l : *l;
-    ar = *r < 0 ? -*r : *r;
-    a = al > ar ? al : ar;
-    if (a > lim_env)
-        lim_env += (a - lim_env) >> 2;
-    else if (lim_env > LIM_T)
-        lim_env -= ((lim_env - LIM_T) >> 12) + 1;
-    if (lim_env > LIM_T) {
-        int32_t g = (int32_t)(((uint32_t)LIM_T << 15) / (uint32_t)lim_env);   /* < 32768 */
-        *l = ((*l >> 4) * g) >> 11;                      /* >> 4 first: |l| may be far above Q15 */
-        *r = ((*r >> 4) * g) >> 11;
-    }
-    *l = softclip(*l);
-    *r = softclip(*r);
+}
+static inline void master_out(int32_t *l, int32_t *r)
+{
+    /* legacy name kept: pre stage only; limiter+knee applied at block level */
+    master_pre(l, r);
 }
 
 /* length of one division (N_DIV order) in samples at the song tempo */
@@ -961,18 +995,21 @@ static __attribute__((noinline)) void scope_take_mix(uint32_t n)
 /* the master with the FX layer's effects between its level and master_out (perform.c) */
 static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
 {
+    static int32_t ol[CTL] __attribute__((section(".pool")));
+    static int32_t orr[CTL] __attribute__((section(".pool")));
     uint32_t i;
-    int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
+    int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;
+    if (n > CTL) n = CTL;
     for (i = 0; i < n; i++) {
-        mix_l[i] = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
-        mix_r[i] = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
+        ol[i] = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
+        orr[i] = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
     }
-    perf_block(mix_l, mix_r, n);
+    perf_block(ol, orr, n);
+    for (i = 0; i < n; i++) { master_pre(&ol[i], &orr[i]); }
+    lim_block(&lim_dac, ol, orr, n);
     for (i = 0; i < n; i++) {
-        int32_t l = mix_l[i], r = mix_r[i];
-        master_out(&l, &r);
-        out[2u * i] = l;
-        out[2u * i + 1u] = r;
+        out[2u * i] = knee(ol[i]);
+        out[2u * i + 1u] = knee(orr[i]);
     }
 }
 
@@ -1036,7 +1073,7 @@ static void mix_block(int32_t *out, uint32_t n)
 {
     uint32_t i;
     int perf;
-    int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* (USB LEVEL FIXED: MASTER after) */
+    int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;   /* USB FIXED: full master, scaled down post-tap */
     for (i = 0; i < n; i++)
         send_c[i] = send_d[i] = send_r[i] = mix_l[i] = mix_r[i] = 0;
     events_block(n);
@@ -1078,11 +1115,20 @@ static void mix_block(int32_t *out, uint32_t n)
         perf_master(out, n);
         return;
     }
-    for (i = 0; i < n; i++) {
-        int32_t l = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
-        int32_t r = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
-        master_out(&l, &r);
-        out[2u * i] = l;
-        out[2u * i + 1u] = r;
+    {
+        static int32_t ol[CTL] __attribute__((section(".pool")));
+        static int32_t orr[CTL] __attribute__((section(".pool")));
+        if (n > CTL) n = CTL;
+        for (i = 0; i < n; i++) {
+            int32_t l = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
+            int32_t r = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
+            master_pre(&l, &r);
+            ol[i] = l; orr[i] = r;
+        }
+        lim_block(&lim_dac, ol, orr, n);
+        for (i = 0; i < n; i++) {
+            out[2u * i] = knee(ol[i]);
+            out[2u * i + 1u] = knee(orr[i]);
+        }
     }
 }
