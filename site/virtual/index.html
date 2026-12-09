@@ -98,7 +98,7 @@ footer small { font-size: 11px; opacity: .8; }
   Seaboard (MIDI in), the mouse or the computer keys. With <b>VIRTUAL ARBI MPE ON</b> in their top bar, the Editor, the Sound
   Designer and the Sequencer talk to this tab as they would to the FM-1 over USB. Keep this tab open.</p>
   <p class="vlink"><span class="vled" id="vled"></span><span id="vtext">Web tools: press Switch on first</span></p>
-  <p class="vlink"><span class="vled" id="fled"></span><span id="ftext">FM-1: not connected (plug it in by USB, ARBI MPE 1 firmware)</span>
+  <p class="vlink"><span class="vled" id="fled"></span><span id="ftext">Device: not connected (plug in FM-1 or SMK37 by USB, ARBI MPE 1 firmware)</span>
     <label class="vopt"><input type="checkbox" id="showkeys" checked> Show keybed</label></p></div>
 <div class="device" id="device">
   <svg id="panel" viewBox="0 0 1000 624" aria-hidden="true"></svg>
@@ -126,7 +126,7 @@ footer small { font-size: 11px; opacity: .8; }
 </p>
 
 <footer>
-  <small class="version">ARBI MPE 1, based on Felucca v1.6.1 (preview)</small><br>
+  <small class="version">ARBI MPE 1 v1.6.1, based on Felucca v1.6.1 (preview)</small><br>
   Felucca by Leo Kuroshita, Hügelton Instruments · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a> · browser build after charlesvestal's <a href="https://github.com/charlesvestal/fm1-x0x">X0X</a> · DotGothic16 font, <a href="fonts/OFL.txt">SIL OFL 1.1</a><br>
   <nav><a href="../install.html">Install</a><a href="../editor.html">Editor</a><a href="../sound.html">Sound Designer</a><a href="../seq.html">Sequencer</a><a href="https://github.com/hugelton/Felucca">Felucca source</a></nav>
   <small>M-VAVE and FM-1 are trademarks of their respective owners. Felucca is not affiliated with or endorsed by them.</small>
@@ -690,7 +690,7 @@ addEventListener("drop", (e) => {
 const FM1_PORT = /arbi mpe 1|felucca/i, NOT_FM1 = /update|virtual/i;
 const fled = document.getElementById("fled"), ftext = document.getElementById("ftext");
 function fm1Status() {
-  const t = !FM1.inp ? "FM-1: not connected (plug it in by USB, ARBI MPE 1 firmware)"
+  const t = !FM1.inp ? "Device: not connected (plug in FM-1 or SMK37 by USB, ARBI MPE 1 firmware)"
     : !node ? "FM-1: found, press Switch on to link it"
     : FM1.on && FM1.imp ? "FM-1: connected, " + FM1.imp
     : FM1.on ? (FM1.st ? "FM-1: connected, the emulator follows it (sounds, presets, pages, settings; MASTER stays separate)"

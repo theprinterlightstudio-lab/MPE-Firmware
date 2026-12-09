@@ -99,9 +99,9 @@ SLC_GRID, SLC_AUTO = 128, 32                # eng_slice.c slc_src_t
 ENV = {"wave":(5, 80, 100, 50), "kit": (0, 127, 127, 60), "multi": (0, 85, 0, 75),
        "oneshot": (0, 127, 127, 70), "sus": (12, 80, 120, 60)}
 
-# PIANO's notes cut to 0.75 s (saves flash), faded out over the last SET_FADE s
-SET_KEEP = {"PIANO": 0.75}
-SET_FADE = {"PIANO": 0.15}
+# PIANO's notes cut to 0.6 s (saves flash; ARBI Dec 2026: was 0.75, room for SLOOP's sounds), faded out over the last SET_FADE s
+SET_KEEP = {"PIANO": 0.6}
+SET_FADE = {"PIANO": 0.12}
 
 _wavs = {}
 

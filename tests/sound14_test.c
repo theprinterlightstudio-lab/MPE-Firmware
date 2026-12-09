@@ -65,7 +65,7 @@ static uint32_t preset_by_name(uint32_t e, const char *n)
     for (k = 0; k < ENGINES[e]->npresets; k++)
         if (str_eq(ENGINES[e]->presets[k].name, n))
             return k;
-    return 0;
+    return legacy_preset(e, n);                   /* (ARBI: the sounds before SLOOP's, hostsim.c) */
 }
 
 static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails), track 1 = engine e preset pi */
@@ -80,7 +80,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     for (k = 0; k < NTRK; k++)
         pf.mg[k] = 32768;
     perf_held = perf_latched = 0;
-    lim_env = LIM_T;
+    lim_dac = (lim_t){.env = LIM_TH, .g = 32768};
     dc_l = dc_r = dce_l = dce_r = 0;                      /* (the master's DC blockers: no residue of a run before) */
     vage = 0;                                             /* the seeds: every run the same (ANALOG's noise by age) */
     rng_state = 0x1234567u;
@@ -90,7 +90,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     memset(sl, 0, sizeof sl);
     host_tracks_init();
     for (k = 0; k < NPART; k++)
-        host_preset(&trk[k], k ? 0u : e, k ? 0u : pi);
+        host_preset(&trk[k], k ? 0u : e, k ? LEGACY_PI : pi);
     song.sel = 0;
     hash = 0xCBF29CE484222325ull;
 }
@@ -161,7 +161,7 @@ static void test_matrix(void)
           !MD_ENGINE(MD_DEPTH) && MD_ENGINE(MD_E1 + 7));
 
     /* S&H and SLEW over a few LFO cycles: one value per cycle, the steps at the wraps; SLEW continuous */
-    fresh(0, 0);
+    fresh(0, LEGACY_PI);
     t->p[P_LRATE] = 90;                                   /* a few Hz */
     t->p[P_LWAVE] = 4;                                    /* S&H: the LFO's own value is the same random */
     trk_note_on(t, 60, 100, VOICE_MCH_NONE);
@@ -211,14 +211,14 @@ static void test_matrix(void)
     /* S&H follows RATE: a faster LFO steps more often */
     {
         uint32_t s1 = 0, s2 = 0;
-        fresh(0, 0);
+        fresh(0, LEGACY_PI);
         t->p[P_LRATE] = 70;
         for (k = 0; k < 2u * FS / CTL; k++) {
             uint32_t ph0 = t->lfo_ph;
             blocks(1);
             s1 += t->lfo_ph < ph0;
         }
-        fresh(0, 0);
+        fresh(0, LEGACY_PI);
         t->p[P_LRATE] = 70;
         slot(t, 0, MS_MODW, MD_RATE, 63);                 /* the matrix's RATE: S&H with it */
         t->mw = 127;
@@ -231,7 +231,7 @@ static void test_matrix(void)
     }
 
     /* DEPTH: the LFO's gain, as AMP's */
-    fresh(0, 0);
+    fresh(0, LEGACY_PI);
     t->lfo_val = 32767;
     t->lfo_fade = 32767;
     slot(t, 0, MS_MODW, MD_DEPTH, 63);
@@ -308,9 +308,9 @@ static void sh_on_nothing(track_t *t)             /* S&H and SLEW slots with AMT
 }
 static void test_matrix_sound(void)
 {
-    uint64_t h0 = phrase_child(0, 0, 0), hn = phrase_child(0, 0, sh_on_nothing);
-    uint64_t p0 = phrase_child(0, 0, vib_plain), d0 = phrase_child(0, 0, vib_depth0);
-    uint64_t d1 = phrase_child(0, 0, vib_depth1), f1 = phrase_child(0, 0, vib_full);
+    uint64_t h0 = phrase_child(0, LEGACY_PI, 0), hn = phrase_child(0, LEGACY_PI, sh_on_nothing);
+    uint64_t p0 = phrase_child(0, LEGACY_PI, vib_plain), d0 = phrase_child(0, LEGACY_PI, vib_depth0);
+    uint64_t d1 = phrase_child(0, LEGACY_PI, vib_depth1), f1 = phrase_child(0, LEGACY_PI, vib_full);
     check("S&H / SLEW / DEPTH slots at AMT 0: bit for bit no matrix", h0 && h0 == hn);
     check("DEPTH closed: LFO DEST PIT plays nothing (bit for bit LFO DEST PIT 0)", p0 && p0 == d0);
     check("DEPTH open: the vibrato is there (not the plain note), as without the matrix but for the gain",
@@ -404,7 +404,7 @@ static void test_analog(void)
     check("ANALOG WAVE: SAW .. PWM where they were, SYNC 5 SUB 6 appended, default SAW",
           e->edit[0].max == 6 && e->edit[0].def == 0 && str_eq(e->edit[0].names[4], "PWM") &&
           str_eq(e->edit[0].names[5], "SYNC") && str_eq(e->edit[0].names[6], "SUB"));
-    fresh(0, 0);
+    fresh(0, LEGACY_PI);
     t->p[P_E0] = 5;
     check("labels: SYNC shows DTN as SYNC, SUB MIX as SUB; the others as before",
           str_eq(track_desc(t, P_E1)->label, "SYNC") && str_eq(track_desc(t, P_E2)->label, "MIX") &&
@@ -415,22 +415,22 @@ static void test_analog(void)
     t->p[P_E0] = 0;
     check("  .. SAW: DTN MIX", str_eq(track_desc(t, P_E1)->label, "DTN") && str_eq(track_desc(t, P_E2)->label, "MIX"));
 
-    analog_note(0, 0, 0, 0, 0, 57);
+    analog_note(LEGACY_PI, 0, 0, 0, 0, 57);
     saw = stats(from);
-    analog_note(0, 6, 0, 127, 0, 57);                     /* SUB alone */
+    analog_note(LEGACY_PI, 6, 0, 127, 0, 57);                     /* SUB alone */
     sub = stats(from);
     lag = best_lag(from, (uint32_t)(per * 1.5), (uint32_t)(per * 2.5));
     snprintf(msg, sizeof msg, "SUB: an octave below (period %u samples, the note's %.1f), no DC, bounded", lag, per);
     check(msg, fabs(lag - 2 * per) < 2.0 && autocorr(from, lag) > 0.95 && fabs(sub.mean) < sub.rms * 0.02 &&
           sub.peak < 32000 && sub.rms > saw.rms * 0.3);
-    analog_note(0, 6, 0, 64, 0, 57);                      /* SUB half */
+    analog_note(LEGACY_PI, 6, 0, 64, 0, 57);                      /* SUB half */
     {
         stats_t s = stats(from);
         check("SUB 50 %: saw + sub, bounded, no DC", fabs(s.mean) < s.rms * 0.02 && s.peak < 32000 && s.rms > 100);
     }
-    analog_note(0, 5, 0, 127, 0, 57);                     /* SYNC alone, DTN 0: OSC 2 at OSC 1's pitch */
+    analog_note(LEGACY_PI, 5, 0, 127, 0, 57);                     /* SYNC alone, DTN 0: OSC 2 at OSC 1's pitch */
     sync0 = stats(from);
-    analog_note(0, 5, 40, 127, 0, 57);                    /* SYNC alone, DTN 40: +7.5 semitones, synced */
+    analog_note(LEGACY_PI, 5, 40, 127, 0, 57);                    /* SYNC alone, DTN 40: +7.5 semitones, synced */
     sync40 = stats(from);
     lag = best_lag(from, (uint32_t)(per * 0.5), (uint32_t)(per * 1.5));
     snprintf(msg, sizeof msg, "SYNC: periodic at the note whatever DTN (period %u, the note's %.1f; r %.3f)", lag, per,
@@ -442,7 +442,7 @@ static void test_analog(void)
     snprintf(msg, sizeof msg, "SYNC: no DC, bounded, the restart band-limited (largest step %.0f vs the saw's %.0f)",
              sync40.maxstep, saw.maxstep);
     check(msg, fabs(sync40.mean) < sync40.rms * 0.03 && sync40.peak < 32000 && sync40.maxstep < saw.maxstep * 1.3);
-    analog_note(0, 5, 10, 127, 63, 57);                   /* ENV -> SHP: the sync sweep */
+    analog_note(LEGACY_PI, 5, 10, 127, 63, 57);                   /* ENV -> SHP: the sync sweep */
     syncs = stats(from);
     check("SYNC: ENV DEST SHP sweeps it (other than without), bounded", syncs.peak < 32000 &&
           fabs(syncs.hf - sync0.hf) > 0.01);
@@ -454,7 +454,7 @@ static void test_analog(void)
         for (w = 5; w <= 6; w++)
             for (n = 0; n < 3u; n++) {
                 stats_t s;
-                analog_note(0, (int32_t)w, 127, 100, 63, NOTE[n]);
+                analog_note(LEGACY_PI, (int32_t)w, 127, 100, 63, NOTE[n]);
                 s = stats(from);
                 okc &= s.peak < 32767 && fabs(s.mean) < s.rms * 0.05 + 30 && s.rms > 10;
                 worst = fabs(s.mean) > worst ? fabs(s.mean) : worst;

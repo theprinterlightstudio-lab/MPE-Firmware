@@ -31,7 +31,7 @@ const toPage = (m) => { const s = JSON.stringify(m); for (const c of wss.clients
 const angle = [0, 0, 0, 0, 0, 0, 0];                      // (direct: the endless knobs' pointers, turned from here)
 const direct = createDirect({
   log: (t) => streamDeck.logger.info(t),
-  onState: () => { refreshAll(); refreshLink(); fm1Tell(); },
+  onState: () => { usbCheck(); refreshAll(); refreshLink(); fm1Tell(); },
   onRaw: (d) => { if (follower && fm1Sent) wsTo(follower, { t: "fm1", data: d }); },
   onFace: (f) => {
     const leds = f.leds.join(","), was = state.leds.join(",");
@@ -56,9 +56,19 @@ function fm1Tell(force) {
   if (follower && (force || on !== fm1Sent)) wsTo(follower, { t: "fm1", on });
   fm1Sent = on;
 }
-const live = () => (direct.on ? direct.state().alive : state.pages > 0);
+// usb(): the FM-1 USB link is on AND the FM-1 is there (port open, answering). Only then do the presses go to the FM-1;
+// otherwise (link on but the FM-1 not found / its port held by the page or another program / no answer) they go to the
+// page, as with the link off: nothing is dropped.
+const usb = () => { if (!direct.on) return false; const d = direct.state(); return d.open && (d.alive || d.connecting); };
+let usbWas = false;
+function usbCheck() { const u = usb(); if (u !== usbWas) { usbWas = u; toPage({ t: "resend" }); } }
+const live = () => (usb() ? direct.state().alive : state.pages > 0);
+let inLog = 0;                                           // (the plugin's log: where the presses go, a few at a time)
+const route = (m, to) => { if (inLog < 40) { inLog++; streamDeck.logger.info(`input ${JSON.stringify(m)} -> ${to}`); } };
+setInterval(() => { inLog = 0; }, 10000);
 const send = (m) => {
-  if (!direct.on) return toPage(m);
+  if (!usb()) { route(m, state.pages ? `page (${state.pages})` : "nowhere: no page connected, FM-1 USB link " + (direct.on ? "on but the FM-1 is not there" : "off")); return toPage(m); }
+  route(m, fm1Sent && follower ? "page, which presses the FM-1" : "FM-1 over USB");
   if (m.t === "enc" && m.role >= 0 && m.role < 7) {
     angle[m.role] = (angle[m.role] + (m.n | 0) * 18) % 360;
     const id = ["SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4"][m.role];
@@ -69,12 +79,12 @@ const send = (m) => {
 };
 wss.on("error", (e) => streamDeck.logger.error(`port ${PORT}: ${e.message}`));
 wss.on("connection", (ws) => {
-  state.pages++; if (!direct.on) refreshAll(); visTell(true);
+  state.pages++; if (!usb()) refreshAll(); visTell(true);
   if (!follower) { follower = ws; fm1Sent = false; fm1Tell(true); }
   ws.on("message", (raw) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === "fm1out") { if (ws === follower && fm1Sent) direct.raw(m.data); return; }
-    if (direct.on) {                                       // (direct mode: the FM-1 is the source; the page still gives
+    if (usb()) {                                           // (direct mode: the FM-1 is the source; the page still gives
       if (m.t === "img" && typeof m.url === "string" && (m.id === "SCREEN" || /^VIS\d$/.test(m.id))) { state.img[m.id] = m.url; refreshImg(m.id); }
       return;                                              //  the screen and the visualizers, which the FM-1 cannot send)
     }
@@ -84,7 +94,7 @@ wss.on("connection", (ws) => {
   });
   ws.on("close", () => {
     if (ws === follower) { follower = [...wss.clients].find((c) => c !== ws && c.readyState === 1) || null; fm1Sent = false; fm1Tell(true); }
-    state.pages--; if (!direct.on) refreshAll(); });
+    state.pages--; if (!usb()) refreshAll(); });
 });
 
 // ---- key pictures (144 x 144 SVG)
@@ -229,7 +239,7 @@ class ScreenAction extends SingletonAction {             // the screen, small (a
 class DialAction extends SingletonAction {               // a knob on a dial; its part of the screen on the strip
   manifestId = `${UUID}.dial`;
   role(s) { return ROLE[s.role] !== undefined ? s.role : "K1"; }
-  draw(a, s) { const r = this.role(s); a.setFeedback({ knob: knobSvg(r, live() ? state.knob[r] || (direct.on ? { label: ROLE_NAME[r], val: r === "MASTER" ? "FM-1" : "", unit: "", ratio: -1, angle: 0, dim: 0 } : null) : null) }); }
+  draw(a, s) { const r = this.role(s); a.setFeedback({ knob: knobSvg(r, live() ? state.knob[r] || (usb() ? { label: ROLE_NAME[r], val: r === "MASTER" ? "FM-1" : "", unit: "", ratio: -1, angle: 0, dim: 0 } : null) : null) }); }
   onWillAppear(ev) { this.draw(ev.action, ev.payload.settings); }
   onDidReceiveSettings(ev) { this.draw(ev.action, ev.payload.settings); }
   onDialRotate(ev) {

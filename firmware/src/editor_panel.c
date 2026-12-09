@@ -278,7 +278,9 @@ static void edp_face(void)
 #ifdef FM1_NCOL
     edp_ledm(fm1_led, &lb, &lk);
     edp_ledm(fm1_led_dim, &db, &dk);
+#ifdef LED_PLAY_GREEN
     lb |= (uint32_t)((fm1_led[LED_PLAY_GREEN >> 3] >> (LED_PLAY_GREEN & 7u)) & 1u) << 14;
+#endif
 #else
     lb = lk = db = dk = 0;                                  /* (the host tests: no LEDs) */
 #endif

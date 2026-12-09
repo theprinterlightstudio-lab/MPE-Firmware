@@ -265,7 +265,7 @@ def build_app():
     flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
-                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_CPU2"):
+                 "FELUCCA_CDC_DEFAULT", "FELUCCA_UAC_AS_FIRST", "FELUCCA_CPU2", "FELUCCA_USB_HOST", "FELUCCA_USB_HOST_HUB"):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
@@ -302,7 +302,7 @@ def build_app():
     elf = OUT / "felucca.elf"
     lto = ["--plugin", "/opt/jieli/pi32v2/bin/LLVMgold.so" if use_docker() else str(toolchain() / "pi32v2/bin/LLVMgold.so"),
            "--plugin-opt=mcpu=r3", "--plugin-opt=-pi32v2-large-program=true", "--gc-sections", "-e", "_start"] if BT else []
-    tc("pi32v2/bin/ld", *lto, "-T", FW / ("app_bt.ld" if BT else "app.ld"), OUT / "crt0.o", OUT / "fm1_vec.o",
+    tc("pi32v2/bin/ld", *lto, "-Map", OUT / "felucca.map", "-T", FW / ("app_bt.ld" if BT else "app.ld"), OUT / "crt0.o", OUT / "fm1_vec.o",
        OUT / "fm1_isr.o", *([OUT / "fm1_cpu1.o"] if CPU2 else []), OUT / "felucca.o", *b_objs, *b_libs, "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin"):
         (OUT / sect).unlink(missing_ok=True)

@@ -178,7 +178,7 @@ static void seq_quant_test(void)
     memset(&song, 0, sizeof song);
     host_tracks_init();
     song.g[G_BPM] = 120;
-    host_preset(t, 0, 0);                          /* ANALOG, POLY */
+    host_preset(t, 0, LEGACY_PI + 0);                          /* ANALOG, POLY */
     t->engine = t->eng_req = 0;
     t->p[P_VOICE] = V_POLY;
     t->p[P_SLEN] = (int16_t)NELEM(STEPS);
@@ -284,7 +284,7 @@ static void arp_reset(track_t *t)
     host_tracks_init();
     kb_prev = 0;
     fm1_in.notes = 0;
-    host_preset(t, 0, 0);                          /* ANALOG, POLY */
+    host_preset(t, 0, LEGACY_PI + 0);                          /* ANALOG, POLY */
     t->engine = t->eng_req = 0;
     t->p[P_VOICE] = V_POLY;
     t->p[P_AMODE] = 1;                             /* UP */
@@ -439,7 +439,7 @@ static void seq_trn_test(void)
     memset(&song, 0, sizeof song);
     host_tracks_init();
     song.g[G_BPM] = 120;
-    host_preset(t, 0, 0);                          /* ANALOG, POLY */
+    host_preset(t, 0, LEGACY_PI + 0);                          /* ANALOG, POLY */
     t->engine = t->eng_req = 0;
     t->p[P_VOICE] = V_POLY;
     t->p[P_SLEN] = (int16_t)NELEM(STEPS);

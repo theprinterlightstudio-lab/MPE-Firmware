@@ -169,6 +169,23 @@ static const param_desc_t TP[P_COUNT] = {
     [P_ESYNC] = PE("ESYNC", N_ONOFF, 0),          /* 1.5 (#175): OFF = ATK DEC REL in ms, as before (voice.c esync) */
 };
 
+/* ARBI MPE 1: a factory sound's own extra values (SLOOP 2.8.5's preset_t.x: glide, LFO, voice mode, sloop_presets.h)
+ * and its level trim (P_ED_FX: 1/2 dB steps on LEVEL, fx.c; preset_trim.h, tools/level_presets.py), after the
+ * preset's other values (ui.c apply_preset_to; tests/hostsim.c too) */
+#include "preset_trim.h"
+static const int8_t SLOOP_XP[] = {SLOOP_XP_INIT 0, 0, 0};
+static void preset_extras(int16_t *p, uint32_t e, uint32_t pi)
+{
+    uint32_t k, i;
+    for (k = 0; SLOOP_XP[k + 2u]; k += 3u + 2u * (uint32_t)SLOOP_XP[k + 2u])
+        if ((uint32_t)SLOOP_XP[k] == e && (uint32_t)SLOOP_XP[k + 1u] == pi)
+            for (i = 0; i < (uint32_t)SLOOP_XP[k + 2u]; i++) {
+                uint32_t id = (uint8_t)SLOOP_XP[k + 3u + 2u * i];
+                p[id] = (int16_t)clamp(SLOOP_XP[k + 4u + 2u * i], TP[id].min, TP[id].max);
+            }
+    p[P_ED_FX] = (int16_t)preset_trim(e, pi);
+}
+
 /* the INSERT's A B C as its TYPE means them (TP's ranges and defaults): the drives DRIVE TONE LEVEL, CRUSH BITS RATE
  * LPF, the swept ones RATE DEPTH FDBK; OFF TP's own */
 #define PU(l, f, df, n, u) {l, f, 0, 127, df, n, u}

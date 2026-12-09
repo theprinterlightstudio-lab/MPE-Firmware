@@ -22,24 +22,16 @@ static uint8_t eng_mem_owner[NPART];       /* engine index + 1 whose state is in
 #define ENG_MEM_FITS(name, size) _Static_assert((size) <= ENG_MEM_PART, name " state over ENG_MEM_PART")
 
 #include "e2_presets.h"                   /* ARBI MPE 1: the Equator2-style factory sounds (tools/eq2_to_arbi.py) */
+#include "sloop_presets.h"                /* ARBI MPE 1: SLOOP 2.8.5's factory sounds (tools/sloop_presets.py) */
 #define ENG_ANALOG ENG_ANALOG_BASE              /* (ARBI: the submodule's ANALOG, its 12 presets; ours below adds the */
 #include "../engines/src/eng_analog.c"   /* Felucca-Engines (MIT): ANALOG LOFI TRIO WHEEL NOISE */
 #undef ENG_ANALOG                               /*  E2 sounds after them, the rest the same: tests/e2_presets_test.c) */
-static const preset_t ANALOG_PRESETS_ARBI[] = {
-    {"SAW LEAD", {0, 12, 64, 0, 90, 30, 10, 64}, {4, 70, 100, 50}, 20, 1, FX(0, 10, 45, 30), PAT(4)},
-    {"SOFT PAD", {0, 20, 64, 4, 60, 10, 0, 32}, {80, 90, 110, 95}, 10, 0, FX(0, 60, 20, 70), PAT(5)},
-    {"SQR BASS", {1, 0, 0, 0, 50, 70, 40, 64}, {0, 60, 40, 30}, 30, 1, FX(5, 0, 10, 10), PAT(2)},
-    {"PWM STR", {4, 8, 40, 0, 75, 20, 0, 48}, {60, 80, 110, 85}, 8, 0, FX(0, 50, 20, 60), PAT(5)},
-    {"ACID", {0, 0, 0, 0, 50, 100, 25, 64}, {0, 55, 20, 30}, 48, 1, FX(20, 0, 45, 15), PAT(1)},
-    {"SINE KEY", {3, 6, 50, 0, 127, 0, 0, 0}, {2, 80, 30, 70}, 0, 0, FX(0, 30, 25, 40), PAT(6)},
-    {"RAVE", {4, 30, 64, 0, 85, 20, 30, 64}, {20, 80, 110, 60}, 10, 1, FX(30, 40, 30, 30), PAT(13)},
-    {"SUB BASS", {3, 0, 0, 0, 40, 0, 20, 0}, {0, 60, 100, 20}, 0, 1, FX(0, 0, 0, 10), PAT(8)},
-    {"PLUCK", {0, 8, 50, 0, 30, 40, 0, 64}, {0, 88, 0, 60}, 55, 0, FX(0, 20, 50, 30), PAT(3)},
-    {"BRASS", {0, 10, 64, 0, 45, 20, 10, 64}, {35, 70, 90, 45}, 40, 0, FX(0, 20, 20, 40), PAT(6)},
-    {"WIND", {0, 0, 0, 90, 30, 90, 0, 0}, {60, 90, 60, 80}, 50, 0, FX(0, 30, 30, 70), PAT(5)},
-    {"STRINGS", {0, 25, 64, 0, 70, 10, 0, 32}, {70, 90, 115, 90}, 5, 0, FX(0, 60, 20, 70), PAT(5)},
+static const preset_t ANALOG_PRESETS_ARBI[] = {   /* SLOOP's first 12 in place of the submodule's, the E2 sounds, SLOOP's rest */
+    SLOOP_ANALOG_A
     E2_ANALOG_PRESETS
+    SLOOP_ANALOG_B
 };
+_Static_assert(SLOOP_ANALOG_NA == E2_ANALOG_BASE, "ANALOG: SLOOP's in-place rows end where the E2 sounds start");
 _Static_assert(NELEM(ANALOG_PRESETS) == E2_ANALOG_BASE, "ANALOG_PRESETS_ARBI: copy the submodule's presets first");
 static const engine_t ENG_ANALOG = {   /* ENG_ANALOG_BASE with ANALOG_PRESETS_ARBI (append-only: stored numbers) */
     .name = "ANALOG",

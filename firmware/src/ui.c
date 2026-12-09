@@ -416,9 +416,12 @@ static uint32_t large_kind(void)
 /* the geometry of the page shown: the cards' height, the panel's top and height */
 static uint32_t card_h(void) { return large_kind() == LK_TALL ? LG_CARD_H : CARD_H; }
 static uint32_t graph_y(void) { return large_kind() == LK_TALL ? LG_Y_GRAPH : Y_GRAPH; }
-static uint32_t graph_h(void) { return large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH; }
+#define SEQTRK_H_GRAPH (4 * 41 - 2)               /* ARBI, SEQ > TRACKS: no footer, four tall rows (ui_graph.c TR_TALL) */
+static uint32_t graph_h(void) { return seqtrk() ? SEQTRK_H_GRAPH : large_kind() == LK_TALL ? LG_H_GRAPH : H_GRAPH; }
 static int32_t foot_y(void)                         /* (MPE fork, SEQ > GRID: the small one, the grid bigger) */
 {
+    if (seqtrk())
+        return 240;                                 /* (ARBI: SEQ > TRACKS has no footer: draw_foot) */
     return large_kind() == LK_TALL && (ui.home || (cur_page()->graph != GR_GRID64 && cur_page()->graph != GR_PROLL)) ?
            LG_Y_FOOT : Y_FOOT;
 }
@@ -1439,6 +1442,7 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         for (i = 0; i < 4u; i++)
             t->p[P_DIST + i] = (int16_t)(pr->fx[i] ? pr->fx[i] - 1 : FX_DEF[i]);
     }
+    preset_extras(t->p, t->eng_req % NENGINES, pi);   /* ARBI: SLOOP's extras (glide, LFO) and the level trim */
     e2_extra_params(t);                               /* ARBI: an Equator2-style sound's TYPE, LFO, matrix */
     if (snd_ov_hook)
         snd_ov_hook(t);                               /* ARBI: the sound as SAVE in place kept it */

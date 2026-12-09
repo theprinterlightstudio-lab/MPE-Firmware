@@ -846,7 +846,7 @@ static void demo(const char *dir, const char *name, int rtype, int pluck)
     song.g[G_RTYPE] = (int16_t)rtype;
     song.g[G_BPM] = 100;
     if (pluck) {
-        host_preset(tr, 0, 8);                                     /* ANALOG PLUCK */
+        host_preset(tr, 0, LEGACY_PI + 8);                                     /* ANALOG PLUCK */
         for (i = 0; i < 16u; i++)
             put_step(tr, i, PL[i] ? 1u : 0u, &PL[i], PL[i] ? ST_NOTE : ST_REST, 0);
     } else {
@@ -927,7 +927,7 @@ static void demo2(const char *dir, int src, int m, int size)
     model_reset(m < 0 ? M_ROOM : m, size, 60);
     song.g[G_BPM] = 100;
     if (src == 1) {
-        host_preset(tr, 0, 8);                                     /* ANALOG PLUCK */
+        host_preset(tr, 0, LEGACY_PI + 8);                                     /* ANALOG PLUCK */
         for (i = 0; i < 16u; i++)
             put_step(tr, i, PL[i] ? 1u : 0u, &PL[i], PL[i] ? ST_NOTE : ST_REST, 0);
     } else if (src == 2) {

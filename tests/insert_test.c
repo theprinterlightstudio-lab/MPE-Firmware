@@ -56,7 +56,7 @@ static uint32_t preset_by_name(uint32_t e, const char *n)
     for (k = 0; k < ENGINES[e]->npresets; k++)
         if (str_eq(ENGINES[e]->presets[k].name, n))
             return k;
-    return 0;
+    return legacy_preset(e, n);                   /* (ARBI: the sounds before SLOOP's, hostsim.c) */
 }
 
 static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails), track 1 = engine e preset pi */
@@ -72,7 +72,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     for (k = 0; k < NTRK; k++)
         pf.mg[k] = 32768;
     perf_held = perf_latched = 0;
-    lim_env = LIM_T;
+    lim_dac = (lim_t){.env = LIM_TH, .g = 32768};
     dc_l = dc_r = dce_l = dce_r = 0;
     vage = 0;
     rng_state = 0x1234567u;
@@ -84,7 +84,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     memset(&motion, 0, sizeof motion);
     host_tracks_init();
     for (k = 0; k < NPART; k++)
-        host_preset(&trk[k], k ? 0u : e, k ? 0u : pi);
+        host_preset(&trk[k], k ? 0u : e, k ? LEGACY_PI : pi);
     song.sel = 0;
     hash = 0xCBF29CE484222325ull;
 }
@@ -282,7 +282,7 @@ static void test_glide(void)
     uint32_t i;
     int ok;
     make_sig(3);
-    fresh(0, 0);
+    fresh(0, LEGACY_PI);
     set_ins(t, IT_SOFT, 64, 96, 96, 127);
     memcpy(sig_a, sig_in, sizeof sig_in);
     track_insert(t, sig_a, CTL);
@@ -375,7 +375,7 @@ static void test_stored(void)
     int16_t v[P_COUNT], def[P_COUNT];
     uint32_t i, k;
     int ok;
-    fresh(0, 0);
+    fresh(0, LEGACY_PI);
     for (k = 0; k < NTRK; k++)
         set_ins(&trk[k], (int32_t)(k * 2u + 1u), (int32_t)(10 + k), (int32_t)(20 + k), (int32_t)(30 + k), (int32_t)(100 + k));
     motion_set_event(&trk[1], 3, P_IMIX, 77);
@@ -519,7 +519,7 @@ static int demos(const char *dir)
         char name[32];
         FILE *f;
         uint32_t k;
-        fresh(0, 0);
+        fresh(0, LEGACY_PI);
         host_preset(&trk[1], ENGI_DRUM, 0);
         for (i = 0; i < 16u; i++) {
             uint8_t nt = LINE[i];

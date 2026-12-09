@@ -103,11 +103,45 @@ static void host_preset_values(track_t *t, uint32_t e, uint32_t pi, const preset
     t->p[P_VOICE] = p->mono ? V_LEGATO : V_POLY;
     for (i = 0; i < 4u; i++)
         t->p[P_DIST + i] = (int16_t)(p->fx[i] ? p->fx[i] - 1 : FX_DEF[i]);
+    if (e < NENGINES && pi < ENGINES[e]->npresets && p == &ENGINES[e]->presets[pi])
+        preset_extras(t->p, e, pi);               /* ARBI: SLOOP's extras, the level trim (ui.c apply_preset_to) */
     fm6_track_loaded(t);                          /* FM6: the preset's patch (ui.c apply_preset_to) */
+}
+/* ARBI MPE 1: the factory sounds before SLOOP 2.8.5's took their places (Dec 2026) that the DSP tests are written
+ * around, as preset numbers LEGACY_PI + k (tests' preset_by_name: legacy_preset). Loaded as they were: no extras, trim 0 */
+#define LEGACY_PI 0x80u
+static const preset_t LEGACY_TRIO_ARP = {"ARP LEAD", {2, 12, 0, 4, 0, 88, 25, 32}, {0, 60, 90, 30}, 8, 0, FX(0, 0, 35, 20), PAT(13)};
+static const preset_t LEGACY_PHYS_BOWED = {"BOWED METAL", {PM_MODAL, 98, 70, 112, 10, 80, 90, 0}, {60, 90, 127, 90}, 0, 0,
+                                           FX(0, 40, 20, 70), PAT(5)};
+static const preset_t *legacy_of(uint32_t e, uint32_t k)
+{
+    if (e == 0u)
+        return k < NELEM(ANALOG_PRESETS) ? &ANALOG_PRESETS[k] : 0;   /* the submodule's 12 (ENG_ANALOG_BASE) */
+    if (e == 6u)                                   /* TRIO */
+        return k ? 0 : &LEGACY_TRIO_ARP;
+    if (e == ENGI_PHYS)
+        return k ? 0 : &LEGACY_PHYS_BOWED;
+    return 0;
+}
+static uint32_t legacy_preset(uint32_t e, const char *n)   /* LEGACY_PI + k, 0 = none */
+{
+    const preset_t *p;
+    uint32_t k, i;
+    for (k = 0; (p = legacy_of(e, k)) != 0; k++) {
+        for (i = 0; p->name[i] && p->name[i] == n[i]; i++)
+            ;
+        if (!p->name[i] && !n[i])
+            return LEGACY_PI + k;
+    }
+    return 0;
 }
 static void host_preset_req(track_t *t, uint32_t e, uint32_t pi)
 {
     uint32_t n = ENGINES[e]->npresets;
+    if (pi >= LEGACY_PI && legacy_of(e, pi - LEGACY_PI)) {
+        host_preset_values(t, e, pi, legacy_of(e, pi - LEGACY_PI));
+        return;
+    }
 #if !FELUCCA_FM4
     if (e == ENGI_DIGITAL) {                      /* DIGITAL preset pi (retired): converted, as ui.c fm4_load_preset */
         uint8_t v[FP_SIZE + 1u];
@@ -216,7 +250,7 @@ static int tracks_demo(const char *dir, const char *name, uint32_t solo)
     }
     host_tracks_init();
     song.g[G_BPM] = 120;
-    host_preset(t1, 0, 4);
+    host_preset(t1, 0, LEGACY_PI + 4);
     host_preset(t2, TRK_DEF[1][0], TRK_DEF[1][1]);
     host_preset(t3, 3, 0);
     host_drums(td);                                /* DRUM KIT (SAMPLE PERC until 1.0.2) */
@@ -400,7 +434,7 @@ static int steal_test(const char *dir)
     host_tracks_init();
     for (p = 0; p < NPART; p++) {
         track_t *t = &trk[p];
-        host_preset(t, 0, 5);                      /* ANALOG SINE KEY, as a plain held sine: */
+        host_preset(t, 0, LEGACY_PI + 5);                      /* ANALOG SINE KEY, as a plain held sine: */
         t->p[P_E4] = 127;                          /* filter open, no resonance, no drive */
         t->p[P_E5] = t->p[P_E6] = 0;
         t->p[P_ED_FLT] = 0;
@@ -464,7 +498,7 @@ static int steal_test(const char *dir)
  * Writes DIR/engine_switch.wav. */
 static void xfade_sine(track_t *t)
 {
-    host_preset(t, 0, 5);                          /* ANALOG SINE KEY, as a plain held sine */
+    host_preset(t, 0, LEGACY_PI + 5);                          /* ANALOG SINE KEY, as a plain held sine */
     t->p[P_E4] = 127;
     t->p[P_E5] = t->p[P_E6] = 0;
     t->p[P_ED_FLT] = 0;
@@ -572,9 +606,9 @@ static int rec_test(void)
     int ok_len, ok_short, ok_half, ok_cap, ok_swing, ok_mono, ok_chord, fail;
     host_tracks_init();
     song.g[G_BPM] = 120;
-    host_preset(t1, 0, 1);                          /* POLY pad */
-    host_preset(t2, 0, 1);
-    host_preset(t3, 0, 0);                          /* SAW LEAD */
+    host_preset(t1, 0, LEGACY_PI + 1);                          /* POLY pad */
+    host_preset(t2, 0, LEGACY_PI + 1);
+    host_preset(t3, 0, LEGACY_PI + 0);                          /* SAW LEAD */
     t1->p[P_VOICE] = t2->p[P_VOICE] = V_POLY;
     t3->p[P_VOICE] = V_MONO;
     t2->p[P_SLEN] = 4;
@@ -682,7 +716,7 @@ static int trs_test(void)
     int ok_parts, ok_ch10, ok_sel, ok_off, ok_hang, ok_rec;
     host_tracks_init();
     for (i = 0; i < NPART; i++) {
-        host_preset(&trk[i], 0, 1);
+        host_preset(&trk[i], 0, LEGACY_PI + 1);
         trk[i].p[P_VOICE] = V_POLY;
         trk[i].p[P_SUS] = 127;
     }

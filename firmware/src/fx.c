@@ -93,6 +93,14 @@ static struct {                          /* HALL's state (in the pool: no .bss) 
 } hl __attribute__((section(".pool")));
 #define rev_side (hl.sd)
 
+/* x * g / 4096 rounded to the nearest (SLOOP Pro #4, ported): ((x >> k) * g) >> (12 - k) dropped the k low bits of x
+ * first, a floor to steps of 2^k x the gain: signal-correlated distortion that stays as loud while a note fades out (the
+ * hiss on top of every sound). Here the low bits go in apart, in 32 bits wherever ((x >> k) * g) fits */
+#ifndef MULQ12R
+#define MULQ12R(x, g, k) \
+    ((((x) >> (k)) * (g) + ((((x) & ((1 << (k)) - 1)) * (g) + (1 << ((k) - 1))) >> (k)) + (1 << (11 - (k)))) >> (12 - (k)))
+#endif
+
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
  * make-up gain (straight into tanh over the full band, it would sound like a
@@ -110,7 +118,7 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
         int32_t x = b[i], y;
         t->dist_hp += (x - t->dist_hp + 64) >> 7;           /* ~55 Hz low cut: keep the bass out of the clipper */
         x = clamp(x - t->dist_hp, -230000, 230000);         /* (x >> 2) * g fits 32 bits; the clip is flat out there */
-        y = softclip((((x >> 2) * g) >> 10) + bias) - b0;   /* >> 2 first: no overflow for loud poly */
+        y = softclip(MULQ12R(x, g, 2) + bias) - b0;         /* (#4: rounded, no overflow for loud poly) */
         t->dist_lp1 += mulq15(y - t->dist_lp1, k);         /* two poles: tames the fizz */
         t->dist_lp2 += mulq15(t->dist_lp1 - t->dist_lp2, k);
         b[i] = mulq15(t->dist_lp2, mk);
@@ -122,12 +130,13 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
  * Linear up to KNEE, then tanh knee to full scale. */
 #define LIM_T 18000
 #define LIM_T_SOFT 36000
-#define LIM_HOLD 16u
-#define LIM_REL 11
-#define LIM_TH 20000            /* lower threshold = more headroom (less crackle) */
+#define LIM_HOLD 128u            /* blocks (~85 ms): long enough that a chord's beating does not pump the gain */
+#define LIM_REL 14               /* release: ~340 ms time constant (the old limiter's ~150 ms x2) */
+#define LIM_TH 16000            /* below KNEE: a limited chord stays in the linear part, the knee only catches overs */
 #define KNEE 16384
 #define LIM_D 64u
-typedef struct { int16_t dl[LIM_D], dr[LIM_D]; uint32_t w, hold; int32_t env, g; } lim_t;
+typedef struct { int32_t dl[LIM_D], dr[LIM_D]; uint32_t w, hold; int32_t env, g; } lim_t;   /* (int32: the mix
+                                                * may be far above full scale here; int16 clipped it before the gain) */
 static lim_t lim_dac __attribute__((section(".pool"))) = {.env = LIM_TH, .g = 32768};
 static uint8_t usb_full_now;
 static inline int32_t knee(int32_t x)
@@ -149,9 +158,9 @@ static void lim_block(lim_t *s, int32_t *l, int32_t *r, uint32_t n)
         a = l[i] < 0 ? -l[i] : l[i]; if (a > pk) pk = a;
         a = r[i] < 0 ? -r[i] : r[i]; if (a > pk) pk = a;
     }
-    if ((int64_t)pk * 17 >= (int64_t)e * 16) s->hold = LIM_HOLD;
+    if (pk + (pk >> 4) >= e) s->hold = LIM_HOLD;      /* (32-bit only: |pk|, e < 2^27) */
     if (s->hold) s->hold--;
-    else if (e > LIM_TH) e -= (int32_t)((((int64_t)(e - LIM_TH) * (int32_t)n) >> LIM_REL) + 1);
+    else if (e > LIM_TH) e -= (((e - LIM_TH) >> 6) * (int32_t)n >> (LIM_REL - 6)) + 1;
     if (e < LIM_TH) e = LIM_TH;
     if (pk > e) { e = pk; s->hold = LIM_HOLD; }
     s->env = e;
@@ -160,10 +169,11 @@ static void lim_block(lim_t *s, int32_t *l, int32_t *r, uint32_t n)
     dg = (g1 - g0) / (int32_t)(n ? n : 1u);
     for (i = 0; i < n; i++) {
         int32_t xl = s->dl[w], xr = s->dr[w], g = g0 + dg * (int32_t)(i + 1u);
-        s->dl[w] = (int16_t)clamp(l[i], -32768, 32767); s->dr[w] = (int16_t)clamp(r[i], -32768, 32767);
+        s->dl[w] = l[i]; s->dr[w] = r[i];
         w = (w + 1u) & (LIM_D - 1u);
         if (i + 1u == n) g = g1;
-        if (g < 32768) { xl = (int32_t)(((int64_t)xl * g) >> 15); xr = (int32_t)(((int64_t)xr * g) >> 15); }
+        if (g < 32768) { xl = (int32_t)(((int64_t)xl * g) >> 15); xr = (int32_t)(((int64_t)xr * g) >> 15); }   /* (64-bit, as
+                                                * SLOOP 2.6: x >> 4 first cut a limited signal to 12 bits, a whistle) */
         l[i] = xl; r[i] = xr;
     }
     s->w = w;
@@ -264,6 +274,15 @@ static uint32_t div_samples(uint32_t div)
     return div < 6u ? quarter / DIV_DEN[div] : div < 10u ? quarter << (div - 5u) : quarter / DIV_DEN[div % 6u];
 }
 
+/* ARBI MPE 1: the track's LEVEL with its sound's level trim (P_ED_FX, 1/2 dB steps as LEVEL's: params.c preset_extras,
+ * from SLOOP 2.8.5's level matching); LEVEL 0 stays silent */
+static int8_t trim_cur[NTRK];       /* the trim in force: glides to P_ED_FX a 1/2 dB step a block (mix_part), so a sound
+                                     * change under ringing notes is no step in level */
+static inline int32_t trk_level_q12(const track_t *t)
+{
+    int32_t l = t->p[P_LEVEL] & 127;
+    return LEVEL_Q12[l ? clamp(l + trim_cur[(uint32_t)(t - trk) % NTRK], 1, 127) : 0];
+}
 #include "perform.c"                                 /* the FX hold layer's effects (the master) */
 #include "click.c"                                   /* the metronome's click (after the master: audio.c) */
 
@@ -863,7 +882,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
 {
     int32_t *d = SPREAD_BUF(t);
     uint32_t i;
-    int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
+    int32_t lvl = trk_level_q12(t), pan = t->p[P_PAN], s = (t->p[P_SPRD] + 1) >> 1;
     int32_t pa = clamp(pan - s, -64, 63), pb = clamp(pan + s, -64, 63);
     int32_t gla = 4096 - (pa > 0 ? pa * 64 : 0), gra = 4096 + (pa < 0 ? pa * 64 : 0);
     int32_t glb = 4096 - (pb > 0 ? pb * 64 : 0), grb = 4096 + (pb < 0 ? pb * 64 : 0);
@@ -880,7 +899,7 @@ static __attribute__((noinline)) void mix_spread(track_t *t, int32_t *b, uint32_
     if ((pf.mute >> (t - trk)) & 1u)
         perf_mute_sd((uint32_t)(t - trk), b, d, n);
     for (i = 0; i < n; i++) {
-        int32_t x = ((b[i] >> 2) * lvl) >> 10, a = x < 0 ? -x : x, y = ((d[i] >> 2) * lvl) >> 10;
+        int32_t x = MULQ12R(b[i], lvl, 2), a = x < 0 ? -x : x, y = MULQ12R(d[i], lvl, 2);   /* (#4: rounded) */
         int32_t xs = clamp(x, -xmax, xmax);
         if (a > pk)
             pk = a;
@@ -920,6 +939,10 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     uint32_t nr;
 #endif
     mod_begin(t);                                       /* the matrix's per-block values into t->p (mod.c) */
+    {
+        int8_t *tc = &trim_cur[(uint32_t)(t - trk) % NTRK];
+        *tc = (int8_t)(*tc + (t->p[P_ED_FX] > *tc) - (t->p[P_ED_FX] < *tc));   /* (the sound's trim: trk_level_q12) */
+    }
     T_SPREAD(t) = t->p[P_SPRD] > 0 && (trk_vmode(t) == V_POLY || trk_vmode(t) == V_UNISON);   /* (SPREAD, mix_spread) */
 #if FELUCCA_CPU2
     nr = track_render(t, b, n);
@@ -950,13 +973,13 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
     }
     if (!T_SPREAD(t)) {                                /* (the mix's values read after the calls: none is held over
                                                          * them, no spill in the loop: the ISR's cost as before 1.5) */
-        int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127], pan = t->p[P_PAN];
+        int32_t lvl = trk_level_q12(t), pan = t->p[P_PAN];
         int32_t gl = 4096 - (pan > 0 ? pan * 64 : 0), gr = 4096 + (pan < 0 ? pan * 64 : 0);
         int32_t c = t->p[P_CHOR] * 258, d = t->p[P_DLY] * 258, r = t->p[P_REV] * 258, pk = t->peak;
         int32_t xmax = c > d ? c : d;
         xmax = 0x7FFFFFFF / ((xmax > r ? xmax : r) | 1);   /* sends: loud chords at a high LEVEL */
         for (i = 0; i < n; i++) {
-            int32_t x = ((b[i] >> 2) * lvl) >> 10, a = x < 0 ? -x : x;   /* pre-shift: 8 loud voices */
+            int32_t x = MULQ12R(b[i], lvl, 2), a = x < 0 ? -x : x;   /* (#4: rounded; 8 loud voices fit) */
             int32_t xs = clamp(x, -xmax, xmax);         /* sends: mulq15 would overflow */
             if (a > pk)
                 pk = a;
@@ -966,8 +989,8 @@ static void mix_part(track_t *t, uint32_t n SM_DECL)
                 SM(d)[i] += mulq15(xs, d);
             if (r)
                 SM(v)[i] += mulq15(xs, r);
-            SM(l)[i] += (x * gl) >> 12;
-            SM(r)[i] += (x * gr) >> 12;
+            SM(l)[i] += (x * (gl >> 4) + 128) >> 8;     /* (#4: rounded; PAN Q12 -> Q8: no overflow, exact at rest) */
+            SM(r)[i] += (x * (gr >> 4) + 128) >> 8;
         }
         t->peak = pk;
     }
@@ -1001,8 +1024,8 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
     int32_t mg = fx_usb_fixed ? MASTER_FULL : (int32_t)song.master_q12;
     if (n > CTL) n = CTL;
     for (i = 0; i < n; i++) {
-        ol[i] = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
-        orr[i] = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
+        ol[i] = MULQ12R(mix_l[i] + wet[i], mg, 2);     /* (#4: rounded) */
+        orr[i] = MULQ12R(mix_r[i] + wet[i], mg, 2);
     }
     perf_block(ol, orr, n);
     for (i = 0; i < n; i++) { master_pre(&ol[i], &orr[i]); }
@@ -1120,8 +1143,8 @@ static void mix_block(int32_t *out, uint32_t n)
         static int32_t orr[CTL] __attribute__((section(".pool")));
         if (n > CTL) n = CTL;
         for (i = 0; i < n; i++) {
-            int32_t l = (((mix_l[i] + wet[i]) >> 2) * mg) >> 10;
-            int32_t r = (((mix_r[i] + wet[i]) >> 2) * mg) >> 10;
+            int32_t l = MULQ12R(mix_l[i] + wet[i], mg, 2);   /* (#4: rounded) */
+            int32_t r = MULQ12R(mix_r[i] + wet[i], mg, 2);
             master_pre(&l, &r);
             ol[i] = l; orr[i] = r;
         }

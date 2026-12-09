@@ -1532,7 +1532,7 @@ static void events_block(uint32_t n)
         uint32_t source = midi_in_source[at] ? midi_in_source[at] : 1u, ms = midi_in_ms[at];
         mi_r++;
         midi_seen_ms[source < 3u ? source : 1u] = fm1_ms;  /* (GLO > MIDI's activity dots) */
-        if (status < 0xF8u && midi_in_ports && midi_in_ports != source)
+        if (status < 0xF8u && midi_in_ports && midi_in_ports < 3u && midi_in_ports != source)   /* (3 HOST: all) */
             continue;                                   /* ARBI, GLO > MIDI's IN: this port is off (clock: CLOCK's own) */
         if (status >= 0xF8u) {
             if (clock_mode == source) {

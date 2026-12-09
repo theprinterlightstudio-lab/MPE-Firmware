@@ -41,6 +41,13 @@
 #undef FELUCCA_UAC_AS_FIRST
 #define FELUCCA_UAC_AS_FIRST 0
 #endif
+
+#ifndef FELUCCA_USB_HOST
+#define FELUCCA_USB_HOST 0
+#endif
+#if FELUCCA_USB_HOST
+static uint32_t usb_retry_force;
+#endif
 enum { S_FADDR = 0, S_POWER = 1, S_INTRTX1 = 2, S_INTRTX2 = 3, S_INTRRX1 = 4, S_INTRRX2 = 5, S_INTRUSB = 6,
        S_INTRTX1E = 7, S_INTRTX2E = 8, S_INTRRX1E = 9, S_INTRRX2E = 10, S_INTRUSBE = 11, S_FRAME1 = 12,
        S_FRAME2 = 13, S_INDEX = 14,
@@ -1259,9 +1266,19 @@ static void uac_service(void)
 }
 #endif
 
+#if FELUCCA_USB_HOST
+#include "usb_host.c"
+#endif
+
 static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 {
     uint32_t iu, it, ir;
+#if FELUCCA_USB_HOST
+    if (uh.on) {
+        if (uh.run) uh_poll();
+        return;
+    }
+#endif
     if (!usb.up)
         return;
     if (fm1_usb_sof_take()) {                           /* SOF pending: NOT a reliable "host is there" */
@@ -1355,6 +1372,9 @@ static void usb_poll(void)                              /* TIMER5 ISR, 2 kHz */
 
 static void usb_start(void)                             /* boot, or main-loop retry while usb.up == 0 */
 {
+#if FELUCCA_USB_HOST
+    if (uh.on || uh.want) return;
+#endif
     usb.timeouts = 0;
     fm1_usb_reset();                                    /* reset whatever the ROM left */
     fm1_delay_ms(25);
@@ -1375,6 +1395,10 @@ static void usb_start(void)                             /* boot, or main-loop re
 static void usb_retry(uint32_t now_ms)
 {
     static uint32_t t;
+#if FELUCCA_USB_HOST
+    if (uh.on || uh.want) return;
+    if (usb_retry_force) { usb_retry_force = 0; t = 0; }
+#endif
     if (usb.up || usb.detached || now_ms - t < 1000u)
         return;
     t = now_ms;
@@ -1384,6 +1408,12 @@ static void usb_retry(uint32_t now_ms)
 
 static void usb_detach(void)
 {
+#if FELUCCA_USB_HOST
+    uh.want = 0;
+    uh.on = 0;
+    uh.run = 0;
+    uh.fault = 0;
+#endif
     usb.detached = 1;
     usb.up = 0;
     fm1_usb_off();

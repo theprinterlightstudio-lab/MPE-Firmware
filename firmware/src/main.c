@@ -361,6 +361,9 @@ static void fm1_main(void)
             ui.force = 1;
         }
 #endif
+#if FELUCCA_USB_HOST
+        usb_host_task(fm1_ms);
+#endif
         if (usb.uboot_req) {                            /* SysEx F0 22 24 35 7D F7 from the host */
             fm1_audio_stop();
             scr_wake_now();
@@ -408,6 +411,9 @@ void fm1_cstart(void)
                                                 * cleared below */
 #endif
     fm1_time_init();
+    fm1_vdc14_raise(7);                        /* (SLOOP 2.7, X0X 1.0.9) VDC14 1.60 V, SYSVDD 1.38 V, as M-VAVE's own firmware */
+    fm1_sysvdd_raise(15);                      /* runs: at the boot loader's levels some units read the flash and the SRAM
+                                                * wrong under load (every build now, not only the BT one; hal/fm1_sys.h) */
     fm1_reset_reason();
     p3 = fm1_boot.p3_rst;
     src = fm1_boot.rst_src;

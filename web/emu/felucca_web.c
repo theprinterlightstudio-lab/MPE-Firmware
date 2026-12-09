@@ -270,6 +270,8 @@ static void fm1_timer5_ack(void) {}
 static void fm1_timer5_start(void (*isr)(void), uint32_t prio) { (void)isr; (void)prio; }
 void isr_timer5(void) {}
 static void fm1_reboot(void) {}
+static void fm1_vdc14_raise(uint32_t level) { (void)level; }    /* (main.c fm1_cstart: the supplies, hardware only) */
+static void fm1_sysvdd_raise(uint32_t level) { (void)level; }
 static void fm1_enter_uboot(void) {}
 static void fm1_guard_lock_top(void) {}
 static void fm1_irq_enable_all(void) {}

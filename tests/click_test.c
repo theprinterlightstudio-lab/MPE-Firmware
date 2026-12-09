@@ -54,13 +54,13 @@ static void fresh(void)
     memset(&chain, 0, sizeof chain);
     memset(&midi_clock, 0, sizeof midi_clock);
     host_tracks_init();
-    for (p = 0; p < NPART; p++) host_preset(&trk[p], 0, 0);
+    for (p = 0; p < NPART; p++) host_preset(&trk[p], 0, LEGACY_PI + 0);
     for (p = 0; p < NPART; p++)
         trk[p].p[P_DIST] = trk[p].p[P_CHOR] = trk[p].p[P_DLY] = trk[p].p[P_REV] = 0;
     transport_req = panic_req = 0;
     seq_stop();
     clk_pos = CLK_START; clk_step = 0;
-    lim_env = LIM_T; dc_l = dc_r = dce_l = dce_r = 0;
+    lim_dac = (lim_t){.env = LIM_TH, .g = 32768}; dc_l = dc_r = dce_l = dce_r = 0;
     memset(&clk, 0, sizeof clk);
     click_req = 0; click_mode = CLICK_OFF; click_lvl = 1; cin_bars = 0;
     fx_usb_fixed = 0;

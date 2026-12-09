@@ -447,17 +447,17 @@ static int test_sound_loads(void)
                  t->p[P_TRANS] == 5 && t->p[P_SLCR] == SL_GATE && t->p[P_SLPAT] == 4 && t->p[P_LEVEL] == 90);
     bad += check("..and no warning about the sequence", !msg_is("T1 SEQ REPLACED"));
     for (i = 0; i < ENGINES[0]->npresets; i++)
-        if (str_eq(ENGINES[0]->presets[i].name, "RAVE"))
+        if (str_eq(ENGINES[0]->presets[i].name, "ACID 303"))   /* (Dec 2026: SLOOP's; RAVE before) */
             break;
     t->p[P_AMODE] = 0;
     t->preset = (uint8_t)(i - 1u);
     turn(EN_PRESET, 1);
-    bad += check("RAVE (an ARP preset) leaves the arp off; it suggests pattern 13 ARP", t->preset == i && t->p[P_AMODE] == 0 &&
-                 preset_pat_hint() == 12 && ui.ppick == 12 && str_eq(PATTERNS[12].name, "ARP"));
+    bad += check("ACID 303 leaves the arp off; it suggests pattern 1 ACID", t->preset == i && t->p[P_AMODE] == 0 &&
+                 preset_pat_hint() == 0 && ui.ppick == 0 && str_eq(PATTERNS[0].name, "ACID"));
     t->p[P_AMODE] = 2;
     before = *t;
-    for (i = 0; i < ENGINES[0]->npresets - 6u; i++)   /* several loads, into the next engine (from RAVE, 7th; ARBI:
-                                                   * past the Equator2-style sounds too) */
+    for (i = before.preset; i < ENGINES[0]->npresets; i++)   /* several loads, into the next engine (ARBI: past the
+                                                   * Equator2-style and SLOOP sounds too) */
         turn(EN_PRESET, 1);
     bad += check("browsing on, into another engine: the steps still untouched", t->eng_req != before.eng_req &&
                  !memcmp(t->step, before.step, sizeof t->step) && t->p[P_AMODE] == 2);
@@ -1450,7 +1450,7 @@ static int test_categories(void)
                  preset_cat(ENGI_DRUM, 9) == CAT_DRUM && preset_cat(0, 99) == CAT_OTHER);
     go_page(GR_BROWSE);
     select_engine(0);
-    apply_preset(0);                                       /* ANALOG SAW LEAD */
+    apply_preset(11);                                      /* ANALOG SYN BRASS (a lead: not in BASS) */
     turn(EN_K4, 1);
     turn(EN_K4, 1);
     pos = preset_pos(&total);
@@ -1459,7 +1459,7 @@ static int test_categories(void)
             n += preset_cat(e, k) == CAT_BASS;
     bad += check("  KNOB 4: ALL, FAV, then BASS: the list holds the factory basses only, the sound not loaded",
                  list_mode() == 2u && str_eq(list_name(list_mode()), "BASS") && !favorites.filter && ui_lcat == CAT_BASS &&
-                 total == n && n >= 6u && pos == total && TSEL->eng_req == 0u && TSEL->preset == 0u);
+                 total == n && n >= 6u && pos == total && TSEL->eng_req == 0u && TSEL->preset == 11u);
     ok = 1;
     for (i = 0; i < total; i++) {
         turn(EN_PRESET, 1);

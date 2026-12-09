@@ -1028,6 +1028,10 @@ static void draw_foot_in(void);
 static void draw_foot(void)                            /* (ARBI, BANNER: the band is its BG) */
 {
     const uint16_t bg = ux.bg;
+    if (seqtrk()) {                                    /* ARBI: SEQ > TRACKS has none: the rows name their sounds */
+        ui.foot_sig = 0;                               /* (drawn whole when another page comes back) */
+        return;
+    }
     if (ST_BAN)
         ux.bg = UX_BAND;
     draw_foot_in();

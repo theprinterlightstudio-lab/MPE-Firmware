@@ -40,7 +40,7 @@ static double tone_db(uint32_t mode, double f)     /* gain of a -9 dB sine throu
     lc_l1 = lc_l2 = lc_r1 = lc_r2 = dc_l = dc_r = dce_l = dce_r = 0;
     memset(lce, 0, sizeof lce);
     sb_lp1 = sb_lp2 = sb_lp3 = sb_lp4 = sb_env = sb_h1 = sb_h2 = sb_hl = 0;
-    lim_env = LIM_T;
+    lim_dac = (lim_t){.env = LIM_TH, .g = 32768};
     for (i = 0; i < n; i++) {
         int32_t l = (int32_t)(6000.0 * sin(2.0 * M_PI * f * i / FS)), r = l;
         if (i >= skip)
@@ -59,7 +59,7 @@ static void master_reset(uint32_t mode)
     lc_l1 = lc_l2 = lc_r1 = lc_r2 = dc_l = dc_r = dce_l = dce_r = 0;
     memset(lce, 0, sizeof lce);
     sb_lp1 = sb_lp2 = sb_lp3 = sb_lp4 = sb_env = sb_h1 = sb_h2 = sb_hl = 0;
-    lim_env = LIM_T;
+    lim_dac = (lim_t){.env = LIM_TH, .g = 32768};
 }
 
 #define HD_MAX -9.0       /* the harmonics' energy against the kick's, dB (1.4: -5.0 .. -6.2) */
@@ -102,7 +102,7 @@ static uint32_t kick_pattern(void)
                 for (i = 0; i < 2u * FS; i++) {
                     int32_t l = (int32_t)(f[i] * 32767.0f * (float)gi / (float)pk), r = l;
                     master_out(&l, &r);
-                    env[mode] = lim_env > env[mode] ? lim_env : env[mode];
+                    env[mode] = lim_dac.env > env[mode] ? lim_dac.env : env[mode];
                     if (mode == 2u) {
                         peak = abs(l) > peak ? abs(l) : peak;
                         run = l == last && abs(l) > 16384 ? run + 1u : 0;
@@ -159,7 +159,7 @@ int main(void)
     for (mode = 0; mode < 3u; mode++) {
         fx_lowcut = (uint8_t)mode;
         lc_l1 = lc_l2 = lc_r1 = lc_r2 = 0;
-        lim_env = LIM_T;
+        lim_dac = (lim_t){.env = LIM_TH, .g = 32768};
         for (i = 0; i < FS; i++) {
             int32_t l = i < FS / 2u ? (int32_t)(12000.0 * sin(2.0 * M_PI * 55.0 * i / FS)) : 0, r = l;
             master_out(&l, &r);

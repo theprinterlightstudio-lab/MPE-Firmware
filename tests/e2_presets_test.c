@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * ARBI MPE 1: the Equator2-style factory sounds (firmware/src/e2_presets.h, made by tools/eq2_to_arbi.py; e2_presets.c).
- * ANALOG's first 12 presets and the engine itself stay the submodule's; every extra record names a preset that exists;
+ * ANALOG's engine stays the submodule's (its first 12 places: SLOOP 2.8.5's sounds since Dec 2026); every extra record names a preset that exists;
  * a load gives the sound its extra parameters, curves and gesture routes; an older sound, a user preset and a sound
  * saved in place (gest_tab) are untouched by them. */
 #define UI_TEST_NO_MAIN 1
@@ -30,14 +30,19 @@ int main(void)
     ui_power_on();
     song.playing = 0;
 
-    ok = b->npresets == E2_ANALOG_BASE;
-    for (i = 0; ok && i < E2_ANALOG_BASE; i++)
-        ok = same_preset(&a->presets[i], &b->presets[i]);
-    bad += check("e2: ANALOG's first 12 presets are the submodule's, in order", ok);
+    {   /* (Dec 2026: SLOOP 2.8.5's sounds in the submodule's 12 places, its other 10 after the E2 sounds) */
+        static const preset_t SA[] = {SLOOP_ANALOG_A}, SB[] = {SLOOP_ANALOG_B};
+        ok = b->npresets == E2_ANALOG_BASE && NELEM(SA) == E2_ANALOG_BASE;
+        for (i = 0; ok && i < NELEM(SA); i++)
+            ok = same_preset(&a->presets[i], &SA[i]);
+        for (i = 0; ok && i < NELEM(SB); i++)
+            ok = same_preset(&a->presets[E2_ANALOG_BASE + E2_ANALOG_N + i], &SB[i]);
+        bad += check("e2: ANALOG's first 12 presets are SLOOP's in the submodule's places, SLOOP's rest after the E2 sounds", ok);
+    }
     bad += check("e2: ANALOG is the submodule's engine (name, pages, knobs, render) with the sounds appended",
                  str_eq(a->name, b->name) && !memcmp(a->edit, b->edit, sizeof a->edit) && a->render == b->render &&
                  a->note_on == b->note_on && a->desc == b->desc && !memcmp(a->knob, b->knob, sizeof a->knob) &&
-                 a->keep == b->keep && a->npresets == E2_ANALOG_BASE + E2_ANALOG_N);
+                 a->keep == b->keep && a->npresets == E2_ANALOG_BASE + E2_ANALOG_N + SLOOP_ANALOG_NB);
     bad += check("e2: M1 keeps its 7 presets first and adds the rest", m->npresets == E2_M1_BASE + E2_M1_N &&
                  str_eq(m->presets[0].name, "INIT") && str_eq(m->presets[6].name, "BREATH"));
 

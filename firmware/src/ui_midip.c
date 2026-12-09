@@ -18,7 +18,17 @@
 #endif
 static void draw_column(uint32_t c, const char *label, const char *val, const char *unit, uint16_t vc, int32_t ratio,
                         uint32_t icon);                 /* (ui_draw.c; a FELUCCA_ROLL=0 build has no ui_roll.c to declare it) */
-static const char *const MP_PORT[3] = {"ALL", "USB", "TRS"};
+#if defined(FELUCCA_USB_HOST) && FELUCCA_USB_HOST
+/* IN = HOST (midi_in_ports 3): the FM-1's USB port becomes the host of a USB-MIDI controller plugged straight in (the
+ * Seaboard), usb_host.c; TRS still listens. Never saved (settings_persist.c keeps % 3: ALL), so every power-on starts
+ * as a USB device and the computer, the editor and the updaters always find the FM-1. Turning IN away from HOST gives
+ * the port back to the computer at once. */
+#define MP_NPORT 4
+static void usb_host_switch(uint32_t on);              /* (usb_host.c) */
+#else
+#define MP_NPORT 3
+#endif
+static const char *const MP_PORT[4] = {"ALL", "USB", "TRS", "HOST"};
 static int mp_page(void) { return !ui.home && cur_page()->graph == GR_MIDIP; }
 static int mp_on(void) { return song.g[G_ROUTE] == ROUTE_MPE; }
 /* MPE ON (1) / OFF (0): OFF goes back to the routing it had (midip_route, CH1-4 the first time) */
@@ -56,7 +66,14 @@ static int mp_knob(uint32_t slot, int32_t steps)
         midip_route = (uint8_t)clamp((int32_t)song.g[G_ROUTE] + d, 0, ROUTE_MPE - 1);
         song.g[G_ROUTE] = midip_route;
     } else if (slot == 2u)
-        midi_in_ports = (uint8_t)clamp((int32_t)midi_in_ports + d, 0, 2);
+    {
+        midi_in_ports = (uint8_t)clamp((int32_t)midi_in_ports + d, 0, MP_NPORT - 1);
+#if MP_NPORT > 3
+        usb_host_switch(midi_in_ports == 3u);
+        if (midi_in_ports == 3u || (d < 0 && midi_in_ports == 2u))
+            ui_message(midi_in_ports == 3u ? "USB HOST ON" : "USB HOST OFF");
+#endif
+    }
     else
         song.g[G_CLOCK] = (int16_t)clamp((int32_t)song.g[G_CLOCK] + d, 0, 2);
     settings_later();
@@ -74,7 +91,8 @@ static int mp_cols(void)                              /* 1: the page's cards dra
         draw_column(1, "BEND", b, "ST", VAL(1u), (int32_t)mpe_bend * 1000 / (int32_t)MPE_BEND_MAX, ICON_NONE);
     } else
         draw_column(1, "ROUTE", N_ROUTE[song.g[G_ROUTE] % ROUTE_MPE], "", VAL(1u), (int32_t)song.g[G_ROUTE] * 200, ICON_NONE);
-    draw_column(2, "IN", MP_PORT[midi_in_ports % 3u], "", VAL(2u), (int32_t)midi_in_ports * 500, ICON_NONE);
+    draw_column(2, "IN", MP_PORT[midi_in_ports % MP_NPORT], "", VAL(2u), (int32_t)midi_in_ports * 1000 / (MP_NPORT - 1),
+                ICON_NONE);
     draw_column(3, "CLOCK", N_CLOCK[song.g[G_CLOCK] % 3], "", song.g[G_CLOCK] ? VAL(3u) : T_DIM, (int32_t)song.g[G_CLOCK] * 500,
                 ICON_NONE);
     return 1;
@@ -92,16 +110,16 @@ static void mp_row(int32_t x, int32_t y, int32_t dx, const char *name, const cha
         cv_rect(x + dx, y + AF_S.h / 2 - 3, 7, 7, dot ? T_ACCENT : T_RAISE);
     cv_text(x + dx + (dot >= 0 ? 12 : 0), y, &AF_S, state, on ? T_TEXT : T_DIM);
 }
-static const char *mp_in(int port)                    /* MIDI IN's state: MPE, ON, OFF */
+static const char *mp_in(int port)                    /* MIDI IN's state: MPE, ON, OFF (USB: HOST) */
 {
-    return !port ? "OFF" : mp_on() ? "MPE" : "ON";
+    return !port ? "OFF" : port > 1 ? "HOST" : mp_on() ? "MPE" : "ON";
 }
 /* the panel: MIDI IN USB / TRS (their dots), MIDI OUT, USB AUDIO, BLUETOOTH; MENU > LARGE / BANNER's strip
  * (62 px): three lines, two columns */
 static void graph_midip(void)
 {
     int32_t h = (int32_t)graph_h(), y = 4, dy;
-    int usb = midi_in_ports != 2u, trs = midi_in_ports != 1u && MP_TRS;
+    int usb = midi_in_ports != 2u ? 1 + (midi_in_ports == 3u) : 0, trs = midi_in_ports != 1u && MP_TRS;
     if (h < 90) {
         dy = (h - 8 - AF_S.h) / 2;
         mp_row(10, y, 62, "USB IN", mp_in(usb), usb, usb ? mp_live(1) : 0);

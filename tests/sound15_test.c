@@ -58,7 +58,7 @@ static uint32_t preset_by_name(uint32_t e, const char *n)
     for (k = 0; k < ENGINES[e]->npresets; k++)
         if (str_eq(ENGINES[e]->presets[k].name, n))
             return k;
-    return 0;
+    return legacy_preset(e, n);                   /* (ARBI: the sounds before SLOOP's, hostsim.c) */
 }
 
 static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails), track 1 = engine e preset pi */
@@ -73,7 +73,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     for (k = 0; k < NTRK; k++)
         pf.mg[k] = 32768;
     perf_held = perf_latched = 0;
-    lim_env = LIM_T;
+    lim_dac = (lim_t){.env = LIM_TH, .g = 32768};
     dc_l = dc_r = dce_l = dce_r = 0;
     vage = 0;
     rng_state = 0x1234567u;
@@ -84,7 +84,7 @@ static void fresh(uint32_t e, uint32_t pi)        /* the boot state (no FX tails
     memset(T_ESYNC(&trk[0]), 0, 3u * sizeof(uint32_t));   /* (one core: the shared one; two: in trk, cleared above) */
     host_tracks_init();
     for (k = 0; k < NPART; k++)
-        host_preset(&trk[k], k ? 0u : e, k ? 0u : pi);
+        host_preset(&trk[k], k ? 0u : e, k ? LEGACY_PI : pi);
     song.sel = 0;
     song.g[G_CLOCK] = 0;
     song.g[G_BPM] = 120;
@@ -158,7 +158,7 @@ static stats_t analog_note(uint32_t w, uint32_t ft, int32_t cut, int32_t res, in
 {
     track_t *t = &trk[0];
     uint32_t i, k;
-    fresh(0, 0);
+    fresh(0, LEGACY_PI);
     dry(t);
     t->p[P_VOICE] = V_POLY;
     t->p[P_FTYPE] = (int16_t)ft;
@@ -217,7 +217,7 @@ static void test_filter(void)
     }
     check("TYPE BP / HP on every other engine: its phrase bit for bit (only ANALOG reads it)", same);
     {
-        uint64_t h0 = phrase_child(0, 0, 0), h1 = phrase_child(0, 0, type_bp), h2 = phrase_child(0, 0, type_hp);
+        uint64_t h0 = phrase_child(0, LEGACY_PI, 0), h1 = phrase_child(0, LEGACY_PI, type_bp), h2 = phrase_child(0, LEGACY_PI, type_hp);
         check("ANALOG SAW LEAD: BP and HP sound other than LP (and each other)", h0 != h1 && h0 != h2 && h1 != h2);
     }
     /* the responses: sines (WAVE SIN) at 65 Hz .. 8.4 kHz through a cutoff at C6 (1047 Hz), RES 0 */
@@ -409,9 +409,9 @@ static void test_esync(void)
               PAGES[pg - 1u].id[0] == P_ED_FLT);
     }
     check("ESYNC OFF: the tables, whatever esync_k holds (a phrase bit for bit)",
-          phrase_child(0, 0, 0) == phrase_child(0, 0, esync_garbage));
+          phrase_child(0, LEGACY_PI, 0) == phrase_child(0, LEGACY_PI, esync_garbage));
     /* the display and the knob */
-    fresh(0, 0);
+    fresh(0, LEGACY_PI);
     param_format(track_desc(t, P_ATK), 70, b, &u);
     ok = track_desc(t, P_ATK) == &TP[P_ATK] && str_eq(u, "ms");
     t->p[P_ESYNC] = 1;
@@ -452,12 +452,12 @@ static void test_esync(void)
         ok = 1;
         for (i = 0; i < 3u; i++)
             for (j = 0; j < 4u; j++) {
-                fresh(0, 0);
+                fresh(0, LEGACY_PI);
                 song.g[G_BPM] = BPM[i];
                 snprintf(where, sizeof where, "at %d BPM", BPM[i]);
                 ok &= times_ok(NAMES[j], where);
             }
-        fresh(0, 0);
+        fresh(0, LEGACY_PI);
         song.g[G_BPM] = 120;
         ok &= times_ok("1/64T", "at 120 BPM");
         song.g[G_BPM] = 90;
@@ -474,7 +474,7 @@ static void test_esync(void)
         check("ENV SYNC: the times follow the tempo (BPM and the external clock): ATK 2 blocks, DEC REL 2 % (+ Q16)", ok);
     }
     {   /* "0": as ATK / DEC / REL 0 with SYNC OFF (the tables' shortest) */
-        fresh(0, 0);
+        fresh(0, LEGACY_PI);
         check("value 0 (\"0\"): the tables' shortest, as OFF's 0",
               esync_one(beat_samples(), 0, 0) == ENV_LIN[0] && esync_one(beat_samples(), 0, 1) == ENV_EXP[0] &&
               esync_one(beat_samples(), 2, 2) == ENV_EXP[0]);

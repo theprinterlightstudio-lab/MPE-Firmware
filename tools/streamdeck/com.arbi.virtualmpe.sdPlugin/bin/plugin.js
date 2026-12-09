@@ -24636,7 +24636,7 @@ var ActionService = class extends ReadOnlyActionStore {
       throw new Error(`The action's manifestId was not found within the manifest: ${action2.manifestId}`);
     }
     const { manifestId } = action2;
-    const route = (fn, listener) => {
+    const route2 = (fn, listener) => {
       const boundedListener = listener?.bind(action2);
       if (boundedListener === void 0) {
         return;
@@ -24647,20 +24647,20 @@ var ActionService = class extends ReadOnlyActionStore {
         }
       });
     };
-    route(this.onDialDown, action2.onDialDown);
-    route(this.onDialUp, action2.onDialUp);
-    route(this.onDialRotate, action2.onDialRotate);
-    route(ui.onSendToPlugin, action2.onSendToPlugin);
-    route(this.onDidReceiveResources, action2.onDidReceiveResources);
-    route(settings.onDidReceiveSettings, action2.onDidReceiveSettings);
-    route(this.onKeyDown, action2.onKeyDown);
-    route(this.onKeyUp, action2.onKeyUp);
-    route(ui.onDidAppear, action2.onPropertyInspectorDidAppear);
-    route(ui.onDidDisappear, action2.onPropertyInspectorDidDisappear);
-    route(this.onTitleParametersDidChange, action2.onTitleParametersDidChange);
-    route(this.onTouchTap, action2.onTouchTap);
-    route(this.onWillAppear, action2.onWillAppear);
-    route(this.onWillDisappear, action2.onWillDisappear);
+    route2(this.onDialDown, action2.onDialDown);
+    route2(this.onDialUp, action2.onDialUp);
+    route2(this.onDialRotate, action2.onDialRotate);
+    route2(ui.onSendToPlugin, action2.onSendToPlugin);
+    route2(this.onDidReceiveResources, action2.onDidReceiveResources);
+    route2(settings.onDidReceiveSettings, action2.onDidReceiveSettings);
+    route2(this.onKeyDown, action2.onKeyDown);
+    route2(this.onKeyUp, action2.onKeyUp);
+    route2(ui.onDidAppear, action2.onPropertyInspectorDidAppear);
+    route2(ui.onDidDisappear, action2.onPropertyInspectorDidDisappear);
+    route2(this.onTitleParametersDidChange, action2.onTitleParametersDidChange);
+    route2(this.onTouchTap, action2.onTouchTap);
+    route2(this.onWillAppear, action2.onWillAppear);
+    route2(this.onWillDisappear, action2.onWillDisappear);
   }
   /**
    * Creates an instance of an action from its associated controller.
@@ -25241,6 +25241,7 @@ var angle = [0, 0, 0, 0, 0, 0, 0];
 var direct = createDirect({
   log: (t) => dist_default.logger.info(t),
   onState: () => {
+    usbCheck();
     refreshAll();
     refreshLink();
     fm1Tell();
@@ -25285,9 +25286,36 @@ function fm1Tell(force) {
   if (follower && (force || on !== fm1Sent)) wsTo(follower, { t: "fm1", on });
   fm1Sent = on;
 }
-var live = () => direct.on ? direct.state().alive : state.pages > 0;
+var usb = () => {
+  if (!direct.on) return false;
+  const d = direct.state();
+  return d.open && (d.alive || d.connecting);
+};
+var usbWas = false;
+function usbCheck() {
+  const u = usb();
+  if (u !== usbWas) {
+    usbWas = u;
+    toPage({ t: "resend" });
+  }
+}
+var live = () => usb() ? direct.state().alive : state.pages > 0;
+var inLog = 0;
+var route = (m, to) => {
+  if (inLog < 40) {
+    inLog++;
+    dist_default.logger.info(`input ${JSON.stringify(m)} -> ${to}`);
+  }
+};
+setInterval(() => {
+  inLog = 0;
+}, 1e4);
 var send = (m) => {
-  if (!direct.on) return toPage(m);
+  if (!usb()) {
+    route(m, state.pages ? `page (${state.pages})` : "nowhere: no page connected, FM-1 USB link " + (direct.on ? "on but the FM-1 is not there" : "off"));
+    return toPage(m);
+  }
+  route(m, fm1Sent && follower ? "page, which presses the FM-1" : "FM-1 over USB");
   if (m.t === "enc" && m.role >= 0 && m.role < 7) {
     angle[m.role] = (angle[m.role] + (m.n | 0) * 18) % 360;
     const id = ["SELECT", "ALGORITHM", "PRESETS", "K1", "K2", "K3", "K4"][m.role];
@@ -25302,7 +25330,7 @@ var send = (m) => {
 wss.on("error", (e) => dist_default.logger.error(`port ${PORT}: ${e.message}`));
 wss.on("connection", (ws) => {
   state.pages++;
-  if (!direct.on) refreshAll();
+  if (!usb()) refreshAll();
   visTell(true);
   if (!follower) {
     follower = ws;
@@ -25320,7 +25348,7 @@ wss.on("connection", (ws) => {
       if (ws === follower && fm1Sent) direct.raw(m.data);
       return;
     }
-    if (direct.on) {
+    if (usb()) {
       if (m.t === "img" && typeof m.url === "string" && (m.id === "SCREEN" || /^VIS\d$/.test(m.id))) {
         state.img[m.id] = m.url;
         refreshImg(m.id);
@@ -25345,7 +25373,7 @@ wss.on("connection", (ws) => {
       fm1Tell(true);
     }
     state.pages--;
-    if (!direct.on) refreshAll();
+    if (!usb()) refreshAll();
   });
 });
 var esc2 = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -25519,7 +25547,7 @@ var DialAction2 = class extends SingletonAction {
   }
   draw(a, s) {
     const r = this.role(s);
-    a.setFeedback({ knob: knobSvg(r, live() ? state.knob[r] || (direct.on ? { label: ROLE_NAME[r], val: r === "MASTER" ? "FM-1" : "", unit: "", ratio: -1, angle: 0, dim: 0 } : null) : null) });
+    a.setFeedback({ knob: knobSvg(r, live() ? state.knob[r] || (usb() ? { label: ROLE_NAME[r], val: r === "MASTER" ? "FM-1" : "", unit: "", ratio: -1, angle: 0, dim: 0 } : null) : null) });
   }
   onWillAppear(ev) {
     this.draw(ev.action, ev.payload.settings);

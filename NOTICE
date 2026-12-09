@@ -1,0 +1,6 @@
+ARBI MPE 1 - third-party notices (see also LICENSING.md / CREDITS.md and LICENSES/)
+
+USB MIDI host (firmware/src/usb_host.c, firmware/src/usb_host_desc.h)
+  Ported from Melodee. Copyright (C) 2026 Kerem Kilic (Ellic Studio), Copyright (C) 2026 Adrien Tibi
+  (Recursive Field Instruments). Licensed under the Mozilla Public License 2.0 (LICENSES/MPL-2.0.txt);
+  these files stay under MPL-2.0, the rest of the firmware is GPL-3.0-only.

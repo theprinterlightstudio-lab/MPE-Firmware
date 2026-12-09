@@ -211,11 +211,7 @@ static void formant_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, con
 }
 
 static const preset_t FORMANT_PRESETS[] = {
-    /* VOWEL VOWL2 TALK SHIFT | BUZZ BREATH Q RAND */
-    {"CHOIR AAH", {0, 0, 0, 0, 40, 22, 60, 0}, {85, 90, 115, 95}, 0, 0, FX(0, 70, 15, 90), PAT(5)},
-    {"VOX LEAD", {32, 0, 0, 2, 90, 8, 72, 0}, {6, 70, 105, 55}, 0, 1, FX(0, 20, 45, 40), PAT(4)},
-    {"WOW BASS", {95, 0, 68, 0, 100, 0, 80, 0}, {0, 70, 70, 30}, 0, 1, FX(10, 0, 10, 10), PAT(8)},
-    {"WHISPER", {0, 95, 88, 3, 50, 120, 50, 0}, {50, 90, 110, 90}, 0, 0, FX(0, 40, 30, 70), PAT(5)},
+    SLOOP_FORMANT_A   /* ARBI MPE 1: SLOOP 2.8.5's (tools/sloop_presets.py) in place of the first 4 */
     /* ARBI MPE 1 (Dec 2026): choirs and voices, append-only (stored preset numbers). RAND spreads each note's vowel
      * a little, like singers in a section; slow TALK moves the vowel while a note holds */
     {"HEAVEN CHOIR", {0, 10, 100, 0, 30, 30, 70, 12}, {95, 90, 120, 105}, 0, 0, FX(0, 90, 20, 115), PAT(5)},
@@ -224,6 +220,7 @@ static const preset_t FORMANT_PRESETS[] = {
     {"SOPRANO AH", {6, 30, 60, 4, 55, 14, 88, 0}, {30, 80, 115, 70}, 0, 1, FX(0, 30, 35, 85), PAT(4)},
     {"VOX SWELL", {0, 95, 95, 0, 45, 22, 66, 0}, {105, 90, 120, 110}, 0, 0, FX(0, 70, 30, 105), PAT(5)},
     {"AIR SPIRITS", {40, 120, 100, 4, 30, 100, 55, 25}, {100, 100, 110, 115}, 0, 0, FX(0, 60, 45, 120), PAT(5)},
+    SLOOP_FORMANT_B   /* (SLOOP's other 3, after ours) */
 };
 
 static const engine_t ENG_FORMANT = {

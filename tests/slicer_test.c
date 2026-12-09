@@ -179,7 +179,7 @@ static void song_setup(void)
     host_tracks_init();
     memset(sl, 0, sizeof sl);
     song.g[G_BPM] = 120;
-    host_preset(t1, 0, 4);
+    host_preset(t1, 0, LEGACY_PI + 4);
     host_preset(t2, 1, 5);
     host_preset(t3, 3, 0);
     host_drums(td);                                /* DRUM KIT (SAMPLE PERC until 1.0.2) */

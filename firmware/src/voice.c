@@ -768,6 +768,25 @@ static __attribute__((noinline)) int32_t mpe_vel_gain(const voice_t *v, uint32_t
     uint32_t lv = v->mch != VOICE_MCH_NONE && !(mpe_own[ti % NTRK] & MPE_OWN_STRIKE) ? gest_depth(ti, GD_STRIKE_LVL) : 0u;
     return lv ? gd_level(lv, v->vel * 258) : v->vel * 258;
 }
+/* ARBI MPE 1: the mod wheel (CC1, an SMK-37's wheel) is vibrato on a sound whose matrix has no MODW slot: a sine of its
+ * own at 5.5 Hz, up to +-0.5 semitone at a full wheel, on every voice (MPE ones too); 0 with the wheel down. A sound
+ * that routes MODW keeps only its own routing. Q8 semitones, a step per control block */
+#define MW_VIB_INC ((uint32_t)(5.5 * CTL / FS * 4294967296.0))
+static uint32_t mw_ph[NTRK];
+static int32_t mw_vib_q8(const track_t *t, uint32_t ti)
+{
+    uint32_t k;
+    if (!t->mw) {
+        mw_ph[ti] = 0;
+        return 0;
+    }
+    for (k = 0; k < NMSLOT; k++)
+        if (t->p[P_M1SRC + 3u * k] == MS_MODW && t->p[P_M1DST + 3u * k] && t->p[P_M1AMT + 3u * k])
+            return 0;
+    mw_ph[ti] += MW_VIB_INC;
+    return osc_sine(mw_ph[ti]) * (int32_t)t->mw / 32767;   /* (127 at a full wheel: 0.5 st) */
+}
+
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
     const engine_t *e = ENGINES[t->engine];
@@ -787,6 +806,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         midi_bend_q8[ti] += d > 0 ? (d < 4 ? d : (d + 3) / 4) : (d > -4 ? d : (d - 3) / 4);
     }
     bend = midi_bend_q8[ti];
+    int32_t mwv = ENGINES[eng_idx(t->eng_req)] == &ENG_DRUM ? 0 : mw_vib_q8(t, ti);   /* (ARBI MPE 1: the mod wheel's vibrato) */
     uint32_t nr = 0, fade = t->xf_on && t->xf;
     int16_t pe_new[8];
     for (i = 0; i < n; i++)
@@ -849,7 +869,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         {
             /* MPE (step 3): an MPE voice bends its own channel's value (no unification); every other
              * voice takes the track-level bend above. Same Q8 -> 1/16 + fine conversion */
-            int32_t vb = v->mch == VOICE_MCH_NONE ? bend : mpe_voice_bend_q8(v, ti);
+            int32_t vb = (v->mch == VOICE_MCH_NONE ? bend : mpe_voice_bend_q8(v, ti)) + mwv;
             int32_t b16 = vb >= 0 ? vb / 16 : -((-vb + 15) / 16);
             int32_t bf = (vb - b16 * 16) * 2367 / 2560;
             pitch = v->pitch_cur + tune + b16 + ((lfo * p[P_LD_PIT] * 3) >> 15) + ((m.envq15 * p[P_ED_PIT] * 3) >> 15);

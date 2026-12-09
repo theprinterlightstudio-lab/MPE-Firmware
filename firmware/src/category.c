@@ -14,6 +14,9 @@ static const char *const CAT_NAME[CAT_N] = {"-", "BASS", "LEAD", "PAD", "PLUCK",
 static uint32_t cat_of_engine(uint32_t e) { return e == 10u || e == 13u ? CAT_DRUM : CAT_OTHER; }
 
 #ifndef UP_HOST
+#ifndef SLOOP_ANALOG_CAT_A    /* (sloop_presets.h, through engines.c) */
+#include "sloop_presets.h"
+#endif
 #ifndef E2_M1_CAT                /* ARBI MPE 1: the Equator2-style sounds' (e2_presets.h, through engines.c) */
 #define E2_M1_CAT ""
 #define E2_ANALOG_CAT ""
@@ -23,21 +26,19 @@ static uint32_t cat_of_engine(uint32_t e) { return e == 10u || e == 13u ? CAT_DR
  * only; SAMPLE's retired PERC, past SMP_NPRESETS): its engine's (cat_of_engine). tests/ui_test.c checks every string
  * against its engine's preset count. A preset's category is a hint for browsing: nothing else reads it */
 static const char *const PRESET_CAT[16] = {
-    "LPBPBKLBULLP" E2_ANALOG_CAT, /* 0 ANALOG: SAW LEAD, SOFT PAD, SQR BASS, PWM STR, ACID, SINE KEY, RAVE, SUB BASS,
-                                  * PLUCK, BRASS, WIND, STRINGS */
+    SLOOP_ANALOG_CAT_A E2_ANALOG_CAT SLOOP_ANALOG_CAT_B, /* 0 ANALOG: SLOOP 12, the E2 sounds, SLOOP 10 */
     "",                          /* 1 DIGITAL (retired) */
-    "LKPLUU",                    /* 2 PHASE: BRASS, ORGAN, STRING, RESO, BELL, WIRE */
-    "LBLLL",                     /* 3 LOFI: PULSE LD, WAVE BASS, ARP 8BIT, WAVE LEAD, STEP LEAD */
+    SLOOP_PHASE_CAT_A SLOOP_PHASE_CAT_B,                  /* 2 PHASE (SLOOP's: sloop_presets.h names them) */
+    SLOOP_LOFI_CAT_A SLOOP_LOFI_CAT_B,                  /* 3 LOFI (SLOOP's) */
     "KKLL",                      /* 4 SAMPLE: PIANO, (PIANO: the retired TRANH's alias), FLUTE, SAX */
-    "PLBFPPPLPF",                /* 5 VOICE: CHOIR AAH, VOX LEAD, WOW BASS, WHISPER; ARBI: HEAVEN CHOIR, ANGEL OOH,
-                                  * MONK DRONE, SOPRANO AH, VOX SWELL, AIR SPIRITS */
-    "BLLUP",                     /* 6 TRIO: FAT BASS, ARP LEAD, SYNC LEAD, RING BELL, CHIP CHOIR */
-    "KKKKK",                     /* 7 WHEEL: the organs */
-    "PFPP",                      /* 8 GRAIN: CLOUD PAD, GLITCH, FROZEN, SHIMMER */
-    "UUUPUDDPU",                 /* 9 PHYS: BELL TREE, MARIMBA, PLUCK, BOWED METAL, KALIMBA, HAND DRUM, TOMS, DRONE
-                                  * STRING, HARP */
+    SLOOP_FORMANT_CAT_A "PPPLPF" SLOOP_FORMANT_CAT_B,                /* 5 VOICE: SLOOP 4; ARBI: HEAVEN CHOIR, ANGEL OOH, MONK DRONE,
+                                  * SOPRANO AH, VOX SWELL, AIR SPIRITS; SLOOP 3 */
+    SLOOP_TRIO_CAT_A SLOOP_TRIO_CAT_B,                  /* 6 TRIO (SLOOP's) */
+    SLOOP_WHEEL_CAT_A SLOOP_WHEEL_CAT_B,                  /* 7 WHEEL: SLOOP DRAWBAR's organs */
+    SLOOP_GRAIN_CAT_A SLOOP_GRAIN_CAT_B,                  /* 8 GRAIN (SLOOP's) */
+    SLOOP_PHYS_CAT_A SLOOP_PHYS_CAT_B,                 /* 9 PHYS (SLOOP's) */
     "DDDD",                      /* 10 DRUM: DRUM KIT; 1.5.6: DEEP KIT, TIGHT KIT, PERC KIT */
-    "FFFF",                      /* 11 NOISE: WIND, RAIN, ARCADE, METAL */
+    SLOOP_NOISE_CAT_A SLOOP_NOISE_CAT_B,                  /* 11 NOISE (SLOOP's) */
     "KUBLPUKU",                  /* 12 FM6: TINE EP, BELL, FM BASS, BRASS, PAD, MARIMBA, ORGAN, PLUCK */
     "DD",                        /* 13 SLICE: CHOP, STUTTER */
     "OKLLBPP" E2_M1_CAT,         /* 14 M1: INIT, SOFT SINE, FAT SAW, FOLD LEAD, SUB BASS, PWM PAD, BREATH (Phase 3) */
